@@ -75,7 +75,7 @@ export default function Users() {
 
   return (
     <div>
-      <PageHead title="Users & Roles" sub="Accounts, role assignment and the editable permission matrix" />
+      <PageHead title="Users & Roles" sub="Accounts, role assignment and the editable permission matrix" actions={tab === 'users' && <button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add User</button>} />
 
       <Tabs
         tabs={[{ key: 'users', label: 'Users', count: data.users.length }, { key: 'roles', label: 'Roles & Permissions' }]}
@@ -161,7 +161,7 @@ export default function Users() {
                   key={r}
                   className={`card card-hover card-pad ${permTab === r ? '' : ''}`}
                   style={{ cursor: 'pointer', borderColor: permTab === r ? 'var(--thistle-500)' : undefined, boxShadow: permTab === r ? '0 0 0 3px rgba(139,83,172,0.12)' : undefined }}
-                  onClick={() => setPermTab(r)}
+                  data-demo-role={r} onClick={() => setPermTab(r)}
                 >
                   <div className="flex-between mb-1">
                     <span className="bold small">{ROLES[r].label}</span>
@@ -189,7 +189,7 @@ export default function Users() {
                     {g.keys.map((k) => {
                       const on = permFor(permTab).includes(k)
                       return (
-                        <div key={k} className="flex-between" style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '9px 12px' }}>
+                        <div key={k} data-demo-permission={k} className="flex-between" style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '9px 12px' }}>
                           <div style={{ minWidth: 0, paddingRight: 10 }}>
                             <div className="small bold">{ACTIONS[k].label}</div>
                             <div className="muted tiny ellipsis">module: {k.split('.')[0]}</div>

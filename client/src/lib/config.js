@@ -65,4 +65,16 @@ export const config = {
   emailDomain: str('EMAIL_DOMAIN', 'auditms.in')
 }
 
+// A walkthrough gets its own data, session and cross-tab channel. Never copy
+// the real workspace into the demo. Restrict this to generated identifiers.
+const demoKey = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('workflowDemo') : null
+if (demoKey && /^demo-[a-z0-9-]{8,80}$/i.test(demoKey)) {
+  config.dbName += '_' + demoKey
+  config.storagePrefix += '_' + demoKey
+  config.syncChannel += '_' + demoKey
+  config.seedDemoData = true
+  config.emailSimulation = true
+  config.sessionTimeoutMin = 0
+}
+
 export default config
