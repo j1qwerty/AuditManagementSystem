@@ -47,7 +47,7 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
     if (control.cancelled) throw new Error('Demo stopped')
   }
   async function delay(ms) {
-    const duration = Math.max(0,ms * speed)
+    const duration = Math.max(speed < .1 ? 100 : 0,ms * speed)
     let elapsed = 0
     while (elapsed < duration) { await checkpoint(); const tick = Math.min(60,duration-elapsed); await wait(tick); elapsed += tick }
     await checkpoint()
@@ -79,7 +79,7 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
     await checkpoint()
     if (!el.isConnected || !enabled(el)) throw new Error('Control changed before click')
     el.click()
-    await delay(450)
+    await delay(600)
   }
   try {
     for (let i=0;i<steps.length;i++) {
@@ -118,6 +118,13 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
           setValue(el,option.value)
         } else if (step.kind==='check') {
           if (el.checked!==step.value) el.click()
+        } else if (step.kind==='toggleTwice') {
+          const original=el.checked
+          el.click(); await delay(700)
+          const changed=await acquire(step.target,true)
+          if(changed.checked===original) throw new Error('Permission did not change')
+          changed.click(); await delay(700)
+          if((await acquire(step.target,true)).checked!==original) throw new Error('Permission was not restored')
         } else if (step.kind==='file') {
           const w=el.ownerDocument.defaultView, transfer=new w.DataTransfer()
           transfer.items.add(new w.File(['Synthetic audit walkthrough sample. No real records.'],step.value,{type:'text/plain'}))

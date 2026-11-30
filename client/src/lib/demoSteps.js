@@ -21,6 +21,8 @@ const action = (text, title) => c('button[title="' + title + '"]', null, row(tex
 const find = (text) => f('input[placeholder^="Search"]', text, main, 'Search for ' + text)
 const audit = (text = 'Financial Audit of Health & Family Welfare') => [nav('/audits', 'Audits'), find(text), c('tr', text, main), tab('Overview')]
 const close = () => c('.modal-close', null, modal)
+const recipient = (label, value = true) => ({kind:'check', target:target('input[type=checkbox]',null,{q:'.recipient-row',text:label,scope:modal}),value,message:'Select recipient group: '+label})
+const filter = (value, option) => ({kind:'select',target:{q:'select',scope:main,hasOption:option},value,message:'Filter by '+value})
 const remarks = (value) => f('textarea', value, modal, 'Record remarks: ' + value)
 const file = (name) => ({ kind: 'file', target: target('input[type=file]', null, modal), value: name, message: 'Attach the sample file ' + name })
 const checked = (q, value, scope = modal) => ({ kind: 'check', target: target(q, null, scope), value, message: (value ? 'Select ' : 'Clear ') + q })
@@ -44,7 +46,7 @@ export const DEMOS = {
     input('Start date',due()), input('Duration','30'), input('Budget','10'),
     sel('Load from team','Financial Audit Team A'), b('Add to Plan'),
     find('Demo financial audit'), show('Demo financial audit','tr'), tab('Calendar'),
-    c('button','Year',main), show('Calendar','.tab'), tab('Risk Assessment'), b('Recalculate Scores',main), tab('Resources')
+    c('button','Year',main), f('.cal-filter-search','Demo financial audit',main), show('Demo financial audit','.cal-year-item'), tab('Risk Assessment'), b('Recalculate Scores',main), tab('Resources')
   ],
   'execute-audit': () => [
     role(senior), ...audit(), tab('Checklist'), b('Apply Template',main),
@@ -57,21 +59,22 @@ export const DEMOS = {
   ],
   'finding-compliance': () => [
     role(senior), ...audit(), tab('Findings'), b('+ Raise Finding',main),
-    f('input[placeholder^="Short, factual"]',finding), select('select','High',field('Severity')),
+    f('input[placeholder^="Short, factual"]',finding), sel('Severity','High'), sel('Category','Compliance'),
     f('input[type=number]','25'), f('input[type=date]',due()), remarks('Sample exception: the verification register was not produced.'), b('Raise Finding'),
     role(coord), nav('/findings','Findings Registry'), find(finding), c('tr',finding,main), b('Submit Department Response'), remarks('The register has been requested from the department.'), b('Submit Response'), close(),
     role(senior), nav('/findings','Findings Registry'), find(finding), c('tr',finding,main), b('Mark Under Review'), remarks('Response received; supporting records are awaited.'), b('Confirm'),
     ...audit(), tab('Observations'), b('+ Raise Observation',main), f('input[placeholder^="Requirement"]',obs), f('input[placeholder^="e.g. Financial Rules"]','Financial Rules 2017 Rule 149'), f('input[type=date]',due()),
-    select('select',finding,field('Link')), b('Raise Observation'), nav('/compliance','Compliance Tracking'), tab('Open'), find(obs), show(obs,'tr')
+    sel('Link to finding',finding), b('Raise Observation'), nav('/compliance','Compliance Tracking'), tab('Open'), find(obs), show(obs,'tr')
   ],
   'reminders-escalations': () => [
     role(cao), nav('/compliance','Compliance Tracking'), tab('Open'),
-    find('Validity of performance bank guarantees'), action('Validity of performance bank guarantees','Send reminder (with remark & recipients)'),
-    ...reminder('Please provide the renewed bank guarantees within seven days.'),
-    nav('/compliance','Compliance Tracking'), tab('Communication Log'), show('Communication Log','.tab'),
-    tab('Open'), find('Validity of performance bank guarantees'), action('Validity of performance bank guarantees','Escalate'),
-    checked('input[type=radio][name="comms-esc-level"]',true), remarks('Escalating the pending guarantee verification.'), b('Escalate — notify'),
-    tab('Escalated'), tab('Communication Log'), show('Communication Log','.tab'),
+    find('Open tendering for works above'), action('Open tendering for works above','Send reminder (with remark & recipients)'),
+    recipient('Department coordinator'), recipient('Audit team'), ...reminder('Please provide the tender verification records within seven days.'), close(),
+    tab('Communication Log'), show('Please provide the tender verification records','tr'),
+    role(senior), c('button[title="Notifications"]'), show('Reminder: Open tendering for works above','.dropdown'), c('button[title="Notifications"]'),
+    role(cao), nav('/compliance','Compliance Tracking'), tab('Open'), find('Open tendering for works above'), action('Open tendering for works above','Escalate'),
+    {kind:'check',target:target('input[type=radio][name="comms-esc-level"]',null,modal,3),value:true,message:'Choose escalation Level 4 (Executive Board)'}, remarks('Escalating the pending tender verification.'), b('Escalate — notify'), close(),
+    tab('Escalated'), tab('Communication Log'), show('Escalating the pending tender verification','tr'),
     role(admin), nav('/activity','Activity Log'), tab('Reminders & Escalations')
   ],
   'coordinator': () => [
@@ -90,26 +93,26 @@ export const DEMOS = {
     role(cao), nav('/reports','Reports'), tab('Templates'), c('button','Edit',card('Detailed Audit Report')), c('button[title="Move down"]',null,modal),
     c('[data-demo-accent="#0f9d6e"]',null,modal), c('label.checkbox-row','Include table of contents',modal), b('Save Template'),
     tab('Reports'), b('+ Generate Report',main), select('select','a1',field('Audit')), select('select','tpl2',field('Template')), input('Report title',report), remarks('Demo audit report summarising findings and evidence.'), b('Generate Draft'),
-    find(report), action(report,'Open report'), c('button[title="Download this report — choose format"]',null,modal), c('[role=menuitem]','Word (.doc)',modal), close(),
+    show(report,'h3',modal), c('button[title="Download this report — choose format"]',null,modal), c('[role=menuitem]','Word (.doc)',modal), close(), find(report),
     action(report,'Send for review'), remarks('Ready for quality review.'), b('Confirm'), action(report,'Approve'), remarks('Approved after review.'), b('Confirm'), action(report,'Mark final'), remarks('Final report issued.'), b('Confirm'), show('Final','tr',main)
   ],
   'flagged-payments': () => [
     role(cao), nav('/analytics','Analytics & Risk'), tab('Flagged Payments'), c('button[title="View details"]',null,main), b('Confirm Anomaly'), remarks('Sample payment requires further verification.'), b('Confirm'), tab('Overview'), tab('Risk Matrix'), c('.heat-cell.clickable',null,main)
   ],
   'teams-departments': () => [
-    role(cao), nav('/teams','Teams'), b('+ Create Team',main), f('input[placeholder^="e.g. Financial"]',team), sel('Lead','Priya Yadav'),
-    b('+ Choose members'), person('Priya Yadav'), person('Rajesh Kumar Singh'), b('Add 2 people'), b('Create Team'), find(team), action(team,'Deactivate'),
+    role(cao), nav('/teams','Teams'), filter('Active','All statuses'), b('+ Create Team',main), f('input[placeholder^="e.g. Financial"]',team), sel('Team lead','Priya Yadav'),
+    b('+ Choose members'), person('Amit Kumar'), person('Neha Gupta'), b('Add 2 people'), b('Create Team'), filter('All statuses','All statuses'), find(team), action(team,'Deactivate'),
     nav('/departments','Departments'), b('+ Add Department',main), input('Department name',dept), input('Code','DEMO'), b('Add Department'), find(dept), action(dept,'Edit'), input('Head name','Demo Director'), input('Annual budget','25'), b('Save Changes'), action(dept,'Deactivate'), action(dept,'Open profile'), c('.back-btn',null,main)
   ],
   'users-permissions': () => [
     role(admin), nav('/users','Users & Roles'), tab('Users'), b('+ Add User',main), input('Full name',user), input('Email','demo.officer@example.invalid'), sel('Role','Junior Audit Officer'), b('Create User'), find(user), action(user,'Reset password'), action(user,'Deactivate'), action(user,'Activate'),
-    tab('Roles & Permissions'), c('[data-demo-role="junior"]',null,main), checked('[data-demo-permission="reminders.send"] input',true,main), checked('[data-demo-permission="reminders.send"] input',false,main),
+    tab('Roles & Permissions'), c('[data-demo-role="junior"]',null,main), {kind:'toggleTwice',target:target('[data-demo-permission="reminders.send"] input',null,main),message:'Toggle Send reminders and restore the original permission'},
     nav('/activity','Activity Log'), tab('Activity Trail'), c('button.chip','Audits',main), c('button.chip','All Activity',main), f('input[placeholder^="Search user"]','Demo',main), c('tr.clickable',null,main), close(), tab('Reminders & Escalations'), tab('Login History & Sessions'), nav('/settings','Settings'), tab('Developer')
   ],
   'documents-messages': () => [
-    role(cao), nav('/documents','Documents'), select('select','PDF',{q:'.page-content',hasOption:'PDF'}), find('National Audit Manual'), action('National Audit Manual','Preview'), close(),
-    action('National Audit Manual','Upload new version'), file('demo-version.txt'), f('input[placeholder^="e.g. Revised"]','Revised after demo review'), b('Upload v'),
-    action('National Audit Manual','Share'), person('Rajesh Kumar Singh'), b('Add'), nav('/messages','Messages'), tab('Direct'), tab('Groups'), b('+ New Message',main), person('Priya Yadav'), person('Sunita Devi'), b('Add 2 people'),
+    role(cao), nav('/documents','Documents'), filter('PDF','All file types'), find('National Audit Manual'), action('National Audit Manual','Preview'), close(),
+    action('National Audit Manual','Upload new version'), file('demo-version.txt'), f('input[placeholder^="e.g. Revised"]','Revised after demo review'), b('Upload v'), filter('All file types','All file types'),
+    action('National Audit Manual','Share'), person('Sunita Devi'), b('Add'), nav('/messages','Messages'), tab('Direct'), tab('Groups'), b('+ New Message',main), person('Priya Yadav'), person('Sunita Devi'), b('Add 2 people'),
     f('input[placeholder^="e.g. HFW"]','Demo audit coordination'), b('Start Group'), f('input[placeholder^="Message"]','Demo: please share the verification records.',main), b('Send',main), show('Demo: please share the verification records.','.chat-body,.cm-text',main)
   ],
   'discussion': () => [

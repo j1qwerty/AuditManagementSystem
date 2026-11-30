@@ -25,6 +25,7 @@ export default function WorkflowDemo({ ids, flows, onClose }) {
   const speed = new URLSearchParams(window.location.search).get('demoTest') === '1' ? .02 : 1
   const close = () => { control.current.cancelled=true; onClose() }
   useEffect(() => {
+    control.current.cancelled=false
     const old=document.body.style.overflow
     document.body.style.overflow='hidden'
     const escape=(event)=>{if(event.key==='Escape') close()}
@@ -36,6 +37,7 @@ export default function WorkflowDemo({ ids, flows, onClose }) {
       const prefix=config.storagePrefix+'_'+key+'_'
       // Removing this iframe releases its private database connection.
       setTimeout(()=>{
+        if(frame.current) return // React StrictMode's simulated cleanup
         for(let i=localStorage.length-1;i>=0;i--) {
           const k=localStorage.key(i); if(k?.startsWith(prefix)) localStorage.removeItem(k)
         }
