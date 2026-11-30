@@ -23,9 +23,9 @@ test('all workflow demos execute in order and do not modify the original workspa
     // Authentication sets the session before its asynchronous login-event write
     // finishes; wait for the sign-in page's final dashboard navigation first.
     await page.waitForURL(url=>url.hash==='#/dashboard',{timeout:30000})
-    await page.goto(base+'/?demoTest=1#/guide?tab=flows')
-    await page.locator('input[placeholder^="Search workflows"]').fill('')
-    await page.locator('select').filter({has:page.locator('option',{hasText:'All roles'})}).selectOption('all')
+    // Use a full document navigation, not a same-document hash transition,
+    // so any outstanding login callback cannot redirect the guide afterward.
+    await page.goto(base+'/?demoTest=1&guideTest=1#/guide?tab=flows',{waitUntil:'networkidle'})
     await page.locator('[data-demo-launch="all"]').waitFor({timeout:30000})
     await page.locator('.flow-card').first().waitFor({timeout:15000})
     console.log('Workflow cards:',await page.locator('.flow-card').count(), 'Demo controls:', await page.locator('[data-demo-launch]').evaluateAll(els=>els.map(el=>[el.textContent,el.getAttribute('data-demo-launch'),el.getAttribute('data-demo-workflow')])))
