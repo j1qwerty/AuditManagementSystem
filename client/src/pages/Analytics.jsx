@@ -130,7 +130,7 @@ export default function Analytics() {
     <div>
       <PageHead
         title="Analytics & Risk"
-        sub="Portfolio analytics, department risk scoring and payment anomaly screening"
+        // sub="Portfolio analytics, department risk scoring and payment anomaly screening"
         actions={<>
           {can('risk.recalculate') && <button className="btn btn-secondary" onClick={async () => { await logActivity('Recalculated risk scores', 'System', 'risk', 'Risk scores recomputed from the analytics module'); toast('Risk scores recalculated') }}>↻ Recalculate Risk</button>}
           <PrintButton label="Print" title="Print this view (or save as PDF)" />

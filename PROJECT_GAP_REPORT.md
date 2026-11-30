@@ -1,0 +1,707 @@
+# Audit Management System improvement backlog
+
+Reviewed 30 November 2026 against commit `eab6774` and the working copy, including the pre-existing edit to `client/src/pages/Analytics.jsx`.
+
+## What to fix first
+
+1. Protect existing work. Startup can erase an entire browser workspace, and the “full” backup omits the files needed to reopen evidence. Start D01, D02 and I02, then D03.
+2. Protect people who open evidence and reports. I01 and I09 cover user-supplied content rendered by preview, print and Word paths.
+3. Unblock an audit from planning through sign-off. W01 adds the missing transition into fieldwork, W02 fixes work-paper approval, and W03 preserves the actual issued report.
+4. Fix outputs people rely on. Departments CSV downloads contain empty data rows (A03). Two transaction rules produce incorrect review results (A01 and A02). Each has a small regression fixture below.
+
+## How the application fits together
+
+The active application is `client/`, a React 18 single-page application built by Vite. `src/App.jsx` selects hash routes and checks module access. `lib/permissions.js` defines six roles and default actions, and administrators can edit action grants in the workspace. Planning creates the audit. Audit Detail owns checklist, evidence, work papers, review and discussion. Findings and observations are separate records linked by audit and department IDs. Compliance follows up observations. Reports are generated from audits and templates. Analytics computes deterministic rules locally over the same data.
+
+`context/AuthContext.jsx` manages browser sign-in. `context/DataContext.jsx` seeds and loads domain collections, writes changes, emits notifications and reloads stores on same-origin BroadcastChannel events. `lib/db.js` defines 20 IndexedDB stores including file blobs. Local storage holds session, preferences and seed markers. Each browser profile has its own database. The deployment scripts publish static assets. The SSO and email paths simulate identity and delivery. This architecture works for a local demonstration. The preliminary SRS describes a centrally operated, multi-department service, which needs a separate delivery track.
+
+`poc/` is an earlier static demonstration. `AuditMSytem.pdf` is the preliminary SRS. The English proposal in `docs-og/` adds departmental, mobile and integration context. `client/README.md`, `client/GUIDE.md` and `client/DEMO_GUIDE.md` describe the React application. Use the PoC traceability table as historical evidence of intent. Use current React code and tests to measure delivery.
+
+## Verification baseline
+
+| Check | Result |
+| --- | --- |
+| Clean client dependency install and production build | Node 22.23.2, npm 10.9.8. `npm --prefix client ci` succeeded. `npm --prefix client run build` with a temporary output directory succeeded using Vite 5.4.21. Initial JS was 613.92 kB, 175.19 kB gzipped. |
+| Repository test command | Root `npm test` exited 1 with its placeholder message. The client manifest provides dev, build and preview scripts. No application test suite or CI workflow was found among repository files. |
+| Production browser smoke check | In a fresh local headless Chrome profile, six role choices appeared. Administrator sign-in and 17 views rendered, including audit detail, planning, findings, compliance, reports, analytics, documents, messages, administration and guide. This was a rendering smoke check. Role-by-role mutation coverage remains open. |
+| Downloads and planning | An actual Departments CSV had eight headings followed by an empty data row. Settings backup had 12 document metadata rows, no files collection and user password fields. A planned audit's Review view displayed “Audit not yet started.” |
+| Analytics fixtures | Called the real `detectAnomalies` in Node. The January 1/20/21 same-amount fixture returned zero flags. A qualifying department's vendor-concentration reason also appeared on the other department's small transaction. |
+| Scope of evidence | Remaining current-behavior findings below derive from reading the named paths. Validation scenarios are acceptance tests for future changes. This review used local fixtures and a temporary build. Production infrastructure, external providers, mobile devices and formal accessibility or load targets require separate validation. |
+
+## Executing one ticket
+
+**P0** means risk of data loss, exposure or an essential barrier to handling real records. **P1** means a core workflow, permission, accuracy or release-control defect. **P2** means reliability, usability or scope completion. **P3** means a measured optimization or later rollout improvement. Dependencies describe implementation order. A production prerequisite can have high priority and still require an owner decision before coding.
+
+Pick one unblocked ID. Read its named symbol and callers. Within tickets, implement one named screen, operation or acceptance case at a time. Use a disposable database/profile for restore, reset and multi-user checks. Capture a failing fixture first, make the smallest change and run the acceptance check plus the client build. Preserve existing records and test old shapes where the ticket calls for migration. Record the result with the ticket ID and the command or UI steps used. A build alone establishes compilation.
+
+Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative to `client/src/`. All other paths are repository-relative unless explicitly described as proposed files. Each ticket names the observed problem, a bounded implementation and an observable pass condition.
+
+## Recovery and local storage
+
+### D01 · P0 · Prevent startup from erasing an existing workspace
+
+**Depends on** None.
+
+**Evidence and impact.** `context/DataContext.jsx` • `needsSeed`, `runSeed`, `loadAll`. A missing integrity flag or a failed users read can reach `clearAll()`, including the files store. A changed seed revision can take this path even with reset-on-version-change disabled.
+
+**Change.** Distinguish a successfully verified empty database from a read failure. Seed only a verified new workspace. On an existing database add missing schema/defaults non-destructively. Reserve replacement for the explicitly confirmed reset. Make initialization safe under StrictMode and two simultaneous opens.
+
+**Accept when.** Create a custom audit plus an attachment in a disposable database. Remove only the seed markers, reload twice, then simulate a users read failure. Both records and attachment bytes survive. A fresh database gets one complete seed.
+
+### D02 · P0 · Include file bytes in the workspace backup
+
+**Depends on** None.
+
+**Evidence and impact.** `context/DataContext.jsx` • `DATA_STORES`, `exportData`, `saveFile` and `pages/admin/Settings.jsx` • `exportBackup`. The downloaded backup contained 12 document records and no `files` key. Version and evidence metadata refer to blobs in that omitted store.
+
+**Change.** Define a versioned backup envelope. Read a consistent snapshot including `files` from IndexedDB. Serialize each blob with its ID, original name, MIME type and bytes. Update the asynchronous download handler and inventory which preferences are included. Apply I02’s credential rules before distributing backups.
+
+**Accept when.** Upload a two-version document and an audit attachment with different contents. Decode the exported entries and compare bytes, names and types for all three IDs. A failed file read shows an error and produces no success message.
+
+### D03 · P0 · Validate and restore one complete backup atomically
+
+**Depends on** D02.
+
+**Evidence and impact.** `context/DataContext.jsx` • `importData` upserts one store at a time. Unrelated JSON can pass without importing anything. `pages/admin/Settings.jsx` reports success when the promise resolves. A late failure can leave earlier writes committed.
+
+**Change.** Parse and validate version, required collections, IDs, references and file encodings before writing. Show the effect of replacement and confirm it. Apply all writes and removals in a single IndexedDB transaction, notify other tabs after commit, and handle errors in the dialog. Recognize legacy metadata-only backups and offer an explicitly labeled partial import which preserves available local files.
+
+**Accept when.** Round-trip D02 into a fresh profile and open all three attachments. A valid full restore removes an extra destination-only row. Unknown version, invalid later record or forced transaction abort leaves existing data intact. A legacy backup reports missing file coverage.
+
+### D04 · P1 · Fix missing-record, abort and reconnect behavior in IndexedDB
+
+**Depends on** None.
+
+**Evidence and impact.** `lib/db.js` • `tx`, `openDB`, `openAtVersion`, `clear`, `bulkPut`. A missing key can return the request object. `dbPromise` can retain a rejected promise or closed connection. Clear failures become false values that callers ignore.
+
+**Change.** Resolve request.result even when undefined and normalize `get` to null. Reject on abort. Clear the cached connection on close/version change or failed open, including the fallback open. Report a blocked upgrade and propagate failed writes to callers.
+
+**Accept when.** Read an absent key and get null. Abort a write and observe rejection. Upgrade the database from another tab and perform a successful subsequent read in the first tab. Failed clear cannot produce a success toast.
+
+### D05 · P1 · Make Clear All Data survive a reload
+
+**Depends on** D01, D04.
+
+**Evidence and impact.** `context/DataContext.jsx` • `wipeAllData` removes `seeded_version`. The next launch qualifies for demo seeding. Settings promises an empty workspace.
+
+**Change.** Persist an explicit cleared-workspace state. Provide a reachable recovery choice to initialize demo content or restore a backup after the last account is cleared. End stale sessions in all affected tabs after commit.
+
+**Accept when.** Clear a disposable workspace, reload, and verify user and audit counts stay zero. Follow the visible recovery action and verify sign-in works again. Cancelling clear preserves the original counts.
+
+### D06 · P1 · Detect concurrent audit edits before overwriting them
+
+**Depends on** D04.
+
+**Evidence and impact.** `pages/AuditDetail.jsx` • `mutate` spreads the rendered `audit` and its timeline. `context/DataContext.jsx` • `save` writes that whole object. BroadcastChannel refresh happens after the write.
+
+**Change.** Add a compare-and-write audit operation using a version checked in the same read/write transaction. Treat legacy rows as revision zero. Route audit-detail writes through it and retain the user's input on a stale save. Apply the same contract to planning edits of the same record.
+
+**Accept when.** Two tabs open revision 0. Save a checklist change in one, then a team or evidence change from the stale tab. Both changes survive a retry and the history has one entry per successful save.
+
+### D07 · P2 · Persist an upload and its owner together
+
+**Depends on** D04.
+
+**Evidence and impact.** `pages/Documents.jsx` • `upload`, `uploadVersion`, `deleteDoc` and `pages/AuditDetail.jsx` • `addEvidence`, `deleteEvidence`. Saving or unlinking metadata separately can strand file blobs and consume browser quota.
+
+**Change.** Start with document uploads, then apply the same transaction to evidence. Commit blob and owner metadata together. When an approved deletion policy permits removal, remove all versions exclusively owned by that record and retain shared references.
+
+**Accept when.** Inject failure after the blob request. Neither half persists. Deleting an eligible two-version test document reclaims its two unreferenced blobs, and a different document still opens.
+
+## Identity, access and safe rendering
+
+### I01 · P0 · Isolate active content in uploaded document previews
+
+**Depends on** None.
+
+**Evidence and impact.** `components/ui.jsx` • `FilePreviewModal`. Uploaded HTML gets an iframe pointing at a blob URL. Word-labelled content goes through `srcDoc`. Both frames lack sandbox restrictions.
+
+**Change.** Default to text or download for active and unrecognized formats. For HTML-based Word previews, render a sanitized, inert document inside a restricted frame with external requests blocked. Keep PDF, raster image, plain text and CSV preview paths explicit. Clear prior preview state on file changes.
+
+**Accept when.** An ordinary formatted legacy Word fixture preserves readable text. A real DOCX offers a supported preview or download fallback. Inspect any HTML preview frame for isolation and blocked external loads. Switching files shows only the selected content.
+
+### I02 · P0 · Remove credentials from backups and diagnostic output
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/admin/Settings.jsx` • `Log Snapshot to Console` and `context/DataContext.jsx` • `exportData` serialize complete user records. The browser download contained password fields. `pages/Login.jsx` quick access reads the stored password.
+
+**Change.** Create an explicit export projection for users, remove credentials and session material, and change the diagnostic output to counts and non-sensitive metadata. Define an account re-enrollment or demo-only reset path for restored users. Reject or discard credential fields in legacy backups during import.
+
+**Accept when.** Set a distinctive disposable test password. Its value appears in neither the backup nor console output. A restored account has the documented sign-in recovery path. Existing local users keep their sign-in credentials during a legacy metadata merge.
+
+### I03 · P1 · Preserve passwords on ordinary profile edits
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/admin/Users.jsx` • `UserModal` starts with an empty password, advertises 'leave blank to keep current', and `saveUser` substitutes `config.defaultPassword`. An unrelated edit can reset a changed password.
+
+**Change.** When editing, start from the stored record and replace its password only when a replacement is entered. Keep the create and explicit reset paths separate. Mask the optional password field.
+
+**Accept when.** Give a test user a non-default password, edit only their designation and sign in with the existing password. Explicit password change, reset and new-user creation still follow their documented behavior.
+
+### I04 · P1 · End expired or inactive sessions while the app is open
+
+**Depends on** None.
+
+**Evidence and impact.** `context/AuthContext.jsx` checks session age only on mount, and simulated SSO can fall back to `users[0]`. `App.jsx` invalidates a missing account but accepts an existing inactive one.
+
+**Change.** Use the configured absolute lifetime to schedule expiration and recheck on focus. Resolve only active users during session validation and simulated SSO. On invalidation use the existing notice and navigation reset. Handle malformed timestamps.
+
+**Accept when.** With a short test timeout, an open tab returns to sign-in without reload. Deactivating the signed-in account from another tab also ends access. All-inactive accounts cannot establish an SSO demo session.
+
+### I05 · P1 · Keep the advertised two-user demo stable across reloads
+
+**Depends on** None.
+
+**Evidence and impact.** `context/AuthContext.jsx` stores both tabs' identities under the same localStorage session key. `client/README.md` recommends signing in as different users in different tabs.
+
+**Change.** For the local demo, persist each tab's session in sessionStorage and keep shared workspace data in IndexedDB. Migrate or expire the old shared session deliberately. Clear per-user route memory on identity changes in `lib/router.jsx`.
+
+**Accept when.** Sign in as a senior in tab A and a coordinator in tab B. Refresh both, verify each identity, and send a message between them. Signing out of A leaves B's own demo session usable.
+
+### I06 · P1 · Enforce department administration permissions
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/Departments.jsx` exposes add, edit, deactivate and delete to every role that can open Departments. `lib/permissions.js` defines module access for all six roles and lacks a department management action.
+
+**Change.** Add an editable `department.manage` action and a default agreed with the owner (suggest admin for initial testing). Guard each mutation and control. Migrate existing permission records without replacing other overrides.
+
+**Accept when.** A read-only role can still open a department profile. Grant the new action to an allowed module user, verify a permitted edit, revoke it and verify a later edit is refused and leaves the record unchanged.
+
+### I07 · P1 · Apply the agreed department scope throughout audit navigation
+
+**Depends on** G01.
+
+**Evidence and impact.** `pages/Findings.jsx` starts from all findings and filters by a user-selected department. `pages/AuditDetail.jsx` looks up an audit by ID and passes role-level respond/update capabilities. `components/layout.jsx` also searches workspace data.
+
+**Change.** Encode the approved coordinator visibility rule once in `lib/permissions.js`. First apply it to findings and responses, then audit detail, compliance, dashboard, search, exports and department drill-downs. Check action plus record scope at each mutation. Preserve the junior's intentionally restricted communication-log view.
+
+**Accept when.** Fixture with two departments, one coordinator per department and an oversight role. For each affected surface compare lists, counts, direct detail and exported rows to the signed-off matrix. A permitted response still reaches its audit team.
+
+### I08 · P1 · Give document share levels an effect
+
+**Depends on** G01.
+
+**Evidence and impact.** `pages/Documents.jsx` • `share` saves recipient and permission metadata. `rows` filters by category, kind and department, and edit/version controls use the global upload permission.
+
+**Change.** Implement pure predicates for view, change version, share and delete using ownership, grant level, oversight and agreed defaults for existing unshared files. Apply them to list, preview, download, version history and department document links. Reuse them in the future service.
+
+**Accept when.** Create owner, reader, editor and unrelated-user fixtures. Check their permitted actions before and after share revocation. Cover an old document with an empty share list and document its default.
+
+### I09 · P0 · Render report and print fields as data
+
+**Depends on** None.
+
+**Evidence and impact.** `lib/exporters.js` • `tableHTML`, `printDocument`, `exportWord` and `pages/Reports.jsx` • `reportBody` interpolate user-entered names, remarks, titles and template settings into HTML.
+
+**Change.** Escape each dynamic field at its output boundary, including the document title and table headers/cells. Keep trusted report structure separate. Validate accent colors against supported values. Review other callers of the print/Word helpers for the same contract.
+
+**Accept when.** Export text such as `Research & Review <draft>` in a title, table cell and footer. Each appears literally once in print and Word, formatting remains intact and input cannot introduce active elements.
+
+### I10 · P1 · Make the editable administrative permissions truthful
+
+**Depends on** G01.
+
+**Evidence and impact.** `lib/permissions.js` defines `user.manage`, `settings.manage`, `planning.manage` and `audit.create`. Users and Settings rely on route roles. Dashboard checks `audit.create` for its shortcut while Planning checks `planning.manage` to create.
+
+**Change.** Map each permission to the actions it actually controls. Implement user-management checks first, then settings and planning in separate changes using the approved matrix. Give legacy role records compatible defaults and guard against locking out the last administrator. Record each permission change with actor, role and changed action.
+
+**Accept when.** For each change, toggle one action using the editor and verify both the visible control and mutation outcome. Existing custom actions survive migration. A permission change appears in the activity trail.
+
+## Audit planning, execution and issued reports
+
+### W01 · P1 · Allow a new planned audit to enter fieldwork
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/Planning.jsx` • `createAudit` writes `Planned`. `pages/AuditDetail.jsx` • `ReviewTab` only submits `In Progress` audits. The planned fixture displayed “Audit not yet started.” Existing seeded in-progress audits mask this break.
+
+**Change.** Add a Start fieldwork action for an authorized executor on Planned or Scheduled audits. Validate the stored source state, set In Progress once and use the existing audit timeline and activity logging. Record who started it.
+
+**Accept when.** From Planning create a fresh audit, start it, submit it for review with an authorized account, and reload. The current state is Under Review. A repeated Start adds no second event.
+
+### W02 · P1 · Restrict work-paper status choices to valid transitions
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/AuditDetail.jsx` • `WorkpapersTab`, `changeStatus`, `WpModal`. Opening buttons are role-aware, but the shared status selector lists all four statuses and `changeStatus` trusts the selected value.
+
+**Change.** Define allowed next states from the current state and the actor's execute/approve permissions. Use the same transition check in the selector and save path. Preserve the existing remarks requirement and the reviewer name. Check edit/delete controls on approved work papers.
+
+**Accept when.** Exercise the draft → submit → review → approve sequence with preparer and reviewer accounts. A preparer sees permitted transitions only. A disallowed transition or a second confirmation writes nothing.
+
+### W03 · P1 · Freeze the contents and attribution of an issued report
+
+**Depends on** I09.
+
+**Evidence and impact.** `pages/Reports.jsx` • `reportBody`, `applyStatus`, `generate`. Re-export reads today's audit, template, findings and current user/time. Finalization overwrites `approvedBy` and `approvedAt`. Final reports also expose Delete to report creators.
+
+**Change.** At issue time persist a versioned snapshot of the inputs used for rendering, issuer/time and original approver/time. Render subsequent downloads from that snapshot and prevent ordinary deletion or editing of a final issue. Label historical finals lacking snapshots as legacy, since their original contents cannot be reconstructed.
+
+**Accept when.** Approve as one user and issue as another. Change the live template and a finding, then export from a third account. Compare report text, ordering, approval and issue metadata to the original. Legacy finals remain readable with their provenance stated.
+
+### W04 · P1 · Tie audit closure to the actual issued report
+
+**Depends on** W01, W03, G01.
+
+**Evidence and impact.** `pages/AuditDetail.jsx` • `ReviewTab.doAction('finalise')` closes the audit and announces issuance. `pages/Reports.jsx` maintains a separate report lifecycle. Closure can therefore claim a final report without identifying it.
+
+**Change.** Use the approved sign-off rule to select a final report belonging to the audit. Persist its ID, version and issuance information in the closure event. If the release policy permits closure without a report, record the explicit exception and label it accurately.
+
+**Accept when.** Fixture with two audits and one final report. Only the matching report is eligible for standard closure. The closed workspace links to the exact issued version and reminders on outstanding observations still work.
+
+### W05 · P1 · Protect linked data when deleting an audit or department
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/Planning.jsx` deletes the audit row. `pages/Departments.jsx` deletes the department row. Related findings, observations, reports, documents and assignments retain their IDs and lose a resolvable parent.
+
+**Change.** Start with audit deletion. Count dependents at commit time, block deletion when records reference the parent, and explain the dependency. Apply the rule to departments and favor the existing deactivation action. Keep historical names and links readable.
+
+**Accept when.** Create an audit with a finding and a report. Attempt removal and verify the records still open and counts agree. An eligible unused record can be removed. Repeat with a department referenced by a user or document.
+
+### W06 · P2 · Validate dates, budget and assignments before planning writes
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/Planning.jsx` • `AuditFormModal`. Save is enabled by title and department alone. Date conversion uses `toISOString()` and duration arithmetic. Loading a reusable team copies IDs from its saved membership.
+
+**Change.** Validate start date, positive integral duration, finite nonnegative budget, risk range and active assignees in the save path. Display field-level errors and keep entered values. Use the same checks for create and edit.
+
+**Accept when.** Clear the date, enter a negative duration and select a saved team with an inactive member. Each case gives a specific correction without saving. A valid plan reloads with the expected end date and assignees.
+
+### W07 · P2 · Allocate unique human-readable audit codes
+
+**Depends on** D04.
+
+**Evidence and impact.** `pages/Planning.jsx` • the new-audit code uses `data.audits.length + 1` alongside type and year. Deleting a row or creating from two tabs can reuse an existing display code even when row IDs differ.
+
+**Change.** Allocate the type/year sequence transactionally. Initialize it from existing matching numeric suffixes. Preserve historical codes and keep record IDs stable. Handle pre-existing collisions as a reported migration issue.
+
+**Accept when.** Seed suffixes 001 and 003. Create two audits of that type/year in parallel tabs. Both get distinct codes greater than 003, and a later deletion never rewinds the sequence.
+
+### W08 · P1 · Include the complete checklist in detailed reports
+
+**Depends on** I09.
+
+**Evidence and impact.** `pages/Reports.jsx` • `reportBody` silently slices the checklist annex to 15 rows. Other sections cap department, audit or lead rows. A reviewer cannot see which records were omitted.
+
+**Change.** Remove the checklist cap in the detailed report. For each remaining capped section either include the full eligible population or explicitly label its sample rule, total and omitted count. Keep short onscreen dashboard previews separate.
+
+**Accept when.** Generate a detailed report with 17 uniquely labeled checklist items. All 17 occur exactly once in both output formats. Any explicitly sampled section states its population and rule.
+
+### W09 · P2 · Give report templates predictable output
+
+**Depends on** I09.
+
+**Evidence and impact.** `pages/Reports.jsx` • `TemplateModal`, `reportBody`. A free-text section name can be saved and silently render a dash. `showCover` is stored while the output always builds a header. Methodology text asserts third-party confirmations for every applicable report.
+
+**Change.** Provide a section catalogue of implemented renderers or a user-editable body for custom sections. Honor the cover toggle in print and Word. Replace unverified methodology claims with recorded audit data or an explicit missing-information label.
+
+**Accept when.** Generate with cover on and off, and a custom section containing a unique sentence. The sentence is present, the cover follows the toggle and an audit without a recorded method makes no factual claim about evidence collection.
+
+### W10 · P2 · Make department units editable
+
+**Depends on** I06.
+
+**Evidence and impact.** `pages/Departments.jsx` • `saveDept` creates an empty `units` array. `DepartmentDetail` displays units from existing records. FR-011 calls for organizational structure mapping.
+
+**Change.** Add unit creation and editing to the department profile using the existing seeded unit shape. Validate a nonempty name and prevent duplicates within that department. Preserve existing units when editing department contact details.
+
+**Accept when.** Create a new department, add two units, change one unit and reload. Both names persist, the registry count is two and a read-only user can inspect them.
+
+## Compliance, communication and activity history
+
+### C01 · P1 · Make automatic follow-up idempotent across tabs
+
+**Depends on** D04.
+
+**Evidence and impact.** `context/DataContext.jsx` • `autoRanRef` runs once per mounted provider. `lib/comms.js` • `dispatchComms` writes a log and notifications before the observation marker is saved. Two tabs or a partial retry can duplicate a reminder or escalation.
+
+**Change.** Extract the eligibility calculation with an injected clock. Commit a unique per-observation dispatch claim together with the observation update, log and local notifications. Recheck the stored status immediately before commit. Supply the system actor explicitly.
+
+**Accept when.** Open two workers on one due observation, with a fixed clock. Get one eligible reminder, one matching history entry and one notice per target. Retry after an injected failure. A resolved observation stays resolved.
+
+### C02 · P2 · Recheck overdue observations while the workspace stays open
+
+**Depends on** C01.
+
+**Evidence and impact.** `context/DataContext.jsx` • `autoRanRef` prevents further evaluations after boot, including after a due date passes. The loop silently catches per-observation failures.
+
+**Change.** Run the idempotent calculation on initial load, return to foreground and a bounded periodic timer while the demo is open. Validate due dates and make a failed run visible to admins. Preserve the three-day reminder interval and fourteen-day escalation threshold.
+
+**Accept when.** Advance a controlled clock from day two to day three with the tab open and verify one reminder. Confirm eligibility at day fourteen and no repeat escalation. Closing and reopening the tab does not duplicate either event. Unattended delivery belongs to G05.
+
+### C03 · P2 · Keep inactive recipients out of communication groups
+
+**Depends on** None.
+
+**Evidence and impact.** `lib/comms.js` • `buildRecipientGroups` filters active users for role groups, but constructs audit-team IDs directly. `resolveRecipients` filters missing users only. Old team assignments can include deactivated people.
+
+**Change.** Intersect all candidate IDs with active users at dispatch time. Deduplicate overlaps and omit the sender. Show the actual recipient count after exclusions in `components/comms.jsx` and handle an empty result.
+
+**Accept when.** Use an audit with an inactive lead and a member selected via both team and role. The preview and persisted log show the active member once and no inactive recipient. Zero recipients yields a useful message.
+
+### C04 · P2 · Honor each user's notification preferences
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/admin/Settings.jsx` labels the switches as account-specific. `lib/storage.js` writes one shared settings object. `context/DataContext.jsx` • `notify` never reads the five options.
+
+**Change.** Store these preferences per account, map notification types to switches, and define how mandatory events and broadcasts appear. Apply preferences to the user-visible notification path while retaining required audit and communication entries.
+
+**Accept when.** Give two recipients opposite message preferences and send the same group message. Both see the message in the thread, only the opted-in recipient sees the optional alert, and switches persist independently after reload.
+
+### C05 · P2 · Update read receipts when a message arrives in the open thread
+
+**Depends on** D04.
+
+**Evidence and impact.** `pages/Messages.jsx` marks read in an effect keyed on the thread IDs. An incoming message changes the list but leaves those IDs unchanged. `markAllNotificationsRead` in `DataContext.jsx` writes every rendered notification back to storage.
+
+**Change.** First key message acknowledgement to the IDs of unread messages visible in the active thread. Merge each reader into the stored row transactionally. Apply the same merge contract to individual and bulk notification reads, updating only affected rows.
+
+**Accept when.** With a thread already open, send another message from a second tab. The open thread's unread count returns to zero without switching away. Two readers marking the same broadcast preserve both reader IDs.
+
+### C06 · P1 · Make audit trail entries accurate and attributable
+
+**Depends on** D04.
+
+**Evidence and impact.** `context/DataContext.jsx` • `save` commits the entity before calling `logActivity`. The log uses a fixed city and a generated IP. `context/AuthContext.jsx` writes login events outside the data context and `logout` writes none.
+
+**Change.** Begin with one critical mutation, such as a role change. Commit entity and activity together, carrying actor, action, target and time. Mark simulated network/location values as demo data or omit them. Publish login-event updates to the current and other tabs, including sign-out.
+
+**Accept when.** Change permissions and verify one entry naming actor and change. Simulate a failed log write and verify the critical mutation rolls back. New sign-in and sign-out events appear without reload and synthetic values are clearly identified.
+
+## Analytics, exports and interpretation
+
+### A01 · P1 · Compare all qualifying duplicate-payment dates
+
+**Depends on** None.
+
+**Evidence and impact.** `lib/ai.js` • `detectAnomalies` retains only the first payment per vendor/amount. A Node fixture for January 1, 20 and 21 with the same vendor/amount returned no flags.
+
+**Change.** Sort each vendor/amount group by booked date and use a seven-day rolling window. Give each qualifying transaction its duplicate reason and points once per rule. Preserve the business definition of the key unless the owner changes it.
+
+**Accept when.** January 20 and 21 are flagged and January 1 is clear. Shuffling input produces the same result. Test gaps of exactly seven and eight days, plus three payments in one window.
+
+### A02 · P1 · Scope concentration flags to the qualifying department
+
+**Depends on** None.
+
+**Evidence and impact.** `lib/ai.js` • `detectAnomalies` groups spend by department but assigns the result to every transaction of that vendor. A fixture with 20,000,001 in A and 123 in B flagged both payments.
+
+**Change.** Retain the department ID during concentration evaluation. Select only that department's rows for the qualifying vendor and apply each reason once. Preserve the existing spend and percentage thresholds.
+
+**Accept when.** Using those amounts for a shared vendor, only A receives the concentration reason. Test exactly 40%, above 40%, and a department below the minimum spend. Running the rule for all departments agrees with separate per-department runs for this reason.
+
+### A03 · P1 · Repair blank rows in table CSV downloads
+
+**Depends on** None.
+
+**Evidence and impact.** `components/ui.jsx` • `DataTable` passes arrays of cells and human-readable headers to `ExportMenu`. `lib/exporters.js` • `exportCSV` looks up each header as an object property. A Departments download had eight headings followed by seven commas and no values.
+
+**Change.** Normalize arrays by position and objects by an explicit ordered key list, as the XLSX path supports. Use one consistent header order for every row. Handle quotes, commas, carriage returns and line feeds. Preserve numeric values and make formula-like user text safe for spreadsheet opening.
+
+**Accept when.** Download Departments as CSV through the normal menu. A visible department, staff count and status occur in the same row. Include a filtered dataset, a quoted field and an object-row export such as Activity Log. Compare row count and column order with XLSX.
+
+### A04 · P2 · Export the same values the data table displays
+
+**Depends on** A03.
+
+**Evidence and impact.** `components/ui.jsx` • the export mapping uses `c.sort` or `r[c.key]`. Computed `audits` and `openFindings` columns in `pages/Departments.jsx` only supply a renderer. Their visible counts can still export as empty after A03.
+
+**Change.** Allow columns to declare a plain export value independently from sort and React rendering. Start with department counts and expand to remaining computed exportable columns. Keep action columns out and preserve filtered/sorted order.
+
+**Accept when.** Use a department with two audits and one open finding. Both CSV and XLSX show 2 and 1 under the visible headers, and zero remains numeric for an empty department.
+
+### A05 · P2 · Calculate consistent monthly compliance and calendar periods
+
+**Depends on** G01.
+
+**Evidence and impact.** `pages/Analytics.jsx` divides monthly resolutions by raises plus resolutions, so one raised and resolved case yields 50%. `pages/Dashboard.jsx` uses resolved/total. Both monthly loops retain the current day in `setMonth`, which can skip a short month.
+
+**Change.** Obtain the numerator, denominator, backlog rule, timezone and empty-month policy for each KPI. Build month keys from the first day of each period. Share the approved calculations with chart tooltips and forecasts. Label forecasts separately from observed values.
+
+**Accept when.** With the clock on March 31, produce six unique consecutive month keys including February. Cover zero observations and a case raised and resolved in the same month. Values and sample sizes match the approved examples.
+
+### A06 · P2 · Export an individual report as an Excel workbook
+
+**Depends on** W03, A04.
+
+**Evidence and impact.** FR-043 in `AuditMSytem.pdf` lists PDF, Excel and Word. `pages/Reports.jsx` offers PDF and Word on the report's download buttons. The shared table Excel button exports the registry, a different output.
+
+**Change.** Add a report-specific Excel action to both download menus. Build workbook rows from the selected report's sections and approved snapshot when present. Reuse `lib/exporters.js`'s XLSX writer and label sections, report identity and version.
+
+**Accept when.** Select one issued report from a registry containing two reports. Open its workbook and verify its title, section headings and figures match its printed report. A later amendment to the live audit does not change the issued workbook.
+
+## Navigation, accessibility and day-to-day usability
+
+### U01 · P1 · Apply incoming deep links while the same page is open
+
+**Depends on** None.
+
+**Evidence and impact.** `lib/router.jsx` • `useTabMemory` reads the URL only in the state initializer. `pages/Audits.jsx` and `pages/Findings.jsx` do the same for status filters. The hash can change without remounting the page.
+
+**Change.** On route/query change derive the tab or filter from the new URL. Fall back to the destination's remembered state only when no override exists. Retain Analytics' compatibility mapping for the old trends tab.
+
+**Accept when.** Open Analytics Overview, follow a link to `#/analytics?tab=flagged` in that tab, and check both the active tab and displayed rows. Repeat with an Audits status link and with Back between two audit IDs.
+
+### U02 · P2 · Make the shared modal usable from the keyboard
+
+**Depends on** None.
+
+**Evidence and impact.** `components/ui.jsx` • `Modal` listens for Escape on the window and renders plain containers. Nested open modals each receive Escape. Focus can remain in background content.
+
+**Change.** Give the topmost modal a dialog role, modal state and title association. Move focus inside on open, contain Tab/Shift+Tab, close only the active layer on Escape, and restore focus to the opener.
+
+**Accept when.** From Planning open an audit form and its nested people picker using the keyboard. Tab stays inside the picker. Escape returns to the form, another Escape returns to the launch button, and each dialog announces its title.
+
+### U03 · P2 · Make table sorting and row navigation keyboard-accessible
+
+**Depends on** None.
+
+**Evidence and impact.** `components/ui.jsx` • `DataTable` attaches clicks to header cells and rows. `onSort`'s final lookup succeeds for every declared column, so columns marked `sortable: false` can still sort.
+
+**Change.** Render buttons for sortable headers with an accessible sort direction, and leave explicitly unsortable headings inert. Provide a focusable primary detail action for clickable rows. Preserve separate action buttons without double navigation.
+
+**Accept when.** Using only Tab, Enter and Space, sort a department column twice and open a profile. Sort direction is exposed, an unsortable column leaves the order alone, and pressing a row's Edit button opens only the edit form.
+
+### U04 · P2 · Enforce the configured attachment size on every upload path
+
+**Depends on** None.
+
+**Evidence and impact.** `lib/config.js` exposes `maxUploadMb` and Settings displays it. The document, replacement-version and audit evidence handlers write the selected file without checking that limit.
+
+**Change.** Validate the byte size in the common file-save path before starting the transaction. Show the configured limit beside file inputs. Handle quota/write failure in each form, retaining inputs for retry. Keep evidence notes without an attachment supported.
+
+**Accept when.** Configure a 1 MiB limit. A file at the limit succeeds on all three paths and a file one byte larger creates neither blob nor metadata. A simulated quota error leaves the modal open and gives an actionable message.
+
+### U05 · P2 · Retrieve historical document versions from the repository
+
+**Depends on** I01, I08.
+
+**Evidence and impact.** `pages/Documents.jsx` • `uploadVersion`, version history and `FilePreviewModal` invocation. Historical entries keep `fileId`, but the regular preview uses the latest `doc.fileId`. The history lists prior revisions without a retrieval action.
+
+**Change.** Add a read-only version list accessible to authorized readers. Preview or download using the selected version's file ID and original filename/type, with a fallback for legacy metadata. Keep the latest version selected by default.
+
+**Accept when.** Upload distinct v1 and v2 test files. A permitted reader can open each version and see its original content, author and note. Selecting v1 leaves the current version and its history intact.
+
+### U06 · P2 · Keep the current table page in range as rows change
+
+**Depends on** None.
+
+**Evidence and impact.** `components/ui.jsx` • `DataTable` resets page on filter, query or page-size changes. Removing records or receiving a tab update can shrink `totalPages` while the current page index stays higher.
+
+**Change.** Clamp the effective page when the filtered result count changes. Synchronize the pager and the slice in the same render. Retain the chosen page when it is still in range.
+
+**Accept when.** Display eleven rows at ten per page. Delete the sole row on page two in a disposable fixture, then repeat via another tab. Page one appears with ten rows and a valid count.
+
+## Engineering checks and releases
+
+### T01 · P1 · Replace the placeholder test command with a real first regression
+
+**Depends on** None.
+
+**Evidence and impact.** Root `package.json` has a deliberately failing test script. `client/package.json` has no test command. `lib/ai.js` already imports successfully in Node without a browser.
+
+**Change.** Add a client test script using Node's built-in test runner for these pure modules and a root script that delegates to it. Start with an existing passing behavior, such as the seven-day duplicate pair, and land A01/A02 regressions with those fixes.
+
+**Accept when.** From the repository root, `npm test` discovers the client test and passes. Change the test's expected value in a disposable checkout and confirm the root command exits nonzero.
+
+### T02 · P1 · Turn the audit lifecycle into a repeatable browser test
+
+**Depends on** T01, W01.
+
+**Evidence and impact.** `client/DEMO_GUIDE.md` is a manual walkthrough. Browser rendering checks passed, but seeded in-progress audits skip the transition missing for new records.
+
+**Change.** Add a client browser test entry point and a fresh-profile fixture. Begin with sign-in and create a plan through the UI. Extend one step per change through Start, Submit, reviewer approval and reload. Keep downloads and stores isolated per test run.
+
+**Accept when.** One documented command starts a local build/preview, exercises the new audit flow, fails on an unexpected state and closes the browser/server. Running it twice yields the same result.
+
+### T03 · P2 · Pin one reproducible install and run checks in CI
+
+**Depends on** T01.
+
+**Evidence and impact.** Root and client have pnpm locks, the client also has `package-lock.json`, and the root script selects pnpm or npm according to PATH. There is no tracked CI check.
+
+**Change.** Choose the supported client package manager and pin its version. npm with the verified client lock is one working baseline. Use its frozen-install equivalent in CI, then run test and build from the documented directory. Update root commands, both deployment entry points and the README for the approved choice.
+
+**Accept when.** On a clean checkout the documented command installs without modifying a lockfile. A pull request runs the same test/build pair. An intentionally broken fixture fails CI. Add T02 separately when its runner is ready.
+
+### T04 · P1 · Make deployment verification control the release result
+
+**Depends on** None.
+
+**Evidence and impact.** `deploy-frontend.ps1` • `$verifyFailures` increments on failed public probes yet the script prints success. Remote directory creation happens before confirmation. Both deployment scripts use fixed remote archive names and sync into a live document root.
+
+**Change.** First make explicit verification failures produce a nonzero status and distinguish skipped verification. Move remote mutations after confirmation. In a second change use a per-run archive/staging path, verify a candidate release and retain a previous release for rollback.
+
+**Accept when.** With mocked SSH/HTTP in a local script test, a missing asset fails verification, cancellation causes no remote mutation, and two runs never share a staging path. Exercise rollback against a disposable target before adopting the new release layout.
+
+### T05 · P2 · Document the demo boundary and make configuration match behavior
+
+**Depends on** None.
+
+**Evidence and impact.** `client/.env` is tracked, `lib/config.js` reads Vite build-time variables, `components/ui.jsx` hardcodes the default page size, and `aiEnabled` is displayed by Settings without controlling the Analytics page. SSO connection status in Settings also has no effect on `loginWithSSO`.
+
+**Change.** First inventory each advertised setting, its reader, fallback and effective behavior. Implement one switch per change or explicitly label it informational. Keep `.env.example` reproducible and track only intentional public demo defaults. Document the build-time restart/rebuild behavior in `client/README.md`.
+
+**Accept when.** Change page size and one feature toggle, rebuild, and observe the documented effects. Explicit per-table overrides still work. The README clearly labels quick login, SSO, email, local storage and same-browser sync for operators.
+
+### T06 · P3 · Measure startup cost before splitting data loads or code
+
+**Depends on** None.
+
+**Evidence and impact.** `src/App.jsx` (under `client/`) eagerly imports every page, including the guide. `context/DataContext.jsx` loads all non-file stores, including transactions and activity, before the workspace is ready. The measured initial JS was 175.19 kB gzipped.
+
+**Change.** Record startup time, transferred JS and rows read for Login, then Dashboard and Analytics, using fixed small and large synthetic datasets. If the agreed budget is exceeded, first lazy-load the guide and analytics routes, then profile individual store loads. Keep the session/role decision available at startup.
+
+**Accept when.** Publish fixture sizes and repeatable before/after measurements on the same device. Cold Login does not fetch deferred route chunks after splitting. Direct links, route errors and the existing data migration path still work.
+
+## Additional correctness findings
+
+### F01 · P1 · Handle imported transactions with no review record
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/Analytics.jsx` treats an absent `anomalyReview.status` as previously reviewed, then reads `f.txn.anomalyReview.note` and `.by` directly. That contradicts `lib/ai.js`'s pending-review fallback and can break the flagged-payments view for older/imported rows.
+
+**Change.** Normalize an absent review to a pending state once and reuse it in Analytics and Dashboard counters, queue rows and detail. Preserve explicit accept/reject remarks and dates.
+
+**Accept when.** A flagged legacy transaction with no `anomalyReview` appears in the pending count and detail without a rendering error. Accept it and verify it appears in reviewed history with the real actor and remark.
+
+### F02 · P2 · Record the actual role on finding responses
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/Findings.jsx` and `pages/AuditDetail.jsx` • `submitResponse` persist role `coordinator` even though `finding.respond` also admits an administrator and supports editable grants. The registry derives the display role from whether a coordinator exists.
+
+**Change.** Use the current actor's ID, display name and role at submission in both screens. Share the response-construction logic and keep legacy response strings readable. Distinguish acting on behalf of someone only if the owner defines that workflow.
+
+**Accept when.** Submit one response as an administrator and one as a coordinator through different entry points. Both views and the report preserve the respective authors, roles, text and timestamps.
+
+### F03 · P2 · Match the benchmarking chart label to its plotted measure
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/Analytics.jsx` • Department Benchmarking describes “compliance rate vs open findings,” but bar length is `r.score`, the department risk score. Findings and resolved observations are tooltip counts.
+
+**Change.** For the current data, label bars as department risk score, show the scale and preserve the tooltip counts. If G01 specifies a separate compliance benchmark, implement it using A05 and a distinct label.
+
+**Accept when.** Use two departments with different calculated risks. Bar labels, lengths and tooltips agree with the risk calculation, and selecting a bar opens the matching department.
+
+## Record editing and evidence formats
+
+### F04 · P1 · Persist the amount edited on a finding
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/AuditDetail.jsx` • `FindingModal`, `createFinding`, `updateFinding`. Creation converts lakh into `amountInvolved` in rupees. Editing initializes the form from the stored record, reads `f.amount`, then writes the form back verbatim. It can save a new `amount` while leaving the reported exposure unchanged.
+
+**Change.** Initialize the edit field from `amountInvolved / 100000`. Use the same validated conversion on create and update, preserving unrelated fields and responses. If both fields exist on older data, take `amountInvolved` as the recorded amount until a user explicitly changes it.
+
+**Accept when.** Create a finding for 2.5 lakh. Reopen it and see 2.5. Change the amount to 3.25, save and reload. The stored amount is 325000 rupees and displayed exposure agrees. Editing only the title leaves that amount intact.
+
+### F05 · P2 · Save risk-score edits made in Planning
+
+**Depends on** None.
+
+**Evidence and impact.** `pages/Planning.jsx` • `AuditFormModal` initializes and edits `riskScore`, but the existing-audit update object omits it. The same update uses the previous objectives/scope when an input is cleared.
+
+**Change.** Include the validated risk score in the update, accepting zero. Preserve an intentional empty value for optional objectives or scope. Keep unrelated audit fields, timeline and team information on edit.
+
+**Accept when.** Set an existing audit's risk score from 40 to 0, clear the scope and save. After reload both edits appear, its audit code is identical, and there is one edit event.
+
+### F06 · P2 · Show an honest preview for spreadsheet uploads
+
+**Depends on** I01.
+
+**Evidence and impact.** `components/ui.jsx` • `FilePreviewModal` treats `kind === 'excel'` as CSV and calls `blob.text()` on the upload. A binary XLSX file can consequently display ZIP bytes as text cells.
+
+**Change.** Restrict the CSV parser to actual supported delimited text. For binary XLS/XLSX offer an explicit download fallback unless a proper workbook preview is implemented. Retain quoted-field and newline support in the CSV path.
+
+**Accept when.** Open a real XLSX produced by the app and a UTF-8 CSV with quoted commas. The workbook offers a meaningful preview or download, the CSV shows the expected cells, and neither displays binary characters as a table.
+
+## Central service and proposal-dependent delivery
+
+### G01 · P1 · Record the release decisions that change acceptance tests
+
+**Depends on** None.
+
+**Evidence and impact.** `AuditMSytem.pdf` §§4 and 6 and `poc/traceability.html` leave scope, role boundaries, approval stages, identity provider, exchange contracts, retention, languages, devices and measurable targets open. The English proposal also describes a system study.
+
+**Change.** Create a decision sheet indexed by FR. Give each question an owner, an example, a decision state and the affected tickets. Start with two departments, cross-department reads, assignment rights and a final approval example. Add workload scale, KPI definitions, offline conflict ownership and recovery objectives. A ticket depending on G01 only waits for its relevant decision.
+
+**Accept when.** Each agreed answer has an owner, date and testable example. Unknowns have an owner and a next input. Product, security and operations can tell which dependent ticket may proceed. Only the owner can turn an assumption into policy.
+
+### G02 · P0 · Establish an authoritative production identity boundary
+
+**Depends on** G01.
+
+**Evidence and impact.** FR-003, FR-005 and FR-102. `pages/Login.jsx` uses locally stored credentials for quick access and `context/AuthContext.jsx` simulates SSO. The browser controls the identity used by `context/DataContext.jsx`. A centrally deployed client cannot protect real records on its own.
+
+**Change.** First specify the approved provider, claims-to-role mapping, session lifetime and deprovisioning contract. Next implement a single authenticated session endpoint in a new service using a test identity provider. Then connect a production build of Login to it and keep quick roles and simulated SSO in the demo build. Each step is a separate change.
+
+**Accept when.** The agreed fixture identity can sign in and out through the service. A disabled identity is refused. An unauthenticated request returns no workspace data. No reusable password or provider secret ships in frontend assets or API responses.
+
+### G03 · P0 · Deliver one server-authorized cross-device audit operation
+
+**Depends on** G02.
+
+**Evidence and impact.** FR-001, FR-004 and FR-034. `lib/db.js` is a browser database and `context/DataContext.jsx` broadcasts only between local tabs. All domain stores are local. The current app cannot share a canonical audit between two independent profiles.
+
+**Change.** Choose the service/database with the operator. Deliver a migration for one audit plus department, membership and revision references. Implement a scoped list/read, then one guarded audit update with revision check and an activity event in the same transaction. Wire the audit page to this small service contract. Expand by module after the slice passes.
+
+**Accept when.** Two separate profiles with authorized identities see the same saved change and durable actor/time. An unrelated identity receives no restricted data and a stale write gets a conflict. Verify persistence after restarting the service.
+
+### G04 · P1 · Store one versioned evidence file centrally
+
+**Depends on** G03, G01.
+
+**Evidence and impact.** FR-031 and FR-080–084. `saveFile` and `FilePreviewModal` address a local blob by ID. Retention and legal-hold rules await an owner decision.
+
+**Change.** First introduce an authorized read/write contract for one evidence version. Next implement private blob storage and durable metadata including checksum, author and owning audit. Then enforce the approved retention/hold disposition on that version. Keep uploads and metadata recoverable if one fails.
+
+**Accept when.** Upload a fixture in one profile and verify identical bytes from another authorized profile. Record access/versions and deny unapproved retrieval. A held version survives a deletion request, and its history still resolves.
+
+### G05 · P1 · Deliver reminders when all browsers are closed
+
+**Depends on** G03, C01.
+
+**Evidence and impact.** FR-052, FR-062 and FR-065. `sendEmail` stores a simulated outbox entry, and automatic evaluation runs in a mounted React provider. There is no unattended scheduler or delivery receipt.
+
+**Change.** First move one overdue-observation rule to a scheduled service job with a durable dispatch key. Next connect one outbox consumer to a test email sink with attempt count, retry date and terminal failure state. Reuse the same observation history contract as C01.
+
+**Accept when.** With all browser sessions closed, advance a test clock and run the job. The test sink gets one message. Temporary delivery failure retries the same dispatch, and an operator can see its final state.
+
+### G06 · P2 · Prove one offline field edit can synchronize
+
+**Depends on** G03, G01.
+
+**Evidence and impact.** FR-036 and FR-090–095. `poc/mobile.html` changes counters, emits fixed GPS text and offers a canvas signature. The active React app stores data locally, but has no cross-device sync protocol or offline cold-start mechanism.
+
+**Change.** Confirm supported OS and delivery form. Start with a single checklist change carrying an operation ID and base revision. Persist the pending operation locally, show sync status and replay idempotently when online. Add the approved offline shell, GPS provenance and signature scheme as separate follow-ons with device-specific tests.
+
+**Accept when.** On a supported field device open an assigned audit, disconnect, edit, close and reopen offline, then reconnect. A second device sees exactly one change. An intervening reviewer edit produces a visible conflict. GPS/signature acceptance requires the owner-approved provider and evidence format.
+
+### G07 · P2 · Define and validate one PFMS exchange
+
+**Depends on** G01, G03.
+
+**Evidence and impact.** FR-100, FR-101 and FR-103. `lib/config.js` lists endpoint settings. `pages/admin/Integrations.jsx` contains simulated sync logic and is absent from the active `App.jsx` route table. Settings exposes the local SSO connection record.
+
+**Change.** Obtain approved sample fields, direction, identifiers, authorization, reconciliation and retry behavior. Write a contract fixture for one supported transaction type. Implement a staging adapter and an import result with accepted/rejected counts. Extend to further systems individually.
+
+**Accept when.** Run a provider-approved fixture twice against staging. Accepted records occur once, an invalid record has an attributable reason, and totals reconcile with the source fixture. Never label a mock ingest as a successful live exchange.
+
+### G08 · P1 · Prove recovery of a shared workspace from backup
+
+**Depends on** G03, G04, G01.
+
+**Evidence and impact.** SRS §4 leaves availability and disaster recovery targets open. The repository's JSON export and static deploy scripts cannot recover a central database, file service or authoritative activity history.
+
+**Change.** With operations, select recovery-time and permitted data-loss targets, retention and restore authority. Create a staging backup of one audit with two evidence versions and its event history. Restore to a separate environment and record measured recovery time and last recovered event.
+
+**Accept when.** An authorized user opens the restored audit and both versions with matching checksums. The event history is present, access grants still apply, and measured recovery satisfies the owner-approved targets or records a specific remediation.
