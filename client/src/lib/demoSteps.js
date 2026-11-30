@@ -17,10 +17,10 @@ const tab = (text) => c('.tab', text, main)
 const role = (name) => ({ kind: 'role', value: name, message: 'Switch to ' + name + ' using the sign-in screen' })
 const row = (text) => ({ q: 'tr', text, scope: main })
 const card = (text) => ({ q: '.card', text, scope: main })
-const action = (text, title) => c('button[title="' + title + '"]', null, row(text))
+const action = (text, title) => ({...c('button[title="' + title + '"]', null, row(text)),message:title+' for '+text})
 const find = (text) => f('input[placeholder^="Search"]', text, main, 'Search for ' + text)
 const audit = (text = 'Financial Audit of Health & Family Welfare') => [nav('/audits', 'Audits'), find(text), c('tr', text, main), tab('Overview')]
-const close = () => c('.modal-close', null, modal)
+const close = () => ({...c('.modal-close', null, modal),message:'Close the detail window'})
 const recipient = (label, value = true) => ({kind:'check', target:target('input[type=checkbox]',null,{q:'.recipient-row',text:label,scope:modal}),value,message:'Select recipient group: '+label})
 const filter = (value, option) => ({kind:'select',target:{q:'select',scope:main,hasOption:option},value,message:'Filter by '+value})
 const remarks = (value) => f('textarea', value, modal, 'Record remarks: ' + value)
@@ -43,7 +43,7 @@ export const DEMOS = {
     role(cao), nav('/planning','Audit Planning'), tab('Annual Plan'),
     show('Annual Plan', '.tab'), b('+ Plan New Audit', main),
     input('Audit title','Demo financial audit'), sel('Audit type','Financial'), sel('Department','Health & Family Welfare'), sel('Priority','High'),
-    input('Start date',due()), input('Duration','30'), input('Budget','10'),
+    input('Start date',new Date().toISOString().slice(0,10)), input('Duration','30'), input('Budget','10'),
     sel('Load from team','Financial Audit Team A'), b('Add to Plan'),
     find('Demo financial audit'), show('Demo financial audit','tr'), tab('Calendar'),
     c('button','Year',main), f('.cal-filter-search','Demo financial audit',main), show('Demo financial audit','.cal-year-item'), tab('Risk Assessment'), b('Recalculate Scores',main), tab('Resources')
@@ -78,15 +78,14 @@ export const DEMOS = {
     role(admin), nav('/activity','Activity Log'), tab('Reminders & Escalations')
   ],
   'coordinator': () => [
-    role(coord), show('Dashboard','h1,h2,h3'), c('button[title="Notifications"]'), c('button[title="Notifications"]'),
+    role(coord), show('Sunita','h1,h2,h3'), c('button[title="Notifications"]'), c('button[title="Notifications"]'),
     nav('/findings','Findings Registry'), find('Payments to medicine suppliers'), c('tr','Payments to medicine suppliers',main),
     b('Submit Department Response'), remarks('Quality testing reports are being collected for submission.'), b('Submit Response'), close(),
     nav('/compliance','Compliance Tracking'), tab('Open'), find('Quality testing before payment for medicines'), action('Quality testing before payment for medicines','View details'), close(), tab('Communication Log')
   ],
   'review-approve': () => [
-    role(senior), ...audit(irrigation), tab('Review'), b('Send Review Reminder',main), ...reminder('Work papers are ready for quality review.'),
-    role(cao), ...audit(hfw), tab('Work Papers'), c('button[title="Approve"]',null,main), remarks('Reviewed the supporting working papers.'), b('Confirm'),
-    ...audit(irrigation), tab('Review'), b('Approve Audit',main), remarks('Quality review complete.'), b('Confirm'),
+    role(senior), ...audit(irrigation), tab('Work Papers'), b('+ New Work Paper',main), f('input[placeholder^="e.g. Sampling"]','Demo supporting working paper'), remarks('Verification notes prepared for quality review.'), b('Save'), find('Demo supporting working paper'), action('Demo supporting working paper','Submit for review'), remarks('Ready for review.'), b('Confirm'), tab('Review'), b('Send Review Reminder',main), ...reminder('Work papers are ready for quality review.'),
+    role(cao), ...audit(irrigation), tab('Work Papers'), find('Demo supporting working paper'), action('Demo supporting working paper','Approve'), remarks('Reviewed the supporting working papers.'), b('Confirm'), tab('Review'), b('Approve Audit',main), remarks('Quality review complete.'), b('Confirm'),
     role(director), ...audit(irrigation), tab('Review'), b('Finalise & Issue',main), remarks('Approved for final issue.'), b('Confirm'), tab('Overview'), show('Closed','.badge',main)
   ],
   'reports': () => [

@@ -528,7 +528,7 @@ export default function Guide() {
 
           <div className="grid grid-2">
           {visibleFlows.map((f) => (
-            <div key={f.id} className="flow-card">
+            <div key={f.id} className="flow-card" data-workflow-id={f.id}>
               <div className="card-head" style={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}>
                 <h3>{f.icon} {f.title}</h3>
                 <span className="hint">{f.steps.length} steps · {f.duration}</span>
@@ -543,7 +543,7 @@ export default function Guide() {
                   ))}
                 </div>
                 <div className="flex mt-2" style={{ gap: 6 }}>
-                  {DEMOS[f.id] && <DemoButton onClick={() => setDemoIds([f.id])} />}
+                  {DEMOS[f.id] && <DemoButton workflowId={f.id} onClick={() => setDemoIds([f.id])} />}
                   <button className="btn btn-secondary btn-sm" onClick={() => { setOpenFlow(f); window.scrollTo(0, 0) }}>
                     Open workflow document →
                   </button>

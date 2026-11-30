@@ -4,8 +4,8 @@ import config from '../lib/config'
 import { DEMOS, DEMO_ORDER } from '../lib/demoSteps'
 import { runDemo } from '../lib/demoRunner'
 
-export function DemoButton({ onClick, all = false }) {
-  return <button type="button" className="btn btn-primary btn-sm" onClick={onClick} data-demo-launch={all ? 'all' : 'single'}>
+export function DemoButton({ onClick, all = false, workflowId }) {
+  return <button type="button" className="btn btn-primary btn-sm" onClick={onClick} data-demo-launch={all ? 'all' : 'single'} data-demo-workflow={workflowId}>
     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11L13 8z"/></svg>
     {all ? 'Demo all workflows' : 'Demo'}
   </button>
