@@ -2,6 +2,16 @@
 
 Reviewed 30 November 2026 against commit `eab6774` and the working copy, including the pre-existing edit to `client/src/pages/Analytics.jsx`.
 
+## newc- Current implementation scope and mandatory approval gate
+
+**Frontend only for the current phase.** Do not build, scaffold or introduce a backend, server API, external database, authentication provider, central file service, background server worker or live third-party integration. Keep the React/Vite application fully functional using browser-local persistence only. Retain the existing IndexedDB stores (including file blobs) and localStorage/sessionStorage for appropriate preferences, settings and sessions. "Local storage" here means browser-local persistence, not a requirement to move large files or all records into the localStorage API. Keep the demo usable after reload and support same-origin tabs where appropriate. Do not claim that simulated authentication, email, integrations or browser-local role checks provide production security or cross-device synchronization.
+
+**Mandatory feature approval before implementation.** Before making any implementation changes, read this entire report (including original tickets and all `newc-` tickets). Distinguish fixes to behavior that already exists from additions of new functionality, new workflow steps, material policy changes, or expanded capabilities. Collect every proposed new feature in scope into ONE consolidated approval request to the project owner. For each feature, include its exact ticket ID(s), priority, a plain-language explanation, why it is proposed, affected roles/pages, browser-local behavior and any decision needed. Also list deferred backend-dependent features separately as out of scope, without proposing to implement them now. Ask for a single explicit decision on the complete feature list; the owner can approve, reject or defer individual items. Do not ask one feature at a time, infer approval from priority, or treat this report as authorization to implement a new feature. Wait for the owner's response before coding any new or uncertain functionality. Straightforward fixes to existing behavior may proceed within the assigned task once the feature review has been presented; any ambiguous fix that changes intended behavior belongs in the approval request. Do not silently convert a proposed feature into a bug fix to bypass approval.
+
+**Backlog precedence.** This note overrides implementation instructions elsewhere in the report for the current phase. Preserve all prior entries, including the central service and proposal-dependent delivery group (G01–G08), as reference and future-phase work. G01 may inform frontend workflow decisions but does not authorize implementation; G02–G08 are deferred. Where other tickets refer to server enforcement or depend on a deferred G-ticket, implement only the approved browser-local portion and explicitly mark the server-dependent acceptance criteria deferred. Do not simulate a live integration as though it were connected. Reuse existing pages, components, stores and visual patterns; avoid unrelated redesign. Ask the owner when a policy decision is needed and no approved answer exists.
+
+**Execution rule for small models.** After approval, pick one unblocked authorized ticket at a time, follow its dependencies, reproduce the problem with disposable local data, implement the smallest scoped change, check its acceptance cases and run the client build. Report the ticket ID, checks performed and any remaining blockers. Never clear a real workspace to test recovery.
+
 ## What to fix first
 
 1. Protect existing work. Startup can erase an entire browser workspace, and the “full” backup omits the files needed to reopen evidence. Start D01, D02 and I02, then D03.
@@ -282,7 +292,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-I15 · P1 · Require a valid department for coordinator accounts
 
-**Depends on** I12, I07, G01.
+**Depends on** newc-I12, I07, G01.
 
 **Evidence and impact.** `pages/admin/Users.jsx` • `UserModal` marks Department required for coordinator but the save button and saveUser allow an empty department; `pages/Dashboard.jsx` matches coordinator scope against departmentId.
 
@@ -424,7 +434,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W13 · P1 · Keep checklist completion attribution correct through every edit path
 
-**Depends on** W11, D06.
+**Depends on** newc-W11, D06.
 
 **Evidence and impact.** `pages/AuditDetail.jsx` • `ItemModal` offers a status selector and `saveItem` stores the object as supplied. `setItemStatus` sets completion fields for Completed/N/A but retains them when reverting to Pending/In Progress. The modal can bypass that logic entirely.
 
@@ -444,7 +454,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W15 · P1 · Protect observations linked to a finding before deleting it
 
-**Depends on** W05, W14, G01.
+**Depends on** W05, newc-W14, G01.
 
 **Evidence and impact.** `pages/AuditDetail.jsx` • `ObservationsTab.createObs` stores findingId; `FindingsTab.deleteFinding` directly removes a finding, with no dependency check. An observation can lose its source finding while continuing through escalation.
 
@@ -454,7 +464,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W16 · P2 · Validate reusable team membership at the team editor
 
-**Depends on** W06, I14.
+**Depends on** W06, newc-I14.
 
 **Evidence and impact.** `pages/Teams.jsx` • `TeamModal` restricts the lead to active senior/CAO users but member picker admits inactive users and does not exclude the lead. `saveTeam` copies membership directly, and memberCount adds one for the lead.
 
@@ -462,15 +472,15 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 **Accept when.** Select a senior as lead and attempt to add the same person as member; the duplicate is rejected. An inactive member cannot be newly assigned. Editing adds a valid member once and sends one assignment notification.
 
-### newc-W17 · P2 · Persist audit period edits and avoid silently changing linked departments
+### newc-W17 · P1 · Prevent a planning edit from separating an audit from its department records
 
-**Depends on** W05, W06, F05, G01.
+**Depends on** W05, W06, G01.
 
-**Evidence and impact.** `pages/Planning.jsx` • `createAudit` writes `auditPeriod`; `updateAudit` does not. The same update can replace departmentId while child findings and observations still carry their old departmentId.
+**Evidence and impact.** `pages/Planning.jsx` • `updateAudit` replaces departmentId while existing findings and observations still carry their previous departmentId. Different registries can then attribute the same audit to different departments.
 
-**Change.** First persist the edited auditPeriod including an intentional clear according to the form contract. Separately restrict department changes once child records exist, or implement an owner-approved atomic reassignment for eligible draft data. Never rewrite issued history.
+**Change.** Restrict department changes once child records exist. If the owner approves a reassignment feature for eligible draft records, implement it as a separate atomic operation across the affected stores. Never rewrite issued history.
 
-**Accept when.** Edit audit period and reload to see the change. Create a finding then attempt to move the parent to another department; either the move is blocked with an explanation or all eligible references move together without orphaning data.
+**Accept when.** Create a finding and observation, then attempt to move the parent to another department. The move is blocked with an explanation unless the owner-approved atomic reassignment is available. No partial reassignment is committed.
 
 ### newc-W18 · P1 · Separate report submission, approval and return-for-correction
 
@@ -491,6 +501,46 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Change.** Persist a template revision or snapshot at draft generation, or block removal while a dependent draft has no snapshot. Make deletion copy accurately describe behavior and preserve existing final snapshots from W03.
 
 **Accept when.** Generate a draft with two sections and attempt to remove its template. Either deletion is blocked or the draft still renders the same two sections after reload. A template with no references can be removed.
+
+### newc-W20 · P2 · Expose the existing audit-period field in planning (feature approval required)
+
+**Depends on** W06, G01.
+
+**Evidence and impact.** `pages/Planning.jsx` • `createAudit` reads form.auditPeriod and otherwise writes 'As per audit programme'; `AuditFormModal` never initializes or renders that field and updateAudit never saves it. The audit period cannot be selected independently of the scheduled fieldwork dates.
+
+**Change.** First ask the owner whether the period under examination should be free text or a start/end range. If approved, add the agreed field to the existing form, initialize from the stored value and write it on create and edit. Preserve existing imported text.
+
+**Accept when.** Create an audit with an approved period different from the fieldwork schedule, reload, edit the period and verify it persists without changing the fieldwork dates.
+
+### newc-W21 · P1 · Preserve department audit metadata on ordinary edits
+
+**Depends on** I06, D04.
+
+**Evidence and impact.** `pages/Departments.jsx` • `saveDept` reconstructs the row and sets lastAuditDate to null even for an existing department. The same edit preserves units but discards the stored last-audit date.
+
+**Change.** Read the current department inside the update transaction and patch only editable fields. Preserve lastAuditDate and other derived or historical fields. Set defaults only for genuinely new rows.
+
+**Accept when.** Create a fixture department with lastAuditDate, edit its contact phone, reload and verify lastAuditDate, units and other untouched values are unchanged. A new department still receives its documented defaults.
+
+### newc-W22 · P1 · Reject ambiguous department codes
+
+**Depends on** I06, D04.
+
+**Evidence and impact.** `pages/Departments.jsx` • `saveDept` uppercases code but neither trims nor checks duplicates. `pages/Findings.jsx` resolves a department deep link using the first matching code, so duplicate codes can target the wrong registry filter.
+
+**Change.** Normalize and validate codes on save, and enforce uniqueness among departments inside the same transaction. Keep the ID stable on rename. Surface existing collisions for manual correction; do not auto-merge departments.
+
+**Accept when.** Save PWD, then attempt to create ' pwd ' and PWD under different IDs. Both are rejected. An edit retaining its own code succeeds; the findings deep link resolves the intended department.
+
+### newc-W23 · P2 · Validate department budget and employee count before saving
+
+**Depends on** I06, newc-W21.
+
+**Evidence and impact.** `pages/Departments.jsx` • `DeptModal` has min=0 numeric inputs but the Save button only checks name and code; saveDept coerces invalid values to zero. Negative or fractional employee counts can be persisted.
+
+**Change.** Validate finite nonnegative budget in rupees and a nonnegative integer employee count in the handler; allow legitimate zero. Distinguish blank optional values according to the existing form contract, show field errors and retain the draft.
+
+**Accept when.** Try a negative budget, fractional employee count and invalid numeric data; each is refused without a write. Save a valid zero and a valid positive budget and confirm the stored rupee amount is correct.
 
 ## Compliance, communication and activity history
 
@@ -576,7 +626,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C09 · P1 · Prevent concurrent finding responses from overwriting each other
 
-**Depends on** D04, W14.
+**Depends on** D04, newc-W14.
 
 **Evidence and impact.** `pages/Findings.jsx` • `submitResponse` spreads the captured view and responses; `pages/AuditDetail.jsx` does the same with respondF. Concurrent responses and status changes can overwrite previous history.
 
@@ -586,7 +636,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C10 · P2 · Keep message drafts attached to the intended conversation
 
-**Depends on** I11, C05.
+**Depends on** newc-I11, C05.
 
 **Evidence and impact.** `pages/Messages.jsx` keeps one reply state and selects a different active thread via setActiveThread. The composer placeholder changes but reply does not; sending after switching threads can disclose a draft to the wrong recipient.
 
@@ -596,7 +646,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C11 · P2 · Open the exact message thread from notifications
 
-**Depends on** I11, U01.
+**Depends on** newc-I11, U01.
 
 **Evidence and impact.** `pages/Messages.jsx` • `send` and `startConversation` notify with `#/messages` only, while activeThread starts null and the page chooses the first conversation. The clicked notification may therefore open a different thread.
 
@@ -698,7 +748,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-A09 · P1 · Scope split-purchase matching to the approved purchasing entity
 
-**Depends on** G01, A08.
+**Depends on** G01, newc-A08.
 
 **Evidence and impact.** `lib/ai.js` • `vendorWindow` groups only by vendor name; two departments purchasing independently from one vendor can satisfy the same ten-day window. The same ambiguity exists for duplicate-payment keys under A01.
 
@@ -800,7 +850,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-U09 · P2 · Make message filtering and selected conversation agree
 
-**Depends on** I11, C10.
+**Depends on** newc-I11, newc-C10.
 
 **Evidence and impact.** `pages/Messages.jsx` derives active from all conversations before falling back to filtered[0]. Changing search or Direct/Groups filter can keep a conversation open that is absent from the visible list.
 
@@ -892,7 +942,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-T09 · P2 · Add a regression matrix for route and action permissions
 
-**Depends on** T01, I07, I08, I10, I11.
+**Depends on** T01, I07, I08, I10, newc-I11.
 
 **Evidence and impact.** `lib/permissions.js`, `App.jsx` and page-level checks implement access in different places. The baseline verifies administrator rendering, not denied access or data scope for six roles.
 
@@ -966,7 +1016,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-F07 · P2 · Render resolved-observation status without implying verified compliance
 
-**Depends on** C12, G01.
+**Depends on** newc-C12, G01.
 
 **Evidence and impact.** `pages/Compliance.jsx` and `pages/AuditDetail.jsx` • `doResolve` update tracking status and resolutionNote but not complianceStatus. Both badges can consequently show Resolved and Non-Compliant. Dashboards count resolved items as compliance rate.
 
