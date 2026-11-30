@@ -71,7 +71,7 @@ export const DEMOS = {
     find('Open tendering for works above'), action('Open tendering for works above','Send reminder (with remark & recipients)'),
     recipient('Department coordinator'), recipient('Audit team'), ...reminder('Please provide the tender verification records within seven days.'), close(),
     tab('Communication Log'), show('Please provide the tender verification records','tr'),
-    role(senior), c('button[title="Notifications"]'), show('Reminder: Open tendering for works above','.dropdown'), c('button[title="Notifications"]'),
+    role(senior), c('button[title="Notifications"]'), show('Reminder: Open tendering for works above','.dropdown',{q:'body'}), c('button[title="Notifications"]'),
     role(cao), nav('/compliance','Compliance Tracking'), tab('Open'), find('Open tendering for works above'), action('Open tendering for works above','Escalate'),
     {kind:'check',target:target('input[type=radio][name="comms-esc-level"]',null,modal,3),value:true,message:'Choose escalation Level 4 (Executive Board)'}, remarks('Escalating the pending tender verification.'), b('Escalate — notify'), close(),
     tab('Escalated'), tab('Communication Log'), show('Escalating the pending tender verification','tr'),
