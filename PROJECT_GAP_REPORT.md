@@ -108,6 +108,36 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 **Accept when.** Inject failure after the blob request. Neither half persists. Deleting an eligible two-version test document reclaims its two unreferenced blobs, and a different document still opens.
 
+### newc-D08 · P0 · Make explicit demo reset recoverable
+
+**Depends on** D01, D03, D04.
+
+**Evidence and impact.** `context/DataContext.jsx` • `resetWorkspaceData` clears the database then writes seed stores sequentially. Unlike an atomic replacement, failure after clear can leave neither the old workspace nor a complete demo. Settings reports success after the helper resolves.
+
+**Change.** Build the replacement seed before opening a single multi-store transaction. Clear and populate all stores in that transaction; publish seed markers and refresh tabs only after commit. Keep the destructive confirmation and surface failure in Settings.
+
+**Accept when.** In a disposable workspace add an audit and file, inject a failure in the second seed store, and confirm both old records survive. Successful reset replaces the workspace once and all tabs see the same result.
+
+### newc-D09 · P1 · Prevent concurrent document version uploads from losing revisions
+
+**Depends on** D04, D07, U05.
+
+**Evidence and impact.** `pages/Documents.jsx` • `uploadVersion` uses the modal's captured document and `versions.length + 1`. Two tabs can both upload v2 and the second metadata write can discard the first version.
+
+**Change.** Within the upload transaction, read the latest document, validate the expected revision, and allocate the next version from committed history. On conflict keep the selected file and offer reload/retry. Do not overwrite or unlink the winning version.
+
+**Accept when.** Open v1 in two tabs, upload different files, and retry the rejected stale upload. History contains v1, v2 and v3 exactly once; each file opens with its own bytes.
+
+### newc-D10 · P1 · Prevent profile edits overwriting account administration
+
+**Depends on** D04, I03, I04.
+
+**Evidence and impact.** `pages/Profile.jsx` • `saveColor` and `changePassword` spread the entire rendered currentUser. `pages/admin/Users.jsx` writes the same record for role, department and status changes. A stale profile write can restore old account privileges or status.
+
+**Change.** Add a transactional user patch operation which reads the current row and applies only the permitted fields. Recheck current password against the current stored value inside the password-change operation. Route profile changes and login lastLogin updates through narrowly scoped patches.
+
+**Accept when.** Open profile in one tab and deactivate or change its department in another. A stale avatar save must not restore old status or department. Two password changes using the same old password cannot both succeed.
+
 ## Identity, access and safe rendering
 
 ### I01 · P0 · Isolate active content in uploaded document previews
@@ -209,6 +239,66 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Change.** Map each permission to the actions it actually controls. Implement user-management checks first, then settings and planning in separate changes using the approved matrix. Give legacy role records compatible defaults and guard against locking out the last administrator. Record each permission change with actor, role and changed action.
 
 **Accept when.** For each change, toggle one action using the editor and verify both the visible control and mutation outcome. Existing custom actions survive migration. A permission change appears in the activity trail.
+
+### newc-I11 · P1 · Restrict message threads to their actual participants
+
+**Depends on** I07, G01.
+
+**Evidence and impact.** `pages/Messages.jsx` • `conversations` groups all `data.messages` and calculates others by removing currentUser.id, without requiring that ID in participants. A nonparticipant can see the thread, and `send` addresses its other participants.
+
+**Change.** Derive visible threads only from messages the current user is allowed to see. Reject replies and direct-thread reuse unless the user is a participant; do not infer authorization from a selected thread. Define any oversight access separately with the owner, and enforce it server-side under G03.
+
+**Accept when.** Seed a private A/B thread and sign in as C. C cannot see its subject, body, search result or reply action. A and B retain access and can reply; a group thread is visible only to its authorized members.
+
+### newc-I12 · P1 · Prevent duplicate or unusable login identities
+
+**Depends on** I03, D04.
+
+**Evidence and impact.** `pages/admin/Users.jsx` • `saveUser` and `UserModal` require only nonblank name and email; `context/AuthContext.jsx` • `login` finds the first case-insensitive email match. A second account with the same email can never reliably authenticate; the email input is not submitted through native form validation.
+
+**Change.** Normalize email by trimming and lowercasing, validate its format, and reject a conflicting email belonging to another ID inside the write transaction. Trim the name. Report collisions in existing imported accounts without silently merging them.
+
+**Accept when.** Create Alice@example.test then try alice@example.test with surrounding whitespace; the second account is refused. An ordinary edit retaining the same email succeeds. Invalid email leaves the dialog open and creates no record.
+
+### newc-I13 · P1 · Prevent removal of the last active administrator
+
+**Depends on** I04, I10, D04.
+
+**Evidence and impact.** `pages/admin/Users.jsx` disables only self-delete; `toggleStatus` and `saveUser` allow an administrator to deactivate or demote themselves. Another active administrator may not exist, leaving no route to Users or Settings.
+
+**Change.** Before status, role or deletion writes, check the resulting active administrator count in the same transaction. Reject operations that leave zero; document a deliberate recovery procedure for already-invalid demo workspaces.
+
+**Accept when.** With one active admin, self-deactivation and role change are refused. Add another active admin and transfer the role; the remaining admin can sign in. Two simultaneous attempts cannot remove both.
+
+### newc-I14 · P1 · Preserve audit references when retiring accounts
+
+**Depends on** G01, W05, D04.
+
+**Evidence and impact.** `pages/admin/Users.jsx` • `deleteUser` removes the user row without checking audit leads, team members, document ownership or message recipients. Those references still exist. Team and messaging pickers also rely on current user records.
+
+**Change.** Inventory references to user IDs, then block hard deletion of referenced users and offer deactivation with historical identity retained. Confirm with the owner which non-historical memberships require reassignment; show those before deactivation and do not silently alter signed records.
+
+**Accept when.** Create a user linked to an audit, team, document and message. Deactivate them; historical actor names remain resolvable and new assignment is prevented. Hard deletion is refused with a reference summary.
+
+### newc-I15 · P1 · Require a valid department for coordinator accounts
+
+**Depends on** I12, I07, G01.
+
+**Evidence and impact.** `pages/admin/Users.jsx` • `UserModal` marks Department required for coordinator but the save button and saveUser allow an empty department; `pages/Dashboard.jsx` matches coordinator scope against departmentId.
+
+**Change.** Validate coordinator department existence and eligibility on save, including role changes and stale picker values. Decide with the owner whether inactive departments or multi-department coordinators are valid. Flag existing missing links for repair rather than assigning an arbitrary department.
+
+**Accept when.** A coordinator cannot be saved with no department or an unknown department. Change an officer into a coordinator and verify a department must be chosen. The saved account sees only its approved scope.
+
+### newc-I16 · P1 · Make login results consistent when persistence fails
+
+**Depends on** D04, I04, C06.
+
+**Evidence and impact.** `context/AuthContext.jsx` • `login` and `loginWithSSO` set local storage and React session before awaiting lastLogin and login-event writes. `recordLoginEvent` swallows errors. A persistence failure can leave the UI signed in despite the caller receiving an error.
+
+**Change.** Define which demo writes are required for sign-in and which are optional diagnostics. Commit required writes before publishing the session; explicitly report optional logging failure without changing the authentication result. Add one shared helper for password and simulated SSO.
+
+**Accept when.** Force the user update to reject and verify no half-created session remains. Force only an optional diagnostic failure and verify a consistent result plus a visible operational error; no duplicate success events on retry.
 
 ## Audit planning, execution and issued reports
 
@@ -312,6 +402,96 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 **Accept when.** Create a new department, add two units, change one unit and reload. Both names persist, the registry count is two and a read-only user can inspect them.
 
+### newc-W11 · P1 · Protect approved audit content from ordinary fieldwork edits
+
+**Depends on** W01, W02, W03, W04, D06, G01.
+
+**Evidence and impact.** `pages/AuditDetail.jsx` passes `can('audit.execute')` to Checklist, Evidence and Workpapers regardless of audit status. Planning can edit audit details separately. A reviewer can approve content which is subsequently changed without reopening the audit.
+
+**Change.** Agree the allowed operations for Planned, In Progress, Under Review, Completed and Closed. Start with shared guards for checklist, evidence and workpaper writes, then planning edits. Keep legitimate post-closure compliance follow-up separate. Reopening must be explicit and logged.
+
+**Accept when.** An approved or closed audit refuses fieldwork edits from both UI and mutation handler. Request changes or use an authorized reopen path and verify editing becomes available while prior approval history remains.
+
+### newc-W12 · P1 · Check fieldwork readiness before submitting for quality review
+
+**Depends on** W01, W02, G01.
+
+**Evidence and impact.** `pages/AuditDetail.jsx` • `ReviewTab.nextAction` and `doAction('submit')` check the audit status but no checklist, evidence or workpaper readiness. The history can default to 'Documentation complete.' for an empty audit.
+
+**Change.** With the audit owner define required documents, checklist completion or justified N/A, workpaper review state and any permitted waiver. Implement a pure readiness evaluator returning unmet requirements. Render those reasons and enforce them at submit using the current revision.
+
+**Accept when.** An in-progress audit missing the agreed required item cannot submit; completing it allows submission. An authorized waiver records its actual reason. Do not assert documentation is complete for an empty audit.
+
+### newc-W13 · P1 · Keep checklist completion attribution correct through every edit path
+
+**Depends on** W11, D06.
+
+**Evidence and impact.** `pages/AuditDetail.jsx` • `ItemModal` offers a status selector and `saveItem` stores the object as supplied. `setItemStatus` sets completion fields for Completed/N/A but retains them when reverting to Pending/In Progress. The modal can bypass that logic entirely.
+
+**Change.** Create one status-transition helper shared by quick controls and modal saves. Set actor ID/name and completion time when entering a terminal status; clear current completion fields on reopening, preserving the historical event. Require a reason for N/A if agreed under G01.
+
+**Accept when.** Create a completed item through the modal and verify attribution. Reopen via quick action and verify current completion fields clear. Complete again as a different user; history retains both completion events.
+
+### newc-W14 · P1 · Keep finding resolution and closure consistent across both screens
+
+**Depends on** F02, D04, G01.
+
+**Evidence and impact.** `pages/Findings.jsx` requires remarks for resolution, but `pages/AuditDetail.jsx` • `FindingsTab.changeStatus` can resolve or close immediately with an empty remark. Both store only the new status, not a structured resolution event. The audit row response button also allows only Open while the registry accepts Under Review.
+
+**Change.** Implement shared finding transition and response rules, including mandatory resolution evidence or reason as approved. Save actor, time, previous/new state and remarks on the record or immutable event, and use the same modal and validation on both pages. Preserve legacy response entries.
+
+**Accept when.** Resolve the same fixture from each screen; empty required remarks are refused and saved histories have the same shape. An allowed follow-up response is available consistently; a terminal finding cannot be modified through a stale dialog.
+
+### newc-W15 · P1 · Protect observations linked to a finding before deleting it
+
+**Depends on** W05, W14, G01.
+
+**Evidence and impact.** `pages/AuditDetail.jsx` • `ObservationsTab.createObs` stores findingId; `FindingsTab.deleteFinding` directly removes a finding, with no dependency check. An observation can lose its source finding while continuing through escalation.
+
+**Change.** Check linked observations, communications and issued report references before deletion. Block deletion of referenced or historically significant findings and offer a documented archival or correction path. For unreferenced draft items, confirm deletion and enforce the same rule at write time.
+
+**Accept when.** Create a finding and linked observation; deletion is refused and both remain accessible. An unreferenced eligible draft can be deleted after confirmation. Issued report history remains intact.
+
+### newc-W16 · P2 · Validate reusable team membership at the team editor
+
+**Depends on** W06, I14.
+
+**Evidence and impact.** `pages/Teams.jsx` • `TeamModal` restricts the lead to active senior/CAO users but member picker admits inactive users and does not exclude the lead. `saveTeam` copies membership directly, and memberCount adds one for the lead.
+
+**Change.** Use one eligibility and deduplication helper for lead and members, excluding the current lead from selectable members. Validate against the latest user list before save and show invalid legacy members for repair; notify newly added members on edits rather than only on creation.
+
+**Accept when.** Select a senior as lead and attempt to add the same person as member; the duplicate is rejected. An inactive member cannot be newly assigned. Editing adds a valid member once and sends one assignment notification.
+
+### newc-W17 · P2 · Persist audit period edits and avoid silently changing linked departments
+
+**Depends on** W05, W06, F05, G01.
+
+**Evidence and impact.** `pages/Planning.jsx` • `createAudit` writes `auditPeriod`; `updateAudit` does not. The same update can replace departmentId while child findings and observations still carry their old departmentId.
+
+**Change.** First persist the edited auditPeriod including an intentional clear according to the form contract. Separately restrict department changes once child records exist, or implement an owner-approved atomic reassignment for eligible draft data. Never rewrite issued history.
+
+**Accept when.** Edit audit period and reload to see the change. Create a finding then attempt to move the parent to another department; either the move is blocked with an explanation or all eligible references move together without orphaning data.
+
+### newc-W18 · P1 · Separate report submission, approval and return-for-correction
+
+**Depends on** W03, W04, I10, G01.
+
+**Evidence and impact.** `pages/Reports.jsx` gates Draft to In Review on `report.approve` rather than report creation/submission; senior report creators cannot submit their drafts. The available buttons have no return-for-correction path from In Review.
+
+**Change.** Confirm the creator/reviewer/issuer matrix, including whether self-approval is allowed. Introduce a narrowly defined submit action if required, guard each transition against current state, and add a return-for-correction transition with required reason and history. Keep finalization under W04.
+
+**Accept when.** A permitted creator submits a draft without gaining approval rights. A reviewer returns it with a reason; the creator revises and resubmits. Unauthorized approval and repeated stale transitions fail.
+
+### newc-W19 · P2 · Prevent deletion of a template still needed by draft reports
+
+**Depends on** W03, W09.
+
+**Evidence and impact.** `pages/Reports.jsx` • `reportBody` resolves the current template or falls back to empty sections, while the template delete confirmation promises existing reports keep their content. Existing drafts can lose report sections.
+
+**Change.** Persist a template revision or snapshot at draft generation, or block removal while a dependent draft has no snapshot. Make deletion copy accurately describe behavior and preserve existing final snapshots from W03.
+
+**Accept when.** Generate a draft with two sections and attempt to remove its template. Either deletion is blocked or the draft still renders the same two sections after reload. A template with no references can be removed.
+
 ## Compliance, communication and activity history
 
 ### C01 · P1 · Make automatic follow-up idempotent across tabs
@@ -373,6 +553,66 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Change.** Begin with one critical mutation, such as a role change. Commit entity and activity together, carrying actor, action, target and time. Mark simulated network/location values as demo data or omit them. Publish login-event updates to the current and other tabs, including sign-out.
 
 **Accept when.** Change permissions and verify one entry naming actor and change. Simulate a failed log write and verify the critical mutation rolls back. New sign-in and sign-out events appear without reload and synthetic values are clearly identified.
+
+### newc-C07 · P1 · Do not claim a parallel department notice that was never sent
+
+**Depends on** C03, C01, G01.
+
+**Evidence and impact.** `components/comms.jsx` • `CommsActionModal` passes altDeptValue as a department name; `pages/Compliance.jsx` and `pages/AuditDetail.jsx` use it in history and message text only. The selected recipients do not automatically include anyone from that department.
+
+**Change.** Store the selected department ID, resolve its approved active recipients, and show them explicitly in the recipient summary before confirmation. If no valid recipient exists, refuse that parallel notice. Record actual delivery recipients rather than the selected label alone.
+
+**Accept when.** Choose an alternate department whose coordinator is not in the main recipient group. The coordinator is shown and receives the notice once, or the UI blocks it with a reason. History and commsLogs match actual recipients.
+
+### newc-C08 · P1 · Preserve unsent reminder remarks and handle partial manual dispatch
+
+**Depends on** C01, C06, D04.
+
+**Evidence and impact.** `components/comms.jsx` • `send` calls onSend without awaiting and immediately clears remarks and selected groups. Manual callers in Compliance and AuditDetail save the observation before dispatchComms. Failure can leave a reminder counter incremented without notification and lose the user's input.
+
+**Change.** Make the modal await the operation, prevent duplicate submit and close only after confirmed success. Reuse C01 dispatch keys and a transactional local outbox or explicit pending state for manual reminders. Keep input on failure and retry the same operation, not a fresh count.
+
+**Accept when.** Inject a notification write failure after the observation step. Remark and recipients remain visible, status is pending/failed rather than sent, and retry produces one reminder count and one notification per recipient.
+
+### newc-C09 · P1 · Prevent concurrent finding responses from overwriting each other
+
+**Depends on** D04, W14.
+
+**Evidence and impact.** `pages/Findings.jsx` • `submitResponse` spreads the captured view and responses; `pages/AuditDetail.jsx` does the same with respondF. Concurrent responses and status changes can overwrite previous history.
+
+**Change.** Use a transaction that reads the current finding and appends the response or rejects a stale incompatible status. Reuse the response helper from W14 across both views. Retain unsent input when a conflict requires review.
+
+**Accept when.** Open the same finding in two tabs, submit different responses, and verify both are present exactly once. If one tab closes the finding, a stale response follows the agreed terminal-state policy without silently reopening it.
+
+### newc-C10 · P2 · Keep message drafts attached to the intended conversation
+
+**Depends on** I11, C05.
+
+**Evidence and impact.** `pages/Messages.jsx` keeps one reply state and selects a different active thread via setActiveThread. The composer placeholder changes but reply does not; sending after switching threads can disclose a draft to the wrong recipient.
+
+**Change.** Maintain draft text keyed by authorized thread ID, or explicitly confirm discard on switch. Clear only the sent thread's draft after success. Reset private drafts on logout and refuse send if the thread is no longer accessible.
+
+**Accept when.** Type a draft in A, switch to B, and verify A's text is not in B. Return to A to recover it. Send once and confirm only A receives it.
+
+### newc-C11 · P2 · Open the exact message thread from notifications
+
+**Depends on** I11, U01.
+
+**Evidence and impact.** `pages/Messages.jsx` • `send` and `startConversation` notify with `#/messages` only, while activeThread starts null and the page chooses the first conversation. The clicked notification may therefore open a different thread.
+
+**Change.** Include an encoded thread ID in new notification links and read it on initial load and hash changes. Check participant access before selection and display a safe unavailable state for deleted or unauthorized threads. Preserve legacy generic links.
+
+**Accept when.** Create two threads, receive a notification for the older one, and click it while Messages is open. The intended thread opens. An unauthorized ID reveals no thread content.
+
+### newc-C12 · P2 · Provide an actual observation update and departmental response workflow
+
+**Depends on** I07, G01, C06.
+
+**Evidence and impact.** `lib/permissions.js` grants observation.update to coordinator. `pages/AuditDetail.jsx` uses canUpdate for Raise Observation; the Compliance screen exposes view/remind/escalate/resolve but no departmental response or evidence update action. `doResolve` leaves complianceStatus unchanged.
+
+**Change.** Agree which roles raise observations, submit corrective evidence, verify compliance and resolve. Split permissions if required. Implement one response entry with actor, time and evidence reference, then add reviewer verification and an explicit complianceStatus change separate from tracking status.
+
+**Accept when.** A scoped coordinator submits corrective action without granting themselves resolution or observation-creation privileges unless policy allows it. A reviewer records the verified status and reason; history and both screens agree.
 
 ## Analytics, exports and interpretation
 
@@ -436,6 +676,46 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 **Accept when.** Select one issued report from a registry containing two reports. Open its workbook and verify its title, section headings and figures match its printed report. A later amendment to the live audit does not change the issued workbook.
 
+### newc-A07 · P1 · Neutralize spreadsheet formulas in CSV text values
+
+**Depends on** A03, A04.
+
+**Evidence and impact.** `lib/exporters.js` • `csvEscape` quotes only comma, quote or newline. A user-entered title starting with spreadsheet formula syntax is exported verbatim; spreadsheet software can interpret it as an expression. XLSX inline text and CSV need separate checks.
+
+**Change.** Treat untrusted textual cells as literal text at CSV serialization, including formula-leading characters after whitespace or control prefixes. Keep real typed numbers numeric and escape CR, LF, commas and quotes. Document the chosen spreadsheet-compatible encoding; prefer typed XLSX for fidelity.
+
+**Accept when.** Export harmless formula-like text such as =1+1 and +2+3, a tab-prefixed value, a negative numeric amount and a quoted multiline title. Open in a spreadsheet and verify text is not evaluated, numbers remain numbers and rows align.
+
+### newc-A08 · P1 · Avoid inflated anomaly scores from repeated matches of one rule
+
+**Depends on** A01, A02, G01.
+
+**Evidence and impact.** `lib/ai.js` • `addFlag` deduplicates displayed reasons but increments score every call. A middle transaction in a three-payment split sequence receives the same 30-point reason twice. Duplicate-rule changes under A01 can amplify this effect.
+
+**Change.** Decide with the owner whether scores are per rule or per qualifying pair. For per-rule scoring, use a stable rule ID and add its points only once; retain matched transaction IDs separately. If frequency is intended, expose the count and explicit capped weighting.
+
+**Accept when.** A three-payment split fixture gives each qualifying transaction the approved contribution and shows matching IDs. Reorder input and verify identical scores and reasons; distinct rules still combine.
+
+### newc-A09 · P1 · Scope split-purchase matching to the approved purchasing entity
+
+**Depends on** G01, A08.
+
+**Evidence and impact.** `lib/ai.js` • `vendorWindow` groups only by vendor name; two departments purchasing independently from one vendor can satisfy the same ten-day window. The same ambiguity exists for duplicate-payment keys under A01.
+
+**Change.** Agree the purchasing entity (department/unit or explicit cross-entity investigation) and vendor identity key. Include entity and stable vendor identifier in the default split rule; distinguish any approved cross-entity signal by label. Review duplicate matching in A01 against the same contract.
+
+**Accept when.** Two different departments paying the same vendor 460000 within ten days do not trigger a within-entity split flag. Two qualifying payments in one entity do; a same-name different vendor does not if IDs are available.
+
+### newc-A10 · P2 · Distinguish financial-year totals from all-time analytics
+
+**Depends on** G01, A05.
+
+**Evidence and impact.** `pages/Analytics.jsx` labels an all-record count 'Audits This Cycle'; `pages/Planning.jsx` labels the annual plan with config.fiscalYear while storing FY on each audit. Data from a previous year can remain in the same workspace.
+
+**Change.** Define fiscal-year boundaries and record inclusion by metric. Add an explicit selected FY to the relevant analytics and planning summary, using a pure filter and consistent count/export behavior. Keep an explicitly named all-time option; do not remove historical audits.
+
+**Accept when.** Seed one audit and finding for each of two FYs. Selecting either year returns its agreed totals and list; all-time returns both. Test March/April boundary and an audit spanning two years.
+
 ## Navigation, accessibility and day-to-day usability
 
 ### U01 · P1 · Apply incoming deep links while the same page is open
@@ -498,6 +778,36 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 **Accept when.** Display eleven rows at ten per page. Delete the sole row on page two in a disposable fixture, then repeat via another tab. Page one appears with ten rows and a valid count.
 
+### newc-U07 · P2 · Keep navigation memory isolated between sign-ins
+
+**Depends on** I05, U01.
+
+**Evidence and impact.** `lib/router.jsx` • resetNavHistory clears backStack but not the module-level pageState map. `useTabMemory` reads the remembered tab after a different user signs in in the same tab.
+
+**Change.** Clear or namespace pageState by session identity, cancel stale scroll restoration timers and retain the current user's back behavior. Validate stored tab values against the destination page's allowed tabs.
+
+**Accept when.** User A opens a restricted tab on a page, signs out, and user B signs in using the same tab. B gets its own default or saved tab, never A's memory. A's within-session Back continues to restore valid state.
+
+### newc-U08 · P2 · Prevent invalid deep-link tab names from rendering an empty workspace
+
+**Depends on** U01.
+
+**Evidence and impact.** `lib/router.jsx` • useTabMemory accepts any tab query value; AuditDetail renders sections only for named tabs. An outdated or mistyped link can leave page headings with no working section.
+
+**Change.** Let callers provide allowed tab keys and validate URL and remembered values. Fall back to the module default or a clear unavailable message. Do not accept a tab solely because its string exists in the hash.
+
+**Accept when.** Open an audit with an unknown tab query, then a valid evidence tab and an invalid query again while mounted. A usable valid section appears each time, and unknown keys are not persisted.
+
+### newc-U09 · P2 · Make message filtering and selected conversation agree
+
+**Depends on** I11, C10.
+
+**Evidence and impact.** `pages/Messages.jsx` derives active from all conversations before falling back to filtered[0]. Changing search or Direct/Groups filter can keep a conversation open that is absent from the visible list.
+
+**Change.** Choose and document a selection rule: preserve the current thread only if it remains in filtered results, otherwise select the first eligible result or show the empty state. Preserve thread-specific drafts from C10.
+
+**Accept when.** Open a group, switch to Direct and search for a nonexistent name. The displayed panel agrees with the list; no hidden group composer remains active.
+
 ## Engineering checks and releases
 
 ### T01 · P1 · Replace the placeholder test command with a real first regression
@@ -559,6 +869,36 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Change.** Record startup time, transferred JS and rows read for Login, then Dashboard and Analytics, using fixed small and large synthetic datasets. If the agreed budget is exceeded, first lazy-load the guide and analytics routes, then profile individual store loads. Keep the session/role decision available at startup.
 
 **Accept when.** Publish fixture sizes and repeatable before/after measurements on the same device. Cold Login does not fetch deferred route chunks after splitting. Direct links, route errors and the existing data migration path still work.
+
+### newc-T07 · P1 · Add a recoverable render-error boundary
+
+**Depends on** D01, D03.
+
+**Evidence and impact.** `client/src/App.jsx` renders the matched page directly under AppLayout with no React error boundary. Invalid imported record shapes or a page render exception can blank the entire SPA, leaving no recovery action.
+
+**Change.** Wrap route content in an error boundary that resets on route change and offers navigation to a safe view and non-destructive retry. Log only sanitized diagnostics. Never clear the database as error recovery. Add a deliberately throwing test route in test code only.
+
+**Accept when.** A fixture page throws during render. The user sees an error state and can navigate to another page; records and files survive. A repeat throw is handled without a reset loop.
+
+### newc-T08 · P2 · Test failures as well as successful form mutations
+
+**Depends on** T01, T02, D04.
+
+**Evidence and impact.** `pages/Messages.jsx` • NewMessageModal closes immediately after onStart; `components/comms.jsx` clears inputs before onSend settles. Many handlers await storage writes but have no common error/pending treatment.
+
+**Change.** Start with NewMessageModal: await creation, disable duplicate actions while pending, catch failure and preserve fields. Add a reusable async-action pattern only after the first test passes; migrate one remaining modal per change. Coordinate reminder-specific behavior with C08.
+
+**Accept when.** Force a message store rejection, confirm the modal remains open with recipients and subject, then retry successfully. Double click produces one conversation. A rejected action produces no unhandled rejection or false success toast.
+
+### newc-T09 · P2 · Add a regression matrix for route and action permissions
+
+**Depends on** T01, I07, I08, I10, I11.
+
+**Evidence and impact.** `lib/permissions.js`, `App.jsx` and page-level checks implement access in different places. The baseline verifies administrator rendering, not denied access or data scope for six roles.
+
+**Change.** Create two-department fixtures and a small table of expected module and action access per role using approved rules. Start with direct URL navigation and one allowed/denied action; extend one module at a time. Test edited permissions separately from role defaults.
+
+**Accept when.** Tests fail when a role opens a forbidden route or reads/modifies another department's restricted data. The suite includes all six roles, direct links and a permission revoked while a dialog is open.
 
 ## Additional correctness findings
 
@@ -623,6 +963,16 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Change.** Restrict the CSV parser to actual supported delimited text. For binary XLS/XLSX offer an explicit download fallback unless a proper workbook preview is implemented. Retain quoted-field and newline support in the CSV path.
 
 **Accept when.** Open a real XLSX produced by the app and a UTF-8 CSV with quoted commas. The workbook offers a meaningful preview or download, the CSV shows the expected cells, and neither displays binary characters as a table.
+
+### newc-F07 · P2 · Render resolved-observation status without implying verified compliance
+
+**Depends on** C12, G01.
+
+**Evidence and impact.** `pages/Compliance.jsx` and `pages/AuditDetail.jsx` • `doResolve` update tracking status and resolutionNote but not complianceStatus. Both badges can consequently show Resolved and Non-Compliant. Dashboards count resolved items as compliance rate.
+
+**Change.** Agree whether administrative resolution and substantive compliance are independent. If independent, label both clearly and separate closure and verification KPIs; if linked, require an explicit verified compliance value at resolve. Apply one shared calculation to summary and report sections.
+
+**Accept when.** A resolved-but-noncompliant fixture either remains visibly distinct from verified compliance or is refused by the approved rule. Dashboard and reports use the same documented denominator and labels.
 
 ## Central service and proposal-dependent delivery
 
