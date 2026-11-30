@@ -111,7 +111,7 @@ export const DEMOS = {
   'documents-messages': () => [
     role(cao), nav('/documents','Documents'), filter('PDF','All file types'), find('National Audit Manual'), action('National Audit Manual','Preview'), close(),
     action('National Audit Manual','Upload new version'), file('demo-version.txt'), f('input[placeholder^="e.g. Revised"]','Revised after demo review'), b('Upload v'), filter('All file types','All file types'),
-    action('National Audit Manual','Share'), person('Sunita Devi'), b('Add'), nav('/messages','Messages'), tab('Direct'), tab('Groups'), b('+ New Message',main), person('Priya Yadav'), person('Sunita Devi'), b('Add 2 people'),
+    action('National Audit Manual','Share'), person('Sunita Devi'), b('Add'), {...c('button[title="Messages"]'),message:'Open Messages using the topbar icon'}, tab('Direct'), tab('Groups'), b('+ New Message',main), person('Priya Yadav'), person('Sunita Devi'), b('Add 2 people'),
     f('input[placeholder^="e.g. HFW"]','Demo audit coordination'), b('Start Group'), f('input[placeholder^="Message"]','Demo: please share the verification records.',main), b('Send',main), show('Demo: please share the verification records.','.chat-body,.cm-text',main)
   ],
   'discussion': () => [
