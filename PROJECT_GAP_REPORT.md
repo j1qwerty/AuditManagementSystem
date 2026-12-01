@@ -141,7 +141,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D04 · P1 · Fix missing-record, abort and reconnect behavior in IndexedDB
 
-**Implementation candidate (1 December 2026):** Centralized request/transaction completion, absent keys return null, aborts reject, missing stores are errors, cached connections release on upgrade/close/failure, blocked upgrades report a retryable error, bulk writes and clearAll are atomic, and Settings displays an error instead of success when storage fails. Added browser regression checks for abort/rollback, absent records, cross-tab upgrades, and failed Settings clear. Await GitHub Actions before closing.
+**Implementation status (1 December 2026):** Centralized request/transaction completion, absent keys return null, aborts reject, missing stores are errors, cached connections release on upgrade/close/failure, blocked upgrades report a retryable error, bulk writes and clearAll are atomic, and Settings displays an error instead of success when storage fails. Added browser regression checks for abort/rollback, absent records, cross-tab upgrades, and failed Settings clear. GitHub Actions run 46633202766 passed the clean install, six Node regression tests, build, D01 and D04 Chromium tests. A test-only correction supplied a complete audit fixture and used actual Settings navigation. Blocked-upgrade feedback is implemented; a separate forced blocked-upgrade fixture is still desirable.
 
 **Depends on** None.
 
