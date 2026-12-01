@@ -42,6 +42,7 @@ export default function Login() {
     const res = await login(email, password)
     setBusy(false)
     if (res.ok) {
+      if(res.warning)toast(res.warning,'error')
       toast('Signed in successfully')
       navigate('/dashboard')
     } else setError(res.error)
@@ -54,6 +55,7 @@ export default function Login() {
     const res = await login(acc.user.email, acc.user.password)
     setBusy(false)
     if (res.ok) {
+      if(res.warning)toast(res.warning,'error')
       toast(`Signed in as ${acc.user.name}`)
       navigate('/dashboard')
     } else setError(res.error)
@@ -65,6 +67,7 @@ export default function Login() {
     const res = await loginWithSSO()
     setSsoBusy(false)
     if (res.ok) {
+      if(res.warning)toast(res.warning,'error')
       toast(`Signed in via ${config.ssoProviderName}`)
       navigate('/dashboard')
     } else setError(res.error)

@@ -44,6 +44,8 @@ export function useNavigate() {
 const MAX_HISTORY = 60
 let backStack = []
 let suppressPush = false
+let restoreTimers=[]
+let suppressTimer
 let lastPath = typeof window !== 'undefined' ? getPath() : '/'
 const navListeners = new Set()
 const emitNav = () => navListeners.forEach((l) => l())
@@ -125,8 +127,8 @@ export function goBack() {
   navigate(target)
   // re-apply after the page (and its remembered tab) have rendered
   const apply = () => window.scrollTo({ top: restoreScroll })
-  setTimeout(apply, 90)
-  setTimeout(apply, 260)
+  restoreTimers.forEach(clearTimeout)
+  restoreTimers=[setTimeout(apply,90),setTimeout(apply,260)]
 }
 
 // Prevent the next route change from pushing onto the back stack
@@ -134,7 +136,8 @@ export function goBack() {
 export function suppressNextNavPush() {
   suppressPush = true
   // safety: never let the flag linger if no navigation follows
-  setTimeout(() => { suppressPush = false }, 1000)
+  clearTimeout(suppressTimer)
+  suppressTimer=setTimeout(() => { suppressPush = false }, 1000)
 }
 
 export function canGoBack() {
@@ -147,6 +150,8 @@ export function backTarget() {
 
 export function resetNavHistory() {
   backStack = []
+  pageState.clear()
+  restoreTimers.forEach(clearTimeout);restoreTimers=[]
   emitNav()
 }
 

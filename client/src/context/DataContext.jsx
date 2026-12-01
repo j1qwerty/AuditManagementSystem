@@ -111,7 +111,7 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------------- current user ----------------
-  const currentUser = data.users.find((u) => u.id === (session && session.userId)) || null
+  const currentUser = data.users.find((u) => u.id === (session && session.userId) && u.status==='Active') || null
 
   // users get a resolved deptName for pickers/filters
   const usersNamed = useMemo(

@@ -213,6 +213,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-D10 · P1 · Prevent profile edits overwriting account administration
 
+**Implementation candidate (1 December 2026):** Profile password and color and login lastLogin updated via current-record transaction; password revalidated against latest active user.
+
 **Depends on** D04, I03, I04.
 
 **Evidence and impact.** `pages/Profile.jsx` • `saveColor` and `changePassword` spread the entire rendered currentUser. `pages/admin/Users.jsx` writes the same record for role, department and status changes. A stale profile write can restore old account privileges or status.
@@ -261,6 +263,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I04 · P1 · End expired or inactive sessions while the app is open
 
+**Implementation candidate (1 December 2026):** Active account lookup; timer and focus expiry; malformed timestamps rejected; simulated SSO requires an active account.
+
 **Depends on** None.
 
 **Evidence and impact.** `context/AuthContext.jsx` checks session age only on mount, and simulated SSO can fall back to `users[0]`. `App.jsx` invalidates a missing account but accepts an existing inactive one.
@@ -270,6 +274,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** With a short test timeout, an open tab returns to sign-in without reload. Deactivating the signed-in account from another tab also ends access. All-inactive accounts cannot establish an SSO demo session.
 
 ### I05 · P1 · Keep the advertised two-user demo stable across reloads
+
+**Implementation candidate (1 December 2026):** Session stored per tab in sessionStorage; legacy shared session expired; peer reset test updated. Multi-role reload acceptance pending.
 
 **Depends on** None.
 
@@ -382,6 +388,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** A coordinator cannot be saved with no department or an unknown department. Change an officer into a coordinator and verify a department must be chosen. The saved account sees only its approved scope.
 
 ### newc-I16 · P1 · Make login results consistent when persistence fails
+
+**Implementation candidate (1 December 2026):** Required current user write and session persistence precede signed-in state. Optional sign-in event failure returned visibly as warning; common completion for password/SSO. Fault-injection acceptance pending.
 
 **Depends on** D04, I04, C06.
 
@@ -936,6 +944,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Display eleven rows at ten per page. Delete the sole row on page two in a disposable fixture, then repeat via another tab. Page one appears with ten rows and a valid count.
 
 ### newc-U07 · P2 · Keep navigation memory isolated between sign-ins
+
+**Implementation candidate (1 December 2026):** Reset clears page state and cancels pending scroll restoration timers. Tab validation pending U08.
 
 **Depends on** I05, U01.
 

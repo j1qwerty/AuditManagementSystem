@@ -338,6 +338,8 @@ try {
 
   const peer=await destination.newPage()
   await peer.goto(baseURL+'/#/dashboard')
+  await ready(peer)
+  await peer.locator('.role-chip').filter({hasText:'System Administrator'}).click()
   await peer.locator('a[href="#/settings"]').waitFor()
   await target.getByRole('button',{name:/Restore Original Content/}).click()
   await target.getByRole('button',{name:'Restore',exact:true}).click()
