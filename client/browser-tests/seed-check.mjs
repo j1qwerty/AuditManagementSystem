@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
 
@@ -194,6 +195,122 @@ try {
   assert.equal(await previewPage.getByRole('cell',{name:'Quoted, value'}).count(),0)
   assert.equal(external.length,0)
   console.log('I01/F06 passed: inert Word formatting, no external requests, plain HTML, binary fallback, CSV and selection isolation.')
+
+  // I02/D02/D03: real Settings download, preview and atomic restore.
+  const backupContext = await browser.newContext({acceptDownloads:true})
+  const backupPage = await backupContext.newPage()
+  await backupPage.goto(baseURL)
+  await ready(backupPage)
+  await backupPage.locator('.role-chip').filter({hasText:'System Administrator'}).click()
+  await backupPage.locator('a[href="#/settings"]').click()
+  await backupPage.getByRole('button',{name:'Data',exact:true}).click()
+  const fixture = await backupPage.evaluate(async()=>{
+    const {idb}=await import('/src/lib/db.js')
+    const admin=(await idb.getAll('users')).find(user=>user.role==='admin')
+    await idb.put('users',{...admin,password:'unique-backup-test-password'})
+    const document=(await idb.getAll('documents')).find(doc=>doc.versions.length>=2)
+    const audit=(await idb.getAll('audits')).find(a=>a.evidence?.some(e=>e.fileId))
+    const ids=[...document.versions.slice(0,2).map(v=>v.fileId),audit.evidence.find(e=>e.fileId).fileId]
+    const expected=[]
+    for(const id of ids){
+      const file=await idb.get('files',id)
+      expected.push({id,name:file.name,type:file.blob.type,bytes:Array.from(new Uint8Array(await file.blob.arrayBuffer()))})
+    }
+    return {adminId:admin.id,expected}
+  })
+  await backupPage.getByRole('button',{name:'Developer',exact:true}).click()
+  const diagnostic=backupPage.waitForEvent('console',message=>message.text().includes('[AMS] workspace counts'))
+  await backupPage.getByRole('button',{name:/Log Store Counts to Console/}).click()
+  const diagnosticMessage=await diagnostic
+  const args=await Promise.all(diagnosticMessage.args().map(arg=>arg.jsonValue()))
+  assert.ok(!JSON.stringify(args).includes('unique-backup-test-password'))
+  assert.ok(args[1].stores.users>0)
+  await backupPage.getByRole('button',{name:'Data',exact:true}).click()
+  const downloaded=backupPage.waitForEvent('download')
+  await backupPage.getByRole('button',{name:/Download Backup/}).click()
+  const file=await downloaded
+  const rawBackup=await readFile(await file.path(),'utf8')
+  const envelope=JSON.parse(rawBackup)
+  assert.ok(!rawBackup.includes('unique-backup-test-password'))
+  assert.equal(envelope.format,'ams-workspace')
+  for(const expected of fixture.expected){
+    const saved=envelope.stores.files.find(row=>row.id===expected.id)
+    assert.equal(saved.name,expected.name);assert.equal(saved.type,expected.type)
+    assert.deepEqual(Array.from(Buffer.from(saved.bytes,'base64')),expected.bytes)
+  }
+  // Read failure must not trigger a download.
+  await backupPage.evaluate(()=>{
+    const original=IDBObjectStore.prototype.getAll
+    window.restoreGetAll=()=>{IDBObjectStore.prototype.getAll=original}
+    IDBObjectStore.prototype.getAll=function(...args){if(this.name==='files')throw new Error('D02 injected read failure');return original.apply(this,args)}
+  })
+  let failedDownloads=0
+  const onDownload=()=>failedDownloads++
+  backupPage.on('download',onDownload)
+  await backupPage.getByRole('button',{name:/Download Backup/}).click()
+  await backupPage.getByText('Could not create a complete backup. No file was downloaded.').waitFor()
+  assert.equal(failedDownloads,0)
+  backupPage.off('download',onDownload)
+  await backupPage.evaluate(()=>window.restoreGetAll())
+
+  const destination=await browser.newContext()
+  const target=await destination.newPage()
+  await target.goto(baseURL);await ready(target)
+  await target.locator('.role-chip').filter({hasText:'System Administrator'}).click()
+  await target.locator('a[href="#/settings"]').click()
+  await target.getByRole('button',{name:'Data',exact:true}).click()
+  await target.evaluate(async(adminId)=>{
+    const {idb}=await import('/src/lib/db.js')
+    const admin=await idb.get('users',adminId)
+    await idb.put('users',{...admin,password:'destination-kept-password'})
+    await idb.put('files',{id:'destination-only',name:'extra.txt',blob:new Blob(['destination-only bytes'])})
+  },fixture.adminId)
+  // Legacy metadata merge is explicitly labeled, and cannot overwrite a password.
+  const legacyUser={...envelope.stores.users.find(user=>user.id===fixture.adminId),password:'legacy-untrusted-password'}
+  await target.getByRole('button',{name:/Restore from Backup/}).click()
+  await target.locator('input[type=file]').setInputFiles({name:'legacy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({users:[legacyUser]}))})
+  await target.getByText('Legacy metadata-only backup').waitFor()
+  await target.getByRole('checkbox',{name:/I understand/}).check()
+  await target.getByRole('button',{name:'Import Metadata'}).click()
+  await target.getByText('Legacy metadata imported; local files retained.').waitFor()
+  assert.equal(await target.evaluate(async id=>(await (await import('/src/lib/db.js')).idb.get('users',id)).password,fixture.adminId),'destination-kept-password')
+
+  // Unsupported versions fail before any writes.
+  await target.getByRole('button',{name:/Restore from Backup/}).click()
+  await target.locator('input[type=file]').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...envelope,version:999}))})
+  await target.getByText('Unsupported backup format or version.').waitFor()
+  await target.getByRole('button',{name:'Cancel',exact:true}).click()
+  const aborted=await target.evaluate(async({raw,adminId})=>{
+    const {idb,STORES}=await import('/src/lib/db.js')
+    const {parseWorkspaceBackup}=await import('/src/lib/backup.js')
+    const {default:config}=await import('/src/lib/config.js')
+    const original=IDBObjectStore.prototype.put
+    let rejected=false
+    IDBObjectStore.prototype.put=function(row){if(this.name==='files')throw new Error('D03 injected late write failure');return original.call(this,row)}
+    try{await idb.applyBackup(parseWorkspaceBackup(raw,STORES),adminId,config.defaultPassword)}catch{rejected=true}
+    finally{IDBObjectStore.prototype.put=original}
+    return {rejected,preserved:await (await idb.get('files','destination-only'))?.blob?.text(),password:(await idb.get('users',adminId))?.password}
+  },{raw:rawBackup,adminId:fixture.adminId})
+  assert.deepEqual(aborted,{rejected:true,preserved:'destination-only bytes',password:'destination-kept-password'})
+
+  await target.getByRole('button',{name:/Restore from Backup/}).click()
+  await target.locator('input[type=file]').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(rawBackup)})
+  await target.getByText('Complete backup',{exact:true}).waitFor()
+  assert.equal(await target.getByRole('button',{name:'Replace Workspace'}).isDisabled(),true)
+  await target.getByRole('checkbox',{name:/I understand/}).check()
+  await target.getByRole('button',{name:'Replace Workspace'}).click()
+  await target.getByRole('heading',{name:'Sign in',exact:true}).waitFor()
+  const restored=await target.evaluate(async({ids,adminId})=>{
+    const {idb}=await import('/src/lib/db.js')
+    const {default:config}=await import('/src/lib/config.js')
+    const files=[]
+    for(const id of ids){const file=await idb.get('files',id);files.push({id,name:file.name,type:file.blob.type,bytes:Array.from(new Uint8Array(await file.blob.arrayBuffer()))})}
+    return {files,extra:await idb.get('files','destination-only'),passwordReset:(await idb.get('users',adminId)).password===config.defaultPassword}
+  },{ids:fixture.expected.map(row=>row.id),adminId:fixture.adminId})
+  assert.deepEqual(restored,{files:fixture.expected,extra:null,passwordReset:true})
+  await target.locator('.role-chip').filter({hasText:'System Administrator'}).click()
+  await target.waitForURL('**/#/dashboard')
+  console.log('I02/D02/D03 passed: actual backup download, bytes, count-only diagnostics, failed export, legacy credentials, invalid/aborted restore, replacement and sign-in.')
 } finally {
   await browser?.close()
   server.kill()

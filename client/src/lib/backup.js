@@ -54,12 +54,13 @@ function requireId(row, label) {
 function decodeFile(file) {
   if (typeof file.name !== 'string' || typeof file.type !== 'string' || file.encoding !== 'base64' ||
       !Number.isSafeInteger(file.size) || file.size < 0 || typeof file.bytes !== 'string' ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(file.bytes)) {
+      file.bytes.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.bytes)) {
     throw new Error('Invalid file encoding for ' + file.id)
   }
   const binary = atob(file.bytes)
   if (binary.length !== file.size) throw new Error('File size mismatch for ' + file.id)
   const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0))
+  if (bytesToBase64(bytes) !== file.bytes) throw new Error('Non-canonical file encoding for ' + file.id)
   return {id:file.id,name:file.name,blob:new Blob([bytes],{type:file.type})}
 }
 const ARRAY_FIELDS = {

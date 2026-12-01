@@ -377,8 +377,7 @@ export function DataProvider({ children }) {
 
   const importData = useCallback(async (json) => {
     const plan = parseWorkspaceBackup(json, STORES)
-    await idb.applyBackup(plan, currentUser?.id, config.defaultPassword)
-    const loaded = await idb.snapshot()
+    const loaded = await idb.applyBackup(plan, currentUser?.id, config.defaultPassword)
     setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
     if (plan.mode === 'replace') {
       invalidateSession('Workspace restored. Please sign in with the configured demo password.')

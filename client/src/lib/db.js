@@ -132,7 +132,8 @@ export const idb = {
     return new Promise((resolve,reject) => {
       const t = db.transaction(STORES,'readwrite')
       let failure
-      t.oncomplete = () => resolve(true)
+      let requests
+      t.oncomplete = () => resolve(Object.fromEntries(STORES.map(name=>[name,requests[name].result])))
       t.onabort = () => reject(failure || t.error || new Error('Restore transaction aborted'))
       const abort = error => { failure = error; t.abort() }
       const users = t.objectStore('users').getAll()
@@ -145,6 +146,11 @@ export const idb = {
           }
           const write = () => {
             try {
+              if (plan.mode === 'merge' && plan.rows.users) {
+                const incoming = new Map(plan.rows.users.map(user=>[user.id,user]))
+                const merged = [...existing.map(user=>incoming.get(user.id)||user),...plan.rows.users.filter(user=>!existing.some(old=>old.id===user.id))]
+                if (!merged.some(user=>user.role==='admin' && user.status==='Active')) throw new Error('The import must retain an active administrator.')
+              }
               if (plan.mode === 'replace') STORES.forEach(name => t.objectStore(name).clear())
               for (const [name,rows] of Object.entries(plan.rows)) {
                 const store = t.objectStore(name)
@@ -153,6 +159,7 @@ export const idb = {
                   store.put(name === 'users' ? restoreUser(row, old, demoPassword) : row)
                 }
               }
+              requests = Object.fromEntries(STORES.map(name=>[name,t.objectStore(name).getAll()]))
             } catch (error) { abort(error) }
           }
           if (actor) { write(); return }
