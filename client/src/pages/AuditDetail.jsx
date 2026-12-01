@@ -14,6 +14,7 @@ import { suggestedProgress } from '../lib/ai'
 import { dispatchComms } from '../lib/comms'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import config from '../lib/config'
+import { lakhToRupees, findingForm, editFindingFields, appendFindingResponse } from '../lib/findings.js'
 
 // Escalation levels and default recipient groups per level are shared with
 // the CommsActionModal (components/comms.jsx).
@@ -25,7 +26,7 @@ export const REVIEW_LEVEL_DEFAULTS = {
 }
 
 export default function AuditDetail({ id }) {
-  const { data, save, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, toast } = useData()
+  const { data, save, updateRecord, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, toast } = useData()
   const audit = data.audits.find((a) => a.id === id)
   const [tab, setTab] = useTabMemory('overview')
   const [previewFile, setPreviewFile] = useState(null)
@@ -117,7 +118,7 @@ export default function AuditDetail({ id }) {
       {tab === 'findings' && (
         <FindingsTab
           audit={audit} findings={auditFindings} canCreate={can('finding.create')} canRespond={can('finding.respond')}
-          canClose={can('finding.close')} data={data} save={save} remove={remove} notify={notify}
+          canClose={can('finding.close')} data={data} save={save} updateRecord={updateRecord} remove={remove} notify={notify}
           currentUser={currentUser} coordinatorId={coordinatorId} caoIds={caoIds} toast={toast} logActivity={logActivity}
         />
       )}
@@ -744,7 +745,7 @@ function EvidenceModal({ open, onClose, onSave }) {
 /* ======================================================================== */
 /* Findings                                                                  */
 /* ======================================================================== */
-function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, save, remove, notify, currentUser, coordinatorId, caoIds, toast, logActivity }) {
+function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, save, updateRecord, remove, notify, currentUser, coordinatorId, caoIds, toast, logActivity }) {
   const [showAdd, setShowAdd] = useState(false)
   const [editF, setEditF] = useState(null)
   const [viewF, setViewF] = useState(null)
@@ -755,7 +756,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
     const rec = {
       id: uid('f'), auditId: audit.id, auditCode: audit.code, departmentId: audit.departmentId,
       title: f.title, category: f.category, severity: f.severity, status: 'Open',
-      amountInvolved: f.amount ? Number(f.amount) * 100000 : 0,
+      amountInvolved: lakhToRupees(f.amount),
       description: f.description, raisedBy: currentUser.id, raisedByName: currentUser.name,
       raisedDate: new Date().toISOString(), dueDate: f.dueDate, responses: []
     }
@@ -767,7 +768,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
   }
 
   const updateFinding = async (f) => {
-    await save('findings', f, { logAction: 'Updated finding', logDetail: `${audit.code} — ${f.title}` })
+    try { await updateRecord('findings', f.id, old => editFindingFields(old, f), { logAction: 'Updated finding', logDetail: `${audit.code} — ${f.title}` }) } catch (error) { toast(error.message, 'error'); return }
     setEditF(null)
     toast('Finding updated')
   }
@@ -787,15 +788,9 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
   }
 
   const submitResponse = async () => {
-    const upd = {
-      ...respondF,
-      responses: [...(respondF.responses || []), {
-        by: `${currentUser.name} (Department Coordinator)`, role: 'coordinator', type: 'Response',
-        text: response, date: new Date().toISOString()
-      }],
-      status: respondF.status === 'Open' ? 'Under Review' : respondF.status
-    }
-    await save('findings', upd, { logAction: 'Responded to finding', logDetail: `${respondF.title}` })
+    try {
+      await updateRecord('findings', respondF.id, old => appendFindingResponse(old, currentUser, response), { logAction: 'Responded to finding', logDetail: respondF.title })
+    } catch (error) { toast(error.message, 'error'); return }
     await notify([respondF.raisedBy, ...caoIds], 'Finding', 'Department response received', `${respondF.title} — ${response.slice(0, 90)}…`, '#/findings')
     setRespondF(null); setResponse('')
     toast('Response submitted to the audit team')
@@ -920,7 +915,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
   const [f, setF] = useState(null)
   useEffect(() => {
     if (open) {
-      setF(initial || {
+      setF(initial ? findingForm(initial) : {
         title: '', category: 'Compliance', severity: 'Medium', amount: '', dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10), description: ''
       })
     }
@@ -934,7 +929,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!f.title.trim()} onClick={() => onSave(f)}>{initial ? 'Save' : 'Raise Finding'}</button>
+          <button className="btn btn-primary" disabled={!f.title.trim() || !Number.isFinite(Number(f.amount)) || Number(f.amount)<0 || Number(f.amount)>Number.MAX_SAFE_INTEGER/10000000} onClick={() => onSave(f)}>{initial ? 'Save' : 'Raise Finding'}</button>
         </>
       }
     >
@@ -957,7 +952,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
         </div>
         <div className="field">
           <label>Amount involved (₹ lakh)</label>
-          <input className="input" type="number" min="0" step="0.1" value={f.amount} onChange={(e) => set('amount', e.target.value)} placeholder="0 if not quantifiable" />
+          <input className="input" type="number" min="0" step="any" value={f.amount} onChange={(e) => set('amount', e.target.value)} placeholder="0 if not quantifiable" />
         </div>
         <div className="field">
           <label>Response due date</label>

@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { navigate, getQuery } from '../lib/router'
+import { appendFindingResponse } from '../lib/findings.js'
 import { Badge, DataTable, PageHead, Modal, SeverityBadge, TypeBadge, StatCard, SectionTitle, EscalationBadge, PrintButton } from '../components/ui'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import { fmtDate, fmtDateTime, fmtINR, daysFromNow } from '../lib/utils'
@@ -11,7 +12,7 @@ const CATEGORIES = ['Procurement', 'Compliance', 'Financial Irregularity', 'Perf
 const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed']
 
 export default function Findings() {
-  const { data, save, notify, sendEmail, currentUser, can, toast } = useData()
+  const { data, save, updateRecord, notify, sendEmail, currentUser, can, toast } = useData()
   const q0 = getQuery()
   const [sevF, setSevF] = useState(q0.get('severity') || 'all')
   const [statusF, setStatusF] = useState(q0.get('status') || 'all')
@@ -80,16 +81,10 @@ export default function Findings() {
   }
 
   const submitResponse = async () => {
-    const coord = coordinatorFor(view)
-    const upd = {
-      ...view,
-      responses: [...(view.responses || []), {
-        by: `${currentUser.name} (${coord ? 'Department Coordinator' : currentUser.designation})`, role: 'coordinator', type: 'Response',
-        text: response, date: new Date().toISOString()
-      }],
-      status: view.status === 'Open' ? 'Under Review' : view.status
-    }
-    await save('findings', upd, { logAction: 'Responded to finding', logDetail: view.title })
+    let upd
+    try {
+      upd = await updateRecord('findings', view.id, old => appendFindingResponse(old, currentUser, response), { logAction: 'Responded to finding', logDetail: view.title })
+    } catch (error) { toast(error.message, 'error'); return }
     await notify([view.raisedBy, ...caoIds].filter(Boolean), 'Finding', 'Department response received', `${view.title}`, '#/findings')
     setView(upd); setRespondOpen(false); setResponse('')
     toast('Response submitted')

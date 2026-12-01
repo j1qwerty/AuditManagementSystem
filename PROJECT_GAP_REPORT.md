@@ -705,6 +705,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C09 · P1 · Prevent concurrent finding responses from overwriting each other
 
+**Implementation candidate (1 December 2026):** Both response paths append transactionally and reject terminal findings; full browser concurrency and W14 workflow verification pending.
+
 **Depends on** D04, newc-W14.
 
 **Evidence and impact.** `pages/Findings.jsx` • `submitResponse` spreads the captured view and responses; `pages/AuditDetail.jsx` does the same with respondF. Concurrent responses and status changes can overwrite previous history.
@@ -1057,6 +1059,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### F02 · P2 · Record the actual role on finding responses
 
+**Implementation candidate (1 December 2026):** Both response entry points now persist real actor ID, name and role; regression tests added.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/Findings.jsx` and `pages/AuditDetail.jsx` • `submitResponse` persist role `coordinator` even though `finding.respond` also admits an administrator and supports editable grants. The registry derives the display role from whether a coordinator exists.
@@ -1078,6 +1082,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 ## Record editing and evidence formats
 
 ### F04 · P1 · Persist the amount edited on a finding
+
+**Implementation candidate (1 December 2026):** Implemented canonical lakh/rupee conversion and transactional field-only edit; regression tests added.
 
 **Depends on** None.
 
