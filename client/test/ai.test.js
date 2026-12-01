@@ -14,3 +14,24 @@ test('same vendor and amount seven days apart flag both transactions', () => {
     assert.match(flag.reasons.join(' '), /Duplicate payment/)
   }
 })
+
+const duplicateReason = 'Duplicate payment: same vendor and amount within 7 days'
+const duplicateTxn = (id, day) => ({ id, departmentId: 'd1', vendor: 'Fixture vendor', amount: 12345, date: `2026-01-${String(day).padStart(2, '0')}` })
+const duplicates = rows => detectAnomalies(rows).filter(flag => flag.reasons.includes(duplicateReason)).map(flag => [flag.txn.id, flag.score]).sort()
+
+test('later qualifying duplicate pair is not hidden by an earlier isolated payment', () => {
+  const rows = [duplicateTxn('a', 1), duplicateTxn('b', 20), duplicateTxn('c', 21)]
+  const expected = [['b', 35], ['c', 35]]
+  assert.deepEqual(duplicates(rows), expected)
+  assert.deepEqual(duplicates([rows[2], rows[0], rows[1]]), expected)
+})
+
+test('eight days apart is outside the duplicate window', () => {
+  assert.deepEqual(duplicates([duplicateTxn('a', 1), duplicateTxn('b', 9)]), [])
+})
+
+test('all qualifying pairs contribute under the existing per-pair scoring behavior', () => {
+  const rows = [duplicateTxn('a', 1), duplicateTxn('b', 3), duplicateTxn('c', 7)]
+  assert.deepEqual(duplicates(rows), [['a', 70], ['b', 70], ['c', 70]])
+  assert.deepEqual(duplicates(rows.slice().reverse()), [['a', 70], ['b', 70], ['c', 70]])
+})

@@ -727,6 +727,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### A01 · P1 · Compare all qualifying duplicate-payment dates
 
+**Implementation status (1 December 2026):** Date-window correction implemented and verified with Node regression fixtures (Jan 1/20/21, shuffled input, seven- and eight-day boundaries, and three qualifying payments). Two new assertions failed on the original implementation; all four tests pass after the change. Existing matching key and per-pair scoring are retained; the separate newc-A08 weighting decision remains open. Full Vite build remains blocked by dependency/network access.
+
 **Depends on** None.
 
 **Evidence and impact.** `lib/ai.js` • `detectAnomalies` retains only the first payment per vendor/amount. A Node fixture for January 1, 20 and 21 with the same vendor/amount returned no flags.
