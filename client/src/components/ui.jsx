@@ -451,7 +451,7 @@ export function DataTable({
               name={csvName}
               rows={sorted.map((r) => columns.filter((c) => c.key !== '__actions').map((c) => {
                 const v = c.sort ? c.sort(r) : r[c.key]
-                return v === null || v === undefined ? '' : String(v)
+                return v === null || v === undefined ? '' : v
               }))}
               headers={columns.filter((c) => c.key !== '__actions').map((c) => c.label)}
             />

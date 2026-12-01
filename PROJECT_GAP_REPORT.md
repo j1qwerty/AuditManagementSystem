@@ -769,6 +769,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### A03 · P1 · Repair blank rows in table CSV downloads
 
+**Implementation candidate (1 December 2026):** Shared array/object normalization feeds both CSV and XLSX. CSV handles CR/LF, quotes and delimiters, and formula-like text is prefixed with an apostrophe; typed numbers remain numeric. DataTable no longer converts all values into strings. XLSX writes actual numbers as numbers and user strings as inline text. Added serialization regressions; browser export verification follows A04.
+
 **Depends on** None.
 
 **Evidence and impact.** `components/ui.jsx` • `DataTable` passes arrays of cells and human-readable headers to `ExportMenu`. `lib/exporters.js` • `exportCSV` looks up each header as an object property. A Departments download had eight headings followed by seven commas and no values.
@@ -808,6 +810,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Select one issued report from a registry containing two reports. Open its workbook and verify its title, section headings and figures match its printed report. A later amendment to the live audit does not change the issued workbook.
 
 ### newc-A07 · P1 · Neutralize spreadsheet formulas in CSV text values
+
+**Implementation candidate:** Formula neutralization implemented with A03 at the shared serialization boundary. Native spreadsheet manual check remains outstanding; automated CSV and XLSX cell serialization tests added.
 
 **Depends on** A03, A04.
 

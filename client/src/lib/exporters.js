@@ -2,19 +2,30 @@
 // CSV, Word (.doc) and JSON. Everything is generated in the browser.
 import { download } from './utils.js'
 
-// ---------- CSV ----------
-function csvEscape(v) {
-  if (v === null || v === undefined) return ''
-  const s = String(v)
-  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`
-  return s
+// Normalize arrays by position and objects by an explicit shared key order.
+export function normalizeExportRows(rows, headers) {
+  const heads = headers ?? Object.keys(rows[0] || {})
+  return { heads, body: rows.map(row => heads.map((key,index) => Array.isArray(row) ? row[index] : row[key])) }
+}
+
+// CSV has no cell type metadata. Prefix formula-like untrusted text with an
+// apostrophe; actual numeric values (including negative amounts) stay numeric.
+export function csvEscape(value) {
+  if (value == null) return ''
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  let text = String(value)
+  if (/^[\s\u0000-\u001f\u007f\uFEFF]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text
+  if (/[",\r\n]/.test(text)) return '"' + text.replace(/"/g,'""') + '"'
+  return text
+}
+
+export function buildCSV(rows,headers) {
+  const {heads,body} = normalizeExportRows(rows,headers)
+  return '\ufeff' + [heads,...body].map(row=>row.map(csvEscape).join(',')).join('\r\n')
 }
 
 export function exportCSV(filename, rows, headers) {
-  const head = (headers || Object.keys(rows[0] || {})).map(csvEscape).join(',')
-  const body = rows.map((r) => (headers || Object.keys(r)).map((h) => csvEscape(r[h])).join(',')).join('\n')
-  // BOM so Excel opens UTF-8 correctly
-  const blob = new Blob(['\ufeff' + head + '\n' + body], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob([buildCSV(rows,headers)], {type:'text/csv;charset=utf-8'})
   download(blob, filename.endsWith('.csv') ? filename : filename + '.csv')
 }
 
@@ -120,7 +131,7 @@ function colName(i) {
 // frozen first row + autofilter, generous column widths.
 const XLSX_HEADER_FILL = 'FF8B53AC'
 
-function buildXLSX(sheetName, headers, rows) {
+export function buildXLSX(sheetName, headers, rows) {
   const cols = headers.length
   const enc = new TextEncoder()
   const xml = (s) => enc.encode(s)
@@ -139,15 +150,7 @@ function buildXLSX(sheetName, headers, rows) {
       const ref = `${colName(ci)}${rn}`
       if (v === null || v === undefined || v === '') continue
       if (typeof v === 'number' && Number.isFinite(v)) cells.push(`<c r="${ref}"><v>${v}</v></c>`)
-      else {
-        const n = Number(v)
-        // keep pure numeric strings (amounts, counts) as real numbers in Excel
-        if (n !== 0 && String(n) === String(v).trim() && Number.isFinite(n) && !/^0[0-9]/.test(String(v).trim())) {
-          cells.push(`<c r="${ref}"><v>${n}</v></c>`)
-        } else {
-          cells.push(`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`)
-        }
-      }
+      else cells.push(`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`)
     }
     sheetData.push(`<row r="${rn}">${cells.join('')}</row>`)
   })
@@ -237,8 +240,7 @@ function buildXLSX(sheetName, headers, rows) {
 // Same calling convention as exportCSV: rows is an array of arrays when
 // headers are given, otherwise an array of objects (keys become headers).
 export function exportXLSX(filename, rows, headers, sheetName) {
-  const heads = headers || Object.keys(rows[0] || {})
-  const body = rows.map((r) => (headers ? heads.map((_, i) => r[i]) : heads.map((h) => r[h])))
+  const { heads, body } = normalizeExportRows(rows, headers)
   const name = (filename.replace(/\.xlsx$/i, '') || 'export')
   const blob = buildXLSX(sheetName || name.slice(0, 28), heads, body)
   download(blob, name + '.xlsx')
