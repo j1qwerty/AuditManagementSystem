@@ -124,6 +124,11 @@ export const idb = {
       } catch (error) { abort(error) }
     })
   },
+  snapshot() {
+    return transaction(STORES, 'readonly', t =>
+      Object.fromEntries(STORES.map(store => [store, t.objectStore(store).getAll()]))
+    ).then(requests => Object.fromEntries(STORES.map(store => [store, requests[store].result])))
+  },
   getAll(store) {
     return tx(store, 'readonly', (os) => os.getAll())
   },

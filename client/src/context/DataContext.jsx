@@ -7,7 +7,7 @@
 //   and watch messages / comments / notifications update live).
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import idb from '../lib/db'
-import { projectUser, restoreUser } from '../lib/backup'
+import { buildWorkspaceBackup, restoreUser } from '../lib/backup'
 import ls from '../lib/storage'
 import config from '../lib/config'
 import { buildAllSeedData } from '../lib/seed'
@@ -377,6 +377,7 @@ export function DataProvider({ children }) {
   const importData = useCallback(
     async (json) => {
       const parsed = typeof json === 'string' ? JSON.parse(json) : json
+      if (parsed?.format) throw new Error('Versioned backup restore requires the full restore workflow.')
       for (const store of DATA_STORES) {
         if (!Array.isArray(parsed[store])) continue
         const rows = store === 'users'
@@ -392,13 +393,10 @@ export function DataProvider({ children }) {
     [broadcast]
   )
 
-  const exportData = useCallback(() => {
-    const dump = {}
-    DATA_STORES.forEach((s) => (dump[s] = s === 'users' ? data[s].map(projectUser) : data[s]))
-    dump.__exportedAt = new Date().toISOString()
-    dump.__app = config.appName
-    return JSON.stringify(dump, null, 2)
-  }, [data])
+  const exportData = useCallback(async () => {
+    const backup = await buildWorkspaceBackup(await idb.snapshot(), config.appName)
+    return JSON.stringify(backup, null, 2)
+  }, [])
 
   const value = {
     data, ready, currentUser, usersNamed,

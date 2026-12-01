@@ -16,6 +16,7 @@ export default function Settings() {
   const [confirm, setConfirm] = useState(null)
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [restoreText, setRestoreText] = useState('')
+  const [backupBusy, setBackupBusy] = useState(false)
   const [usage, setUsage] = useState({ usage: null, quota: null })
   const [settings, setSettings] = useState(() => ls.getSettings({ notifyDeadlines: true, notifyFindings: true, notifyReviews: true, notifyMessages: true, notifyEscalations: true }))
 
@@ -36,10 +37,16 @@ export default function Settings() {
 
   const sso = (data.integrations || [])[0] || null
 
-  const exportBackup = () => {
-    const blob = new Blob([exportData()], { type: 'application/json' })
-    download(blob, `ams-backup-${new Date().toISOString().slice(0, 10)}.json`)
-    toast('Backup downloaded')
+  const exportBackup = async () => {
+    if (backupBusy) return
+    setBackupBusy(true)
+    try {
+      const blob = new Blob([await exportData()], { type: 'application/json' })
+      download(blob, `ams-backup-${new Date().toISOString().slice(0, 10)}.json`)
+      toast('Backup downloaded')
+    } catch {
+      toast('Could not create a complete backup. No file was downloaded.', 'error')
+    } finally { setBackupBusy(false) }
   }
 
   const activityRows = data.activity.map((a) => ({ time: a.timestamp, user: a.userName, action: a.action, entity: `${a.entityType}/${a.entityId}`, details: a.details, remarks: a.remarks || '', ip: a.ip || '' }))
@@ -123,9 +130,9 @@ export default function Settings() {
           <div className="card">
             <div className="card-head"><h3>Backup & Restore</h3></div>
             <div className="card-pad">
-              <p className="muted small" style={{ marginBottom: 12 }}>Download workspace metadata as JSON. This legacy backup excludes attachments and passwords. Restoring metadata preserves existing local passwords; new demo accounts use the configured demo password.</p>
+              <p className="muted small" style={{ marginBottom: 12 }}>Download a complete workspace backup including evidence and document versions. Passwords, sessions and browser preferences are excluded. Keep the JSON in a safe location.</p>
               <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <button className="btn btn-primary" onClick={exportBackup}>⇩ Download Backup</button>
+                <button className="btn btn-primary" onClick={exportBackup} disabled={backupBusy}>{backupBusy ? 'Preparing backup…' : '⇩ Download Backup'}</button>
                 <button className="btn btn-secondary" onClick={() => setRestoreOpen(true)}>⇧ Restore from Backup</button>
                 <ExportMenu
                   label="Export Activity Log"
@@ -259,7 +266,7 @@ export default function Settings() {
         footer={
           <>
             <button className="btn btn-secondary" onClick={() => setRestoreOpen(false)}>Cancel</button>
-            <button className="btn btn-primary" disabled={!restoreText.trim()} onClick={async () => { await importData(restoreText); setRestoreOpen(false); setRestoreText(''); toast('Workspace restored from backup') }}>Restore</button>
+            <button className="btn btn-primary" disabled={!restoreText.trim()} onClick={async () => { try { await importData(restoreText); setRestoreOpen(false); setRestoreText(''); toast('Workspace restored from backup') } catch (error) { toast(error.message || 'Could not restore backup', 'error') } }}>Restore</button>
           </>
         }
       >

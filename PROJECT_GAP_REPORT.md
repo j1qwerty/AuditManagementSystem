@@ -121,6 +121,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D02 · P0 · Include file bytes in the workspace backup
 
+**Implementation candidate (1 December 2026):** All IndexedDB stores are captured in a single read-only transaction; the versioned JSON envelope includes names, MIME types, sizes and base64 bytes for every stored file. Passwords, sessions and browser preferences are excluded. Settings awaits the export and reports failures without claiming a download. Tests cover exact binary and textual bytes for two versions and evidence, large base64 chunks and missing file reads. D03 will provide the matching restore workflow; versioned restore is explicitly rejected until then. Await CI.
+
 **Depends on** None.
 
 **Evidence and impact.** `context/DataContext.jsx` • `DATA_STORES`, `exportData`, `saveFile` and `pages/admin/Settings.jsx` • `exportBackup`. The downloaded backup contained 12 document records and no `files` key. Version and evidence metadata refer to blobs in that omitted store.
