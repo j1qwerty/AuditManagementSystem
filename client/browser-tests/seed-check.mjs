@@ -164,6 +164,56 @@ try {
   assert.equal(await first.getByText('All data cleared', { exact: true }).count(), 0)
   await verifyEvidence(first)
   console.log('D04 passed: missing keys, aborts, atomic failed clear, cross-tab upgrade, reconnection, and real Settings error feedback.')
+
+  // I01/F06: exercise the actual preview component with disposable file blobs.
+  const previewPage = await fresh.newPage()
+  await previewPage.route('**/preview-fixture', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="root"></div>' }))
+  const external = []
+  await previewPage.route('https://preview.invalid/**', route => { external.push(route.request().url()); return route.abort() })
+  await previewPage.goto(baseURL + '/preview-fixture')
+  await previewPage.evaluate(async () => {
+    const { idb } = await import('/src/lib/db.js')
+    const { default: React } = await import('/node_modules/.vite/deps/react.js')
+    const { createRoot } = await import('/node_modules/.vite/deps/react-dom_client.js')
+    const { FilePreviewModal } = await import('/src/components/ui.jsx')
+    const files = [
+      ['word', 'report.doc', '<html><body><h1>Readable legacy report</h1><p><b>Bold text</b></p><script>parent.previewRan=true</script><img src="https://preview.invalid/image"><iframe src="https://preview.invalid/frame"></iframe><a href="https://preview.invalid/link" onclick="parent.previewRan=true">Link text</a></body></html>', 'application/msword'],
+      ['html', 'active.html', '<script>parent.previewRan=true</script><p>HTML as text</p>', 'text/html'],
+      ['docx', 'report.docx', new Uint8Array([80,75,3,4,0,0]), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+      ['xlsx', 'table.xlsx', new Uint8Array([80,75,3,4,0,0]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+      ['csv', 'table.csv', 'Name,Amount\r\n"Quoted, value",42', 'text/csv'],
+      ['text', 'plain.txt', 'New selected content', 'text/plain']
+    ]
+    for (const [id,name,content,type] of files) await idb.put('files',{id,name,blob:new Blob([content],{type})})
+    const root = createRoot(document.getElementById('root'))
+    window.showPreview = id => {
+      const [,name] = files.find(f => f[0] === id)
+      root.render(React.createElement(FilePreviewModal,{open:true,onClose:()=>{},fileId:id,name}))
+    }
+    window.showPreview('word')
+  })
+  const frame = previewPage.frameLocator('iframe')
+  await frame.getByText('Readable legacy report').waitFor()
+  await frame.getByText('Bold text').waitFor()
+  assert.equal(await previewPage.locator('iframe').getAttribute('sandbox'), '')
+  assert.equal(await frame.locator('script,img,iframe,a[href]').count(), 0)
+  assert.equal(await previewPage.evaluate(() => window.previewRan), undefined)
+  assert.equal(external.length, 0)
+  await previewPage.evaluate(() => window.showPreview('html'))
+  await previewPage.getByText('HTML as text', {exact:false}).waitFor()
+  assert.equal(await previewPage.locator('iframe').count(),0)
+  for (const id of ['docx','xlsx']) {
+    await previewPage.evaluate(id => window.showPreview(id),id)
+    await previewPage.getByText('Preview not available for this format').waitFor()
+    assert.equal(await previewPage.locator('table').count(),0)
+  }
+  await previewPage.evaluate(() => window.showPreview('csv'))
+  await previewPage.getByRole('cell',{name:'Quoted, value'}).waitFor()
+  await previewPage.evaluate(() => window.showPreview('text'))
+  await previewPage.getByText('New selected content').waitFor()
+  assert.equal(await previewPage.getByRole('cell',{name:'Quoted, value'}).count(),0)
+  assert.equal(external.length,0)
+  console.log('I01/F06 passed: inert Word formatting, no external requests, plain HTML, binary fallback, CSV and selection isolation.')
 } finally {
   await browser?.close()
   server.kill()

@@ -215,6 +215,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I01 · P0 · Isolate active content in uploaded document previews
 
+**Implementation candidate (1 December 2026):** Explicit preview format policy; inert allowlisted Word HTML in a sandboxed iframe with restrictive CSP, HTML as plain text, PDF sandbox and download fallback, binary DOCX/XLSX fallback and cancellation-safe selected-file state. Added Chromium component regression. Await CI before recording verification.
+
 **Depends on** None.
 
 **Evidence and impact.** `components/ui.jsx` • `FilePreviewModal`. Uploaded HTML gets an iframe pointing at a blob URL. Word-labelled content goes through `srcDoc`. Both frames lack sandbox restrictions.
@@ -1078,6 +1080,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Set an existing audit's risk score from 40 to 0, clear the scope and save. After reload both edits appear, its audit code is identical, and there is one edit event.
 
 ### F06 · P2 · Show an honest preview for spreadsheet uploads
+
+**Implementation candidate:** Included in I01 because both share the same preview classifier. Binary XLS/XLSX are never parsed as CSV; quoted CSV remains supported. Await CI.
 
 **Depends on** I01.
 

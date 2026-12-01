@@ -1,7 +1,8 @@
 // Shared UI primitives (no UI library - clean, dependency-free components).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { initials, cx, fileKind, fmtBytes } from '../lib/utils'
+import { initials, cx, fmtBytes } from '../lib/utils'
 import idb from '../lib/db'
+import { classifyPreview } from '../lib/filePreview'
 import { navigate } from '../lib/router'
 import { exportCSV, exportXLSX } from '../lib/exporters'
 import { DownloadIcon } from '@solar-icons/react/linear/download'
@@ -645,69 +646,63 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
 // FilePreview - preview a stored file (pdf / image / text / word / csv)
 // ==========================================================================
 export function FilePreviewModal({ open, onClose, fileId, name }) {
-  const [url, setUrl] = useState(null)
-  const [blob, setBlob] = useState(null)
-  const [csv, setCsv] = useState(null)
-  const [wordHtml, setWordHtml] = useState(null)
-  const kind = fileKind(name)
-
+  // The active selection owns both its object URL and its content. A slow
+  // read from a previous selection must never replace the current preview.
+  const [loaded, setLoaded] = useState(null)
+  const current = open && loaded?.fileId === fileId && loaded?.name === name ? loaded : null
   useEffect(() => {
-    let objectUrl = null
+    let objectUrl
     let cancelled = false
+    setLoaded(null)
     if (open && fileId) {
-      idb.get('files', fileId).then(async (f) => {
-        if (cancelled) return
-        if (f && f.blob) {
-          setBlob(f.blob)
-          // Word exports here are HTML documents with a Word mime type - read
-          // the text and render it as HTML so browsers show it inline.
-          if (f.blob.type.includes('word')) {
-            try { setWordHtml(await f.blob.text()) } catch (e) { setWordHtml(null) }
-          } else if (f.blob.type.includes('csv') || (kind === 'excel')) {
-            try { setCsv(parseCsv(await f.blob.text())) } catch (e) { setCsv(null) }
-          }
-          objectUrl = URL.createObjectURL(f.blob)
-          setUrl(objectUrl)
-        } else { setUrl(null); setBlob(null); setWordHtml(null); setCsv(null) }
-      })
-    } else { setUrl(null); setBlob(null); setWordHtml(null); setCsv(null) }
+      ;(async () => {
+        try {
+          const record = await idb.get('files', fileId)
+          if (cancelled) return
+          if (!record?.blob) { setLoaded({ fileId, name, error: true }); return }
+          const content = await classifyPreview(record.blob, name)
+          if (cancelled) return
+          objectUrl = URL.createObjectURL(record.blob)
+          setLoaded({ fileId, name, blob: record.blob, url: objectUrl, ...content })
+        } catch {
+          if (!cancelled) setLoaded({ fileId, name, error: true })
+        }
+      })()
+    }
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [open, fileId])
+  }, [open, fileId, name])
 
   const download = () => {
-    if (!blob) return
+    if (!current?.url) return
     const a = document.createElement('a')
-    a.href = url
+    a.href = current.url
     a.download = name || 'file'
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
   }
 
-  const canIframe = blob && (blob.type.includes('pdf') || blob.type.includes('html'))
-  const isText = blob && (blob.type.startsWith('text/') || blob.type.includes('json'))
-
+  const csv = current?.kind === 'csv' ? parseCsv(current.text) : null
   return (
-    <Modal
-      open={open} onClose={onClose} title={name || 'File preview'} size="lg"
-      footer={
-        <>
-          <button className="btn btn-secondary" onClick={onClose}>Close</button>
-          <button className="btn btn-primary" onClick={download} disabled={!blob}>⇩ Download ({blob ? fmtBytes(blob.size) : '-'})</button>
-        </>
-      }
+    <Modal open={open} onClose={onClose} title={name || 'File preview'} size="lg"
+      footer={<>
+        <button className="btn btn-secondary" onClick={onClose}>Close</button>
+        <button className="btn btn-primary" onClick={download} disabled={!current?.blob}>⇩ Download ({current?.blob ? fmtBytes(current.blob.size) : '-'})</button>
+      </>}
     >
-      {!url && <Empty icon="📄" title="Preview unavailable" sub="The file could not be loaded from storage." />}
-      {url && kind === 'image' && <div className="preview-frame"><img src={url} alt={name} /></div>}
-      {url && canIframe && <div className="preview-frame"><iframe src={url} title={name} /></div>}
-      {url && wordHtml && !canIframe && <div className="preview-frame"><iframe title={name} srcDoc={wordHtml} /></div>}
-      {url && csv && csv.rows.length > 0 && <CsvTable csv={csv} />}
-      {url && !canIframe && !wordHtml && !csv && isText && <TextPreview url={url} />}
-      {url && !canIframe && !wordHtml && !csv && !isText && kind !== 'image' && (
-        <Empty icon="📦" title="Preview not available for this format" sub="Download the file to open it in the native application.">
-          <button className="btn btn-primary btn-sm" onClick={download}>⇩ Download file</button>
-        </Empty>
-      )}
+      {!current && <div role="status" className="muted small">Loading preview…</div>}
+      {current?.error && <Empty icon="📄" title="Preview unavailable" sub="The file could not be loaded from storage." />}
+      {current?.kind === 'image' && <div className="preview-frame"><img src={current.url} alt={name} /></div>}
+      {current?.kind === 'pdf' && <>
+        <div className="preview-frame"><iframe sandbox="" src={current.url} title={name} /></div>
+        <p className="muted small">If the browser cannot display this PDF, use Download.</p>
+      </>}
+      {current?.kind === 'word' && <div className="preview-frame"><iframe sandbox="" title={name} srcDoc={current.html} /></div>}
+      {current?.kind === 'text' && <div className="preview-frame"><div className="preview-text">{current.text}</div></div>}
+      {csv && (csv.rows.length ? <CsvTable csv={csv} /> : <Empty title="Empty CSV" sub="This file has no data rows." />)}
+      {current?.kind === 'download' && <Empty icon="📦" title="Preview not available for this format" sub="Download the original file to open it in its native application.">
+        <button className="btn btn-primary btn-sm" onClick={download}>⇩ Download file</button>
+      </Empty>}
     </Modal>
   )
 }
@@ -753,14 +748,6 @@ function CsvTable({ csv }) {
       {body.length > 100 && <div className="muted tiny" style={{ padding: '6px 12px' }}>Showing first 100 of {body.length} rows — download for the full file.</div>}
     </div>
   )
-}
-
-function TextPreview({ url }) {
-  const [text, setText] = useState('Loading…')
-  useEffect(() => {
-    fetch(url).then((r) => r.text()).then(setText).catch(() => setText('Could not read file.'))
-  }, [url])
-  return <div className="preview-frame"><div className="preview-text">{text}</div></div>
 }
 
 // ---------- remarks input block (used by approve/reject/escalate dialogs) ----------
