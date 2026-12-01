@@ -15,6 +15,8 @@ export const STORES = [
   'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'commsLogs'
 ]
 
+export const WORKSPACE_META = 'workspaceMeta'
+const SCHEMA_STORES = [...STORES, WORKSPACE_META]
 let dbPromise = null
 
 function openAtVersion(version) {
@@ -24,7 +26,7 @@ function openAtVersion(version) {
     req.onupgradeneeded = () => {
       if (blocked) { req.transaction.abort(); return }
       const db = req.result
-      STORES.forEach((s) => {
+      SCHEMA_STORES.forEach((s) => {
         if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' })
       })
     }
@@ -52,7 +54,7 @@ function openDB() {
     }
     // Other tabs may heal the schema concurrently. Inspect the latest
     // version rather than attempting to downgrade it.
-    while (STORES.some(store => !db.objectStoreNames.contains(store))) {
+    while (SCHEMA_STORES.some(store => !db.objectStoreNames.contains(store))) {
       const nextVersion = db.version + 1
       db.close()
       try {
@@ -99,28 +101,32 @@ export const idb = {
   async seedIfEmpty(buildSeed) {
     const db = await openDB()
     return new Promise((resolve, reject) => {
-      const t = db.transaction(STORES, 'readwrite')
-      let remaining = STORES.length
+      const t = db.transaction(SCHEMA_STORES, 'readwrite')
+      let remaining = STORES.length + 1
       let hasRecords = false
       let seeded = false
       let failure
       t.oncomplete = () => resolve(seeded)
       t.onabort = () => reject(failure || t.error || new Error('Workspace seed aborted'))
-      const abort = (error) => { failure = error; t.abort() }
+      const abort = error => { failure = error; t.abort() }
+      const checked = () => {
+        if (--remaining || hasRecords) return
+        try {
+          const seed = buildSeed()
+          for (const [name, rows] of Object.entries(seed)) for (const row of rows) t.objectStore(name).add(row)
+          t.objectStore(WORKSPACE_META).put({ id:'state', status:'initialized' })
+          seeded = true
+        } catch (error) { abort(error) }
+      }
       try {
-        for (const store of STORES) {
-          const request = t.objectStore(store).count()
-          request.onsuccess = () => {
-            hasRecords ||= request.result > 0
-            if (--remaining || hasRecords) return
-            try {
-              const seed = buildSeed()
-              for (const [name, rows] of Object.entries(seed)) {
-                for (const row of rows) t.objectStore(name).add(row)
-              }
-              seeded = true
-            } catch (error) { abort(error) }
-          }
+        const state = t.objectStore(WORKSPACE_META).get('state')
+        state.onsuccess = () => {
+          hasRecords ||= state.result?.status === 'cleared'
+          checked()
+        }
+        for (const name of STORES) {
+          const request = t.objectStore(name).count()
+          request.onsuccess = () => { hasRecords ||= request.result > 0; checked() }
         }
       } catch (error) { abort(error) }
     })
@@ -130,7 +136,7 @@ export const idb = {
   async applyBackup(plan, actorId, demoPassword) {
     const db = await openDB()
     return new Promise((resolve,reject) => {
-      const t = db.transaction(STORES,'readwrite')
+      const t = db.transaction(SCHEMA_STORES,'readwrite')
       let failure
       let requests
       t.oncomplete = () => resolve(Object.fromEntries(STORES.map(name=>[name,requests[name].result])))
@@ -159,6 +165,7 @@ export const idb = {
                   store.put(name === 'users' ? restoreUser(row, old, demoPassword) : row)
                 }
               }
+              if (plan.mode === 'replace') t.objectStore(WORKSPACE_META).put({id:'state',status:STORES.every(name=>plan.rows[name]?.length===0)?'cleared':'initialized'})
               requests = Object.fromEntries(STORES.map(name=>[name,t.objectStore(name).getAll()]))
             } catch (error) { abort(error) }
           }

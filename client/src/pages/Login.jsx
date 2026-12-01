@@ -6,21 +6,26 @@ import { useData } from '../context/DataContext'
 import { navigate } from '../lib/router'
 import config from '../lib/config'
 import { ROLES } from '../lib/permissions'
-import { Avatar } from '../components/ui'
+import { Avatar, ConfirmDialog } from '../components/ui'
+import BackupRestoreDialog from '../components/BackupRestoreDialog'
 
 export default function Login() {
   const { login, loginWithSSO, sessionNotice, clearSessionNotice } = useAuth()
-  const { data, toast, ready } = useData()
+  const { data, toast, ready, workspaceEmpty, loadError, resetWorkspaceData, importData } = useData()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [ssoBusy, setSsoBusy] = useState(false)
   const [picked, setPicked] = useState(null)
+  const [restoreOpen,setRestoreOpen] = useState(false)
+  const [initializeOpen,setInitializeOpen] = useState(false)
+  const [recoveryBusy,setRecoveryBusy] = useState(false)
 
   // workspace could not load any accounts (database still initialising or a
   // schema that had to be healed). The page stays usable; reload heals it.
-  const dbIssue = ready && config.seedDemoData && data.users.length === 0
+  const dbIssue = ready && data.users.length === 0
+  const canRecover = ready && workspaceEmpty && !loadError
 
   const accounts = useMemo(
     () =>
@@ -95,14 +100,20 @@ export default function Login() {
             </div>
           )}
 
-          {dbIssue && (
+          {dbIssue && !canRecover && (
             <div className="login-notice" role="alert">
-              <span>The local database is being set up and no accounts are available yet. Reload the page to finish the initialisation, then sign in.</span>
+              <span>No accounts are available. Reload to retry loading the local workspace. Existing records have not been cleared.</span>
               <button type="button" onClick={() => window.location.reload()} aria-label="Reload page">⟳</button>
             </div>
           )}
 
-          <form onSubmit={submit} className="flex-col" style={{ gap: 12 }}>
+          {canRecover && <div className="flex-col" style={{gap:10}}>
+            <div className="login-notice" role="status">This browser workspace is empty. Choose how to recover it.</div>
+            <button className="btn btn-primary btn-lg" disabled={recoveryBusy} onClick={()=>setInitializeOpen(true)}>Initialize demo workspace</button>
+            <button className="btn btn-secondary btn-lg" disabled={recoveryBusy} onClick={()=>setRestoreOpen(true)}>Restore complete backup</button>
+            <p className="muted small">Local demo accounts use the configured demo password. No server account or shared data is involved.</p>
+          </div>}
+          {!canRecover && <form onSubmit={submit} className="flex-col" style={{ gap: 12 }}>
             <div className="field">
               <label>Email</label>
               <input className="input" type="email" placeholder="name@auditms.in" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
@@ -115,9 +126,9 @@ export default function Login() {
             <button className="btn btn-primary btn-lg" type="submit" disabled={busy || !email || !password}>
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
-          </form>
+          </form>}
 
-          {config.ssoEnabled && !dbIssue && (
+          {config.ssoEnabled && !dbIssue && ready && (
             <>
               <div className="flex mt-3 mb-3" style={{ gap: 12, color: 'var(--text-3)', fontSize: 11.5, fontWeight: 600 }}>
                 <span style={{ flex: 1, borderTop: '1px solid var(--border-2)' }} />
@@ -130,7 +141,7 @@ export default function Login() {
             </>
           )}
 
-          {!dbIssue && (
+          {!dbIssue && ready && (
             <div className="mt-3" style={{ marginTop: 22 }}>
               <div className="muted small bold" style={{ marginBottom: 8 }}>Quick access by role</div>
               <div className="flex-col" style={{ gap: 7 }}>
@@ -153,6 +164,17 @@ export default function Login() {
               </div>
             </div>
           )}
+          <ConfirmDialog open={initializeOpen} onClose={()=>setInitializeOpen(false)} title="Initialize demo workspace"
+            message="Create the original demo data in this empty browser workspace?" confirmLabel="Initialize"
+            onConfirm={async()=>{
+              if(recoveryBusy)return
+              setRecoveryBusy(true)
+              try{await resetWorkspaceData();setInitializeOpen(false);toast('Demo workspace initialized')}
+              catch(error){toast(error.message || 'Could not initialize workspace','error')}
+              finally{setRecoveryBusy(false)}
+            }}/>
+          <BackupRestoreDialog open={restoreOpen} onClose={()=>setRestoreOpen(false)} allowLegacy={false}
+            onRestore={async text=>{await importData(text);toast('Workspace restored. Please sign in.')}}/>
         </div>
       </div>
     </div>

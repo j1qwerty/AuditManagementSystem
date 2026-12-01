@@ -61,7 +61,7 @@ const ROUTES = [
 function Router() {
   const path = useRoute()
   const { session, booted, invalidateSession } = useAuth()
-  const { ready, currentUser, toasts, data } = useData()
+  const { ready, currentUser, toasts, data, workspaceEmpty, loadError } = useData()
 
   // default redirect
   useEffect(() => {
@@ -78,7 +78,7 @@ function Router() {
   // If the workspace itself could not load any accounts, the sign-in page is
   // still shown (with a warning there) so the app never blocks on a database
   // problem - reload heals it.
-  const workspaceLoaded = ready && (data.users.length > 0 || !config.seedDemoData)
+  const workspaceLoaded = ready && !loadError && (data.users.length > 0 || workspaceEmpty || !config.seedDemoData)
   useEffect(() => {
     if (booted && ready && session && !currentUser && workspaceLoaded) {
       invalidateSession('Your session is no longer valid. Please sign in again.')

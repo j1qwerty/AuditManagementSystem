@@ -157,6 +157,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D05 · P1 · Make Clear All Data survive a reload
 
+**Implementation candidate (1 December 2026):** A dedicated internal IndexedDB metadata store marks an explicit clear within the same replacement transaction. Startup respects the marker, and a verified empty workspace exposes initialize/complete-restore actions at sign-in; failed loads do not show destructive recovery. Clear/reset/replace end affected sessions and notify same-origin tabs. The internal marker is excluded from backup data. Await browser verification.
+
 **Depends on** D01, D04.
 
 **Evidence and impact.** `context/DataContext.jsx` • `wipeAllData` removes `seeded_version`. The next launch qualifies for demo seeding. Settings promises an empty workspace.

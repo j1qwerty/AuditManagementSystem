@@ -30,6 +30,8 @@ export function DataProvider({ children }) {
   const { session, invalidateSession } = useAuth()
   const [data, setData] = useState(emptyData)
   const [ready, setReady] = useState(false)
+  const [workspaceEmpty, setWorkspaceEmpty] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [toasts, setToasts] = useState([])
   const channelRef = useRef(null)
 
@@ -51,16 +53,17 @@ export function DataProvider({ children }) {
           ls.set('seeded_version', SEED_VERSION)
           ls.set('seed_integrity', SEED_VERSION)
         }
-        const loaded = Object.fromEntries(await Promise.all(
-          DATA_STORES.map(async (store) => [store, await idb.getAll(store)])
-        ))
+        const loaded = await idb.snapshot()
         if (!cancelled) {
-          setData((d) => ({ ...d, ...loaded }))
+          setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
+          setWorkspaceEmpty(STORES.every(store => loaded[store].length === 0))
+          setLoadError(false)
           setReady(true)
         }
       } catch (e) {
         console.error('Failed to initialise local database', e)
         if (!cancelled) {
+          setLoadError(true)
           toast('Could not load the local workspace. Reload to retry; your saved data has not been cleared.', 'error')
           setReady(true)
         }
@@ -78,21 +81,28 @@ export function DataProvider({ children }) {
     channelRef.current = ch
     ch.onmessage = async (ev) => {
       const { store } = ev.data || {}
-      if (store === '__replaced__') invalidateSession('Workspace restored. Please sign in again.')
-      if (store === '__all__' || store === '__replaced__') {
-        const loaded = {}
-        await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-        setData((d) => ({ ...d, ...loaded }))
-      } else if (DATA_STORES.includes(store)) {
-        const rows = await idb.getAll(store)
-        setData((d) => ({ ...d, [store]: rows }))
+      if (store === '__replaced__') invalidateSession('Workspace changed. Please sign in again.')
+      try {
+        if (store === '__all__' || store === '__replaced__') {
+          const loaded = await idb.snapshot()
+          setData(Object.fromEntries(DATA_STORES.map(name => [name,loaded[name]])))
+          setWorkspaceEmpty(STORES.every(name=>loaded[name].length===0))
+          setLoadError(false)
+        } else if (DATA_STORES.includes(store)) {
+          const rows = await idb.getAll(store)
+          setData((d) => ({ ...d, [store]: rows }))
+          if(rows.length) setWorkspaceEmpty(false)
+        }
+      } catch {
+        setLoadError(true)
+        toast('Could not refresh workspace changes. Reload to retry.', 'error')
       }
     }
     return () => {
       ch.close()
       channelRef.current = null
     }
-  }, [invalidateSession])
+  }, [invalidateSession, toast])
 
   const broadcast = useCallback((store) => {
     try {
@@ -364,21 +374,30 @@ export function DataProvider({ children }) {
     ls.set('seeded_version', SEED_VERSION)
     ls.set('seed_integrity', SEED_VERSION)
     setData(Object.fromEntries(DATA_STORES.map(store => [store, loaded[store]])))
+    setWorkspaceEmpty(false)
+    setLoadError(false)
     broadcast('__replaced__')
     invalidateSession('Demo workspace reset. Please sign in again.')
   }, [currentUser?.id, broadcast, invalidateSession])
 
   const wipeAllData = useCallback(async () => {
-    await idb.clearAll()
+    if (!currentUser || currentUser.role !== 'admin') throw new Error('Only an administrator can clear the workspace.')
+    await idb.applyBackup({mode:'replace',rows:Object.fromEntries(STORES.map(name=>[name,[]]))},currentUser.id,config.defaultPassword)
     ls.remove('seeded_version')
+    ls.remove('seed_integrity')
     setData(emptyData)
-    broadcast('__all__')
-  }, [broadcast])
+    setWorkspaceEmpty(true)
+    setLoadError(false)
+    broadcast('__replaced__')
+    invalidateSession('Workspace cleared. Initialize demo content or restore a backup.')
+  }, [currentUser, broadcast, invalidateSession])
 
   const importData = useCallback(async (json) => {
     const plan = parseWorkspaceBackup(json, STORES)
     const loaded = await idb.applyBackup(plan, currentUser?.id, config.defaultPassword)
     setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
+    setWorkspaceEmpty(STORES.every(store => loaded[store].length===0))
+    setLoadError(false)
     if (plan.mode === 'replace') {
       invalidateSession('Workspace restored. Please sign in with the configured demo password.')
       broadcast('__replaced__')
@@ -392,7 +411,7 @@ export function DataProvider({ children }) {
   }, [])
 
   const value = {
-    data, ready, currentUser, usersNamed,
+    data, ready, workspaceEmpty, loadError, currentUser, usersNamed,
     save, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, toast, toasts,
