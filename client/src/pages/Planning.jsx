@@ -9,13 +9,14 @@ import {
 import { fmtDate, fmtINR, uid, daysBetween } from '../lib/utils'
 import { computeDepartmentRisk } from '../lib/ai'
 import config from '../lib/config'
+import { requireAction, references, planFields, nextAuditSequence } from '../lib/planningRules.js'
 
 const TYPES = ['Financial', 'Performance', 'Compliance', 'IT', 'Forensic']
 const TYPE_PREFIX = { Financial: 'FA', Performance: 'PA', Compliance: 'CA', IT: 'IA', Forensic: 'FoA' }
 const STATUSES = ['Planned', 'Scheduled', 'In Progress', 'Under Review', 'Completed', 'Closed']
 
 export default function Planning() {
-  const { data, save, remove, currentUser, notify, logActivity, toast, can } = useData()
+  const { data, save, guardedRecord, remove, currentUser, notify, logActivity, toast, can } = useData()
   const [tab, setTab] = useTabMemory('plan')
   const [editing, setEditing] = useState(null)   // audit object or {new:true}
   const [confirmDel, setConfirmDel] = useState(null)
@@ -23,70 +24,46 @@ export default function Planning() {
   const caoIds = data.users.filter((u) => u.role === 'cao').map((u) => u.id)
   const directorIds = data.users.filter((u) => u.role === 'director').map((u) => u.id)
 
-  const createAudit = async (form) => {
-    const seq = data.audits.length + 1
-    const dept = data.departments.find((d) => d.id === form.departmentId)
-    const lead = data.users.find((u) => u.id === form.leadAuditorId)
-    const team = form.teamIds.map((tid, i) => {
-      const u = data.users.find((x) => x.id === tid)
-      return { userId: tid, name: u ? u.name : tid, role: i === 0 ? 'Co-lead' : 'Auditor' }
-    })
-    const rec = {
-      id: uid('a'),
-      code: `${TYPE_PREFIX[form.type]}-${new Date().getFullYear()}-${String(seq).padStart(3, '0')}`,
-      title: form.title, type: form.type,
-      departmentId: form.departmentId, departmentName: dept ? dept.name : '',
-      fiscalYear: config.fiscalYear, status: 'Planned', priority: form.priority,
-      startDate: new Date(form.startDate).toISOString(),
-      endDate: new Date(new Date(form.startDate).getTime() + form.duration * 86400000).toISOString(),
-      auditPeriod: form.auditPeriod || 'As per audit programme',
-      leadAuditorId: form.leadAuditorId || null,
-      leadAuditorName: lead ? lead.name : null,
-      team, allocatedBudget: (Number(form.budgetLakh) || 0) * 100000,
-      estimatedDays: Number(form.duration) || 30,
-      objectives: form.objectives || '', scope: form.scope || '',
-      riskScore: form.riskScore || 50, progress: 0,
-      checklist: [], evidence: [], workpapers: [], comments: [], reviewHistory: [],
-      timeline: [{ date: new Date().toISOString(), event: `Audit entry created in the annual plan by ${currentUser.name}` }],
-      createdAt: new Date().toISOString()
-    }
-    await save('audits', rec, { logAction: 'Created audit', logDetail: `${rec.code} — ${rec.title}` })
-    const targets = [...(form.leadAuditorId ? [form.leadAuditorId] : []), ...form.teamIds, ...caoIds, ...directorIds].filter((x) => x !== currentUser.id)
-    await notify(targets, 'Assignment', `New audit planned — ${rec.code}`, rec.title, `#/audit/${rec.id}`)
-    setEditing(null)
-    toast('Audit added to the annual plan')
+  const planStores=['users','rolePermissions','departments','findings','observations','reports','documents','workspaceMeta']
+  const createAudit=async form=>{
+    const id=uid('a')
+    try{
+      const rec=await guardedRecord('audits',id,planStores,(old,rows,write)=>{
+        requireAction(rows,currentUser.id,'audit.create');requireAction(rows,currentUser.id,'planning.manage')
+        const fields=planFields(form,rows)
+        const prefix=TYPE_PREFIX[fields.type];if(!prefix)throw new Error('Choose a valid audit type.')
+        const {code,marker}=nextAuditSequence(rows.audits,rows.workspaceMeta,prefix,new Date().getFullYear())
+        write('workspaceMeta',marker)
+        return {...fields,id,code,fiscalYear:config.fiscalYear,status:'Planned',progress:0,checklist:[],evidence:[],workpapers:[],comments:[],reviewHistory:[],timeline:[{date:new Date().toISOString(),event:'Audit entry created in the annual plan',by:currentUser.name,userId:currentUser.id}],createdAt:new Date().toISOString()}
+      },{logAction:'Created audit',logDetail:form.title})
+      await notify([...new Set([rec.leadAuditorId,...rec.team.map(t=>t.userId),...caoIds,...directorIds].filter(x=>x&&x!==currentUser.id))],'Assignment','New audit planned — '+rec.code,rec.title,'#/audit/'+rec.id)
+      setEditing(null);toast('Audit added to the annual plan')
+    }catch(error){toast(error.message,'error')}
   }
-
-  const updateAudit = async (form) => {
-    const a = data.audits.find((x) => x.id === editing.id)
-    const lead = data.users.find((u) => u.id === form.leadAuditorId)
-    const team = form.teamIds.map((tid, i) => {
-      const u = data.users.find((x) => x.id === tid)
-      return { userId: tid, name: u ? u.name : tid, role: i === 0 ? 'Co-lead' : 'Auditor' }
-    })
-    const updated = {
-      ...a,
-      title: form.title, type: form.type, departmentId: form.departmentId,
-      departmentName: (data.departments.find((d) => d.id === form.departmentId) || {}).name || '',
-      priority: form.priority,
-      startDate: new Date(form.startDate).toISOString(),
-      endDate: new Date(new Date(form.startDate).getTime() + form.duration * 86400000).toISOString(),
-      leadAuditorId: form.leadAuditorId || null, leadAuditorName: lead ? lead.name : null,
-      team, allocatedBudget: (Number(form.budgetLakh) || 0) * 100000,
-      estimatedDays: Number(form.duration) || 30,
-      objectives: form.objectives || a.objectives, scope: form.scope || a.scope,
-      timeline: [...(a.timeline || []), { date: new Date().toISOString(), event: `Audit plan updated by ${currentUser.name}` }]
-    }
-    await save('audits', updated, { logAction: 'Updated audit plan', logDetail: `${a.code} — ${updated.title}` })
-    setEditing(null)
-    toast('Audit plan updated')
+  const updateAudit=async form=>{
+    try{
+      await guardedRecord('audits',editing.id,planStores,(old,rows)=>{
+        requireAction(rows,currentUser.id,'planning.manage')
+        if(!old||!['Planned','Scheduled','In Progress'].includes(old.status))throw new Error('Only planned or in-progress audits can be edited.')
+        const fields=planFields(form,rows)
+        if(fields.departmentId!==old.departmentId&&references(rows,'auditId',old.id).length)throw new Error('Department cannot change while linked records exist.')
+        for(const key of Object.keys(fields))if(JSON.stringify(old[key])!==JSON.stringify(editing[key]))throw new Error('The plan changed in another tab. Reopen the editor.')
+        return {...old,...fields,timeline:[...(old.timeline||[]),{date:new Date().toISOString(),event:'Audit plan updated',by:currentUser.name,userId:currentUser.id}]}
+      },{logAction:'Updated audit plan',logDetail:form.title})
+      setEditing(null);toast('Audit plan updated')
+    }catch(error){toast(error.message,'error')}
   }
-
-  const deleteAudit = async () => {
-    const a = confirmDel
-    await remove('audits', a.id, { logAction: 'Deleted audit', logDetail: `${a.code} — ${a.title}` })
-    setConfirmDel(null)
-    toast('Audit removed from the plan')
+  const deleteAudit=async()=>{
+    try{
+      await guardedRecord('audits',confirmDel.id,planStores,(old,rows)=>{
+        requireAction(rows,currentUser.id,'planning.manage')
+        if(!old||!['Planned','Scheduled'].includes(old.status))throw new Error('Only unstarted audits can be removed.')
+        const refs=references(rows,'auditId',old.id)
+        if(refs.length||['checklist','evidence','workpapers','comments','reviewHistory'].some(k=>old[k]?.length))throw new Error('Audit contains linked or historical records and cannot be removed: '+refs.map(([name,n])=>name+' ('+n+')').join(', '))
+        return null
+      },{logAction:'Deleted audit',logDetail:confirmDel.code})
+      setConfirmDel(null);toast('Audit removed from the plan')
+    }catch(error){toast(error.message,'error');setConfirmDel(null)}
   }
 
   const tabs = [
@@ -102,7 +79,7 @@ export default function Planning() {
         title="Audit Planning"
         sub={`Annual plan FY ${config.fiscalYear} · risk-based selection, scheduling and resource allocation`}
         actions={<>
-          {can('planning.manage') && <button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Plan New Audit</button>}
+          {can('planning.manage') && can('audit.create') && <button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Plan New Audit</button>}
           <PrintButton label="Print" title="Print this view (or save as PDF)" />
         </>}
       />
@@ -129,7 +106,7 @@ export default function Planning() {
       <ConfirmDialog
         open={!!confirmDel} onClose={() => setConfirmDel(null)}
         title="Remove audit" danger confirmLabel="Remove"
-        message={`Remove ${confirmDel ? confirmDel.code : ''} from the annual plan? Linked findings and observations remain in the registry.`}
+        message={`Remove ${confirmDel ? confirmDel.code : ''} from the annual plan? Only unstarted audits without linked records can be removed.`}
         onConfirm={deleteAudit}
       />
     </div>
@@ -173,8 +150,8 @@ function PlanTable({ data, canManage, onEdit, onDelete }) {
           key: '__actions', label: '', render: (a) => (
             <div className="row-actions">
               <button className="btn-icon" title="Open audit" onClick={() => navigate(`/audit/${a.id}`)}>↗</button>
-              {canManage && <button className="btn-icon" title="Edit plan entry" onClick={() => onEdit(a)}>✎</button>}
-              {canManage && <button className="btn-icon danger" title="Remove from plan" onClick={() => onDelete(a)}>🗑</button>}
+              {canManage && ['Planned','Scheduled','In Progress'].includes(a.status) && <button className="btn-icon" title="Edit plan entry" onClick={() => onEdit(a)}>✎</button>}
+              {canManage && ['Planned','Scheduled'].includes(a.status) && <button className="btn-icon danger" title="Remove from plan" onClick={() => onDelete(a)}>🗑</button>}
             </div>
           )
         }
@@ -847,7 +824,8 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
     budgetLakh: audit ? audit.allocatedBudget / 100000 : 8,
     objectives: audit ? audit.objectives : '',
     scope: audit ? audit.scope : '',
-    riskScore: audit ? audit.riskScore : 50
+    riskScore: audit ? audit.riskScore : 50,
+    auditPeriod: audit?.auditPeriod||''
   }))
   const [showTeamPicker, setShowTeamPicker] = useState(false)
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
@@ -859,7 +837,7 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
     set('teamIds', team.memberIds)
   }
 
-  const seniors = data.users.filter((u) => ['senior'].includes(u.role) && u.status === 'Active')
+  const seniors = data.users.filter((u) => ['senior','cao'].includes(u.role) && u.status === 'Active')
 
   return (
     <Modal
@@ -941,7 +919,8 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowTeamPicker(true)}>+ Choose members</button>
         </div>
         <div className="field span-all">
-          <label>Objectives</label>
+          <label>Audit period (under examination)</label><input className="input" value={f.auditPeriod} onChange={e=>set('auditPeriod',e.target.value)} placeholder="e.g. April 2025 to March 2026" />
+        </div><div className="field span-all"><label>Objectives</label>
           <textarea className="textarea" value={f.objectives} onChange={(e) => set('objectives', e.target.value)} placeholder="What the audit aims to verify / evaluate…" />
         </div>
         <div className="field span-all">
@@ -952,7 +931,7 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
 
       <UserPicker
         open={showTeamPicker} onClose={() => setShowTeamPicker(false)}
-        users={data.users.filter((u) => ['senior', 'junior', 'coordinator'].includes(u.role))}
+        users={data.users.filter((u) => ['senior', 'junior', 'coordinator'].includes(u.role)&&u.status==='Active'&&u.id!==f.leadAuditorId)}
         multi initialSelected={f.teamIds}
         title="Add team members"
         onDone={(ids) => set('teamIds', ids)}

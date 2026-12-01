@@ -8,9 +8,10 @@ import {
 } from '../components/ui'
 import { uid, fmtDate, fmtINRCompact } from '../lib/utils'
 import { suggestedProgress } from '../lib/ai'
+import { requireAction, references, departmentFields } from '../lib/planningRules.js'
 
 export default function Departments() {
-  const { data, save, remove, currentUser, toast, can } = useData()
+  const { data, guardedRecord, currentUser, toast, can } = useData()
   const [statusF, setStatusF] = useState('all')
   const [editing, setEditing] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
@@ -32,35 +33,16 @@ export default function Departments() {
     }
   }
 
-  const saveDept = async (form) => {
-    const exists = !!form.id
-    const rec = {
-      id: exists ? form.id : uid('d'),
-      code: form.code.toUpperCase(), name: form.name,
-      headName: form.headName, headDesignation: form.headDesignation,
-      annualBudget: Number(form.annualBudget) || 0, employeeCount: Number(form.employeeCount) || 0,
-      units: exists ? (data.departments.find((d) => d.id === form.id) || {}).units || [] : [],
-      contactEmail: form.contactEmail, contactPhone: form.contactPhone,
-      address: form.address, city: form.city || 'Lucknow',
-      established: Number(form.established) || new Date().getFullYear(),
-      lastAuditDate: null, status: form.status
-    }
-    await save('departments', rec, { logAction: exists ? 'Updated department' : 'Added department', logDetail: rec.name })
-    setEditing(null)
-    toast(exists ? 'Department updated' : 'Department added')
+  const stores=['users','rolePermissions','audits','findings','observations','reports','documents','transactions']
+  const saveDept=async form=>{
+    const id=form.id||uid('d')
+    try{await guardedRecord('departments',id,stores,(old,rows)=>{requireAction(rows,currentUser.id,'department.manage');if(form.id&&!old)throw new Error('Department no longer exists.');return departmentFields(form,old,rows,id)},{logAction:form.id?'Updated department':'Added department',logDetail:form.name});setEditing(null);toast(form.id?'Department updated':'Department added')}catch(error){toast(error.message,'error')}
   }
-
-  const toggleStatus = async (d) => {
-    const status = (d.status || 'Active') === 'Active' ? 'Inactive' : 'Active'
-    await save('departments', { ...d, status }, { logAction: `Department marked ${status}`, logDetail: d.name })
-    toast(`${d.name} marked ${status}`)
+  const toggleStatus=async d=>{
+    try{const updated=await guardedRecord('departments',d.id,stores,(old,rows)=>{requireAction(rows,currentUser.id,'department.manage');if(!old)throw new Error('Department no longer exists.');return {...old,status:(old.status||'Active')==='Active'?'Inactive':'Active'}},{logAction:'Changed department status',logDetail:d.name});toast(d.name+' marked '+updated.status)}catch(error){toast(error.message,'error')}
   }
-
-  const deleteDept = async () => {
-    const d = confirmDel
-    await remove('departments', d.id, { logAction: 'Deleted department', logDetail: d.name })
-    setConfirmDel(null)
-    toast('Department deleted')
+  const deleteDept=async()=>{
+    try{await guardedRecord('departments',confirmDel.id,stores,(old,rows)=>{requireAction(rows,currentUser.id,'department.manage');if(!old)throw new Error('Department no longer exists.');const refs=references(rows,'departmentId',old.id);if(refs.length||old.units?.length)throw new Error('Department has linked records or units; deactivate instead. '+refs.map(([name,n])=>name+' ('+n+')').join(', '));return null},{logAction:'Deleted department',logDetail:confirmDel.name});setConfirmDel(null);toast('Department deleted')}catch(error){toast(error.message,'error');setConfirmDel(null)}
   }
 
   return (
@@ -68,7 +50,7 @@ export default function Departments() {
       <PageHead
         title="Departments"
         sub={`${data.departments.length} departments in the audit universe`}
-        actions={<button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add Department</button>}
+        actions={can('department.manage')?<button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add Department</button>:null}
       />
 
       <div className="grid grid-4 mb-3">
@@ -101,9 +83,9 @@ export default function Departments() {
             key: '__actions', label: '', render: (d) => (
               <div className="row-actions">
                 <button className="btn-icon" title="Open profile" onClick={() => navigate(`/department/${d.id}`)}>↗</button>
-                <button className="btn-icon" title={(d.status || 'Active') === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(d)}>{(d.status || 'Active') === 'Active' ? '⏸' : '▶'}</button>
+                {can('department.manage')&&<><button className="btn-icon" title={(d.status || 'Active') === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(d)}>{(d.status || 'Active') === 'Active' ? '⏸' : '▶'}</button>
                 <button className="btn-icon" title="Edit" onClick={() => setEditing(d)}>✎</button>
-                <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(d)}>🗑</button>
+                <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(d)}>🗑</button></>}
               </div>
             )
           }

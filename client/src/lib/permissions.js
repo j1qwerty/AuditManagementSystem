@@ -73,6 +73,7 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
+  'department.manage':{label:'Manage departments and units',roles:['admin']},
   'audit.create': { label: 'Create audits', roles: ['admin', 'cao'] },
   'audit.edit': { label: 'Edit audit details', roles: ['admin', 'cao'] },
   'audit.execute': { label: 'Execute audit (checklist, evidence, work papers)', roles: ['admin', 'cao', 'senior', 'junior'] },
@@ -105,7 +106,7 @@ export const ACTION_GROUPS = [
   { group: 'Audits', keys: ['audit.create', 'audit.edit', 'audit.execute', 'audit.submitReview', 'audit.approve', 'audit.finalise'] },
   { group: 'Findings', keys: ['finding.create', 'finding.respond', 'finding.close'] },
   { group: 'Compliance', keys: ['observation.update', 'observation.resolve', 'observation.escalate', 'reminders.send'] },
-  { group: 'Planning & Teams', keys: ['planning.manage', 'team.manage', 'risk.recalculate'] },
+  { group: 'Planning & Teams', keys: ['department.manage','planning.manage', 'team.manage', 'risk.recalculate'] },
   { group: 'Reports', keys: ['report.create', 'report.approve', 'report.template'] },
   { group: 'Documents & Messages', keys: ['document.upload', 'document.share', 'document.delete', 'message.send'] },
   { group: 'System', keys: ['user.manage', 'settings.manage', 'anomaly.review'] }

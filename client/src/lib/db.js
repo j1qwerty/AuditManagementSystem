@@ -233,7 +233,7 @@ export const idb = {
           rows[name]=req.result
           if(--pending)return
           try{
-            result=updater(rows[store].find(row=>row.id===id)||null,rows)
+            result=updater(rows[store].find(row=>row.id===id)||null,rows,(name,row)=>{if(!names.includes(name))throw new Error('Store outside transaction.');t.objectStore(name).put(row)})
             if(result===null)t.objectStore(store).delete(id)
             else {if(result.id!==id)throw new Error('Record identity cannot change.');t.objectStore(store).put(result)}
           }catch(e){error=e;try{t.abort()}catch{}}

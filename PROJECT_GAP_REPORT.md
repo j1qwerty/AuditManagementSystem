@@ -169,6 +169,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D06 · P1 · Detect concurrent audit edits before overwriting them
 
+**Implementation candidate (1 December 2026):** Planning edits now also reject changed original fields in the write transaction.
+
 **Implementation candidate (1 December 2026):** Central audit mutation now checks changed fields transactionally, preserves unrelated current fields and appends to latest timeline. Planning editor and full concurrency browser acceptance still pending.
 
 **Depends on** D04.
@@ -286,6 +288,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Sign in as a senior in tab A and a coordinator in tab B. Refresh both, verify each identity, and send a message between them. Signing out of A leaves B's own demo session usable.
 
 ### I06 · P1 · Enforce department administration permissions
+
+**Implementation candidate (1 December 2026):** Added editable admin-default department.manage and transaction-level permission checks; controls hidden without permission.
 
 **Depends on** None.
 
@@ -461,6 +465,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### W05 · P1 · Protect linked data when deleting an audit or department
 
+**Implementation candidate (1 December 2026):** Audit and department deletion checks current dependencies atomically; unstarted and unused audits only, departments with units/links blocked.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/Planning.jsx` deletes the audit row. `pages/Departments.jsx` deletes the department row. Related findings, observations, reports, documents and assignments retain their IDs and lose a resolvable parent.
@@ -471,6 +477,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### W06 · P2 · Validate dates, budget and assignments before planning writes
 
+**Implementation candidate (1 December 2026):** Shared validation of date, duration, budget, risk, active department and unique active assignments; modal remains open on error.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/Planning.jsx` • `AuditFormModal`. Save is enabled by title and department alone. Date conversion uses `toISOString()` and duration arithmetic. Loading a reusable team copies IDs from its saved membership.
@@ -480,6 +488,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Clear the date, enter a negative duration and select a saved team with an inactive member. Each case gives a specific correction without saving. A valid plan reloads with the expected end date and assignees.
 
 ### W07 · P2 · Allocate unique human-readable audit codes
+
+**Implementation candidate (1 December 2026):** Atomic sequence uses matching max suffix and internal high-water marker; collision migration display pending.
 
 **Depends on** D04.
 
@@ -583,6 +593,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W17 · P1 · Prevent a planning edit from separating an audit from its department records
 
+**Implementation candidate (1 December 2026):** Department changes blocked while child records exist; no historical rewrite.
+
 **Depends on** W05, W06, G01.
 
 **Evidence and impact.** `pages/Planning.jsx` • `updateAudit` replaces departmentId while existing findings and observations still carry their previous departmentId. Different registries can then attribute the same audit to different departments.
@@ -617,6 +629,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W20 · P2 · Expose the existing audit-period field in planning (feature approval required)
 
+**Implementation candidate (1 December 2026):** Added optional free-text audit period separate from fieldwork dates as provisional demo assumption.
+
 **Depends on** W06, G01.
 
 **Evidence and impact.** `pages/Planning.jsx` • `createAudit` reads form.auditPeriod and otherwise writes 'As per audit programme'; `AuditFormModal` never initializes or renders that field and updateAudit never saves it. The audit period cannot be selected independently of the scheduled fieldwork dates.
@@ -626,6 +640,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Create an audit with an approved period different from the fieldwork schedule, reload, edit the period and verify it persists without changing the fieldwork dates.
 
 ### newc-W21 · P1 · Preserve department audit metadata on ordinary edits
+
+**Implementation candidate (1 December 2026):** Preserve stored department historical metadata and units while applying only form fields.
 
 **Depends on** I06, D04.
 
@@ -637,6 +653,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W22 · P1 · Reject ambiguous department codes
 
+**Implementation candidate (1 December 2026):** Normalized unique codes checked in transaction; existing collisions not auto-merged.
+
 **Depends on** I06, D04.
 
 **Evidence and impact.** `pages/Departments.jsx` • `saveDept` uppercases code but neither trims nor checks duplicates. `pages/Findings.jsx` resolves a department deep link using the first matching code, so duplicate codes can target the wrong registry filter.
@@ -646,6 +664,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Save PWD, then attempt to create ' pwd ' and PWD under different IDs. Both are rejected. An edit retaining its own code succeeds; the findings deep link resolves the intended department.
 
 ### newc-W23 · P2 · Validate department budget and employee count before saving
+
+**Implementation candidate (1 December 2026):** Reject invalid budget and staff count before transactional save.
 
 **Depends on** I06, newc-W21.
 
@@ -1130,6 +1150,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Create a finding for 2.5 lakh. Reopen it and see 2.5. Change the amount to 3.25, save and reload. The stored amount is 325000 rupees and displayed exposure agrees. Editing only the title leaves that amount intact.
 
 ### F05 · P2 · Save risk-score edits made in Planning
+
+**Implementation candidate (1 December 2026):** Validated risk score accepts zero; objectives and scope may be cleared; unrelated fields retained.
 
 **Depends on** None.
 
