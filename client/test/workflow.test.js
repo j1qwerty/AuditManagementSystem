@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {auditTransition,workpaperNext,transitionWorkpaper} from '../src/lib/workflow.js'
 const actor={id:'u',name:'Auditor'}
 test('W01: planned audit starts and submits once',()=>{
- const a={status:'Planned',reviewHistory:[]}
+ const a={status:'Planned',reviewHistory:[],checklist:[{status:'Completed'}],evidence:[{fileId:'f'}],workpapers:[{status:'Reviewed'}]}
  const start=auditTransition(a,'start',actor,'','date',{execute:true})
  assert.equal(start.status,'In Progress');assert.equal(start.startedBy,'u')
  assert.throws(()=>auditTransition({...a,...start},'start',actor,'','date',{execute:true}))

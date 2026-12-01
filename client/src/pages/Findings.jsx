@@ -2,17 +2,18 @@
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { navigate, getQuery } from '../lib/router'
-import { appendFindingResponse } from '../lib/findings.js'
+import { appendFindingResponse, transitionFinding } from '../lib/findings.js'
 import { Badge, DataTable, PageHead, Modal, SeverityBadge, TypeBadge, StatCard, SectionTitle, EscalationBadge, PrintButton } from '../components/ui'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import { fmtDate, fmtDateTime, fmtINR, daysFromNow } from '../lib/utils'
+import { requireAction } from '../lib/planningRules.js'
 import { dispatchComms } from '../lib/comms'
 
 const CATEGORIES = ['Procurement', 'Compliance', 'Financial Irregularity', 'Performance', 'Fraud', 'IT Security']
 const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed']
 
 export default function Findings() {
-  const { data, save, updateRecord, notify, sendEmail, currentUser, can, toast } = useData()
+  const { data, save, updateRecord, guardedRecord, notify, sendEmail, currentUser, can, toast } = useData()
   const q0 = getQuery()
   const [sevF, setSevF] = useState(q0.get('severity') || 'all')
   const [statusF, setStatusF] = useState(q0.get('status') || 'all')
@@ -92,8 +93,7 @@ export default function Findings() {
 
   const applyStatus = async () => {
     const { finding, newStatus } = statusChange
-    const upd = { ...finding, status: newStatus }
-    await save('findings', upd, { logAction: `Finding marked ${newStatus}`, logDetail: finding.title, logRemarks: remarks })
+    try{await guardedRecord('findings',finding.id,['users','rolePermissions'],(old,rows)=>{requireAction(rows,currentUser.id,'finding.close');if(!old)throw new Error('Finding no longer exists.');return transitionFinding(old,newStatus,currentUser,remarks,finding.status)},{logAction:'Finding marked '+newStatus,logDetail:finding.title,logRemarks:remarks})}catch(error){toast(error.message,'error');return}
     const targets = [finding.raisedBy, (coordinatorFor(finding) || {}).id, ...caoIds].filter(Boolean)
     await notify(targets, 'Finding', `Finding marked ${newStatus}`, `${finding.title}${remarks ? ` — remarks: ${remarks}` : ''}`, '#/findings', remarks)
     setView(null); setStatusChange(null); setRemarks('')
@@ -264,12 +264,12 @@ export default function Findings() {
         footer={
           <>
             <button className="btn btn-secondary" onClick={() => setStatusChange(null)}>Cancel</button>
-            <button className="btn btn-primary" onClick={applyStatus} disabled={statusChange && statusChange.newStatus === 'Resolved' && !remarks.trim()}>Confirm</button>
+            <button className="btn btn-primary" onClick={applyStatus} disabled={statusChange && ['Resolved','Closed'].includes(statusChange.newStatus) && !remarks.trim()}>Confirm</button>
           </>
         }
       >
         <div className="field">
-          <label>Remarks {statusChange && statusChange.newStatus === 'Resolved' ? <span className="req">*</span> : ''}</label>
+          <label>Remarks {statusChange && ['Resolved','Closed'].includes(statusChange.newStatus) ? <span className="req">*</span> : ''}</label>
           <textarea className="textarea wide" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Included in the notification to stakeholders" />
         </div>
       </Modal>

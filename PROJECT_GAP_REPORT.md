@@ -533,6 +533,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W11 · P1 · Protect approved audit content from ordinary fieldwork edits
 
+**Implementation candidate (1 December 2026):** Fieldwork controls locked outside planned/scheduled/in-progress; transaction guard blocks stale checklist/evidence/workpaper/team edits; planning edit lock also implemented. Finding create/edit handler guard still pending.
+
 **Depends on** W01, W02, W03, W04, D06, G01.
 
 **Evidence and impact.** `pages/AuditDetail.jsx` passes `can('audit.execute')` to Checklist, Evidence and Workpapers regardless of audit status. Planning can edit audit details separately. A reviewer can approve content which is subsequently changed without reopening the audit.
@@ -542,6 +544,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** An approved or closed audit refuses fieldwork edits from both UI and mutation handler. Request changes or use an authorized reopen path and verify editing becomes available while prior approval history remains.
 
 ### newc-W12 · P1 · Check fieldwork readiness before submitting for quality review
+
+**Implementation candidate (1 December 2026):** Provisional demo readiness: nonempty completed/justified N/A checklist, attachment and all work papers reviewed/approved. Reasons displayed and enforced; no waiver until owner-defined policy.
 
 **Depends on** W01, W02, G01.
 
@@ -553,6 +557,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W13 · P1 · Keep checklist completion attribution correct through every edit path
 
+**Implementation candidate (1 December 2026):** Shared checklist helper records actor/time and status history, clears terminal fields when reopened, requires N/A reason.
+
 **Depends on** newc-W11, D06.
 
 **Evidence and impact.** `pages/AuditDetail.jsx` • `ItemModal` offers a status selector and `saveItem` stores the object as supplied. `setItemStatus` sets completion fields for Completed/N/A but retains them when reverting to Pending/In Progress. The modal can bypass that logic entirely.
@@ -563,6 +569,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W14 · P1 · Keep finding resolution and closure consistent across both screens
 
+**Implementation candidate (1 December 2026):** Both screens use same transactional status transition and required terminal remarks with actor/time/history; response availability aligned.
+
 **Depends on** F02, D04, G01.
 
 **Evidence and impact.** `pages/Findings.jsx` requires remarks for resolution, but `pages/AuditDetail.jsx` • `FindingsTab.changeStatus` can resolve or close immediately with an empty remark. Both store only the new status, not a structured resolution event. The audit row response button also allows only Open while the registry accepts Under Review.
@@ -572,6 +580,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Resolve the same fixture from each screen; empty required remarks are refused and saved histories have the same shape. An allowed follow-up response is available consistently; a terminal finding cannot be modified through a stale dialog.
 
 ### newc-W15 · P1 · Protect observations linked to a finding before deleting it
+
+**Implementation candidate (1 December 2026):** Deletion confirmed and atomically blocked for linked observations/comms/final reports/response history or locked fieldwork.
 
 **Depends on** W05, newc-W14, G01.
 
