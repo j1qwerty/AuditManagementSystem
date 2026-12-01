@@ -14,6 +14,7 @@ import { suggestedProgress } from '../lib/ai'
 import { dispatchComms } from '../lib/comms'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import config from '../lib/config'
+import {validateAttachment,fileReferenced} from '../lib/documentRules'
 import { auditTransition, workpaperNext, transitionWorkpaper, fieldworkEditable, assertFieldworkEditable, reviewReadiness, checklistFields } from '../lib/workflow.js'
 import { requireAction } from '../lib/planningRules.js'
 import { eligibleIssuedReports } from '../lib/reportWorkflow.js'
@@ -56,13 +57,14 @@ export default function AuditDetail({ id }) {
 
   // central mutation helper - patches the audit, appends a timeline event,
   // logs to the activity trail.
-  const mutate = async (patch, event, action, extraNotify) => {
-    const updated = await guardedRecord('audits', audit.id, ['users','rolePermissions'], (latest,rows) => {
+  const mutate = async (patch, event, action, extraNotify, fileOps) => {
+    const updated = await guardedRecord('audits', audit.id, ['users','rolePermissions',...(fileOps?['files','documents']:[])], (latest,rows,write) => {
       if(!latest)throw new Error('Audit no longer exists.')
       const changes = typeof patch === 'function' ? patch(latest) : patch
       if(Object.keys(changes).some(k=>['checklist','evidence','workpapers','leadAuditorId','team'].includes(k)))assertFieldworkEditable(latest)
       if(Object.keys(changes).some(k=>['checklist','evidence'].includes(k)))requireAction(rows,currentUser.id,'audit.execute')
       if (typeof patch !== 'function' && Object.keys(changes).some(key => JSON.stringify(latest[key]) !== JSON.stringify(audit[key]))) throw new Error('This audit changed in another tab. Refresh the form before saving.')
+      if(fileOps)fileOps(latest,changes,rows,write)
       return {...latest,...changes,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:currentUser.name,userId:currentUser.id}]}
     }, { logAction: action, logDetail: `${audit.code} — ${event}` })
     if (extraNotify) await notifyTeam(`${audit.code}: ${event}`, extraNotify.body || event, extraNotify.remarks, extraNotify.to || [])
@@ -590,15 +592,14 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
 
   const addEvidence = async ({ name, description, blob }) => {
     const fileId = uid('evf')
-    if (blob) await saveFile(fileId, name, blob)
+    if(blob)try{validateAttachment(blob,config.maxUploadMb)}catch(e){toast(e.message,'error');return}
     const ev = {
       id: uid('ev'), name, type: blob ? blob.type : 'text/plain',
       size: blob ? blob.size : 0,
       uploadedBy: currentUser.name, uploadedAt: new Date().toISOString(),
       description, fileId: blob ? fileId : null
     }
-    const evidence = [...(audit.evidence || []), ev]
-    await mutate({ evidence }, `Evidence uploaded — ${name}`, 'Uploaded evidence', { body: `New evidence "${name}" added to ${audit.code}.` })
+    try{await mutate(latest=>({evidence:[...(latest.evidence||[]),ev]}), `Evidence uploaded — ${name}`, 'Uploaded evidence', { body: `New evidence "${name}" added to ${audit.code}.` },blob?(_latest,_changes,_rows,write)=>write('files',{id:fileId,name:blob.name||name,blob}):null)}catch(e){toast(e.message||'Upload failed. Retry.','error');return}
     setShowAdd(false)
     toast('Evidence added to the store')
   }
@@ -616,8 +617,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
       message: `Remove "${ev.name}" from the evidence store? This is recorded in the audit trail.`,
       confirmLabel: 'Delete', danger: true,
       onConfirm: async () => {
-        const evidence = audit.evidence.filter((e) => e.id !== ev.id)
-        await mutate({ evidence }, `Evidence removed — ${ev.name}`, 'Deleted evidence')
+        try{await mutate(latest=>({evidence:latest.evidence.filter(e=>e.id!==ev.id)}), `Evidence removed — ${ev.name}`, 'Deleted evidence',null,(latest,changes,rows,write)=>{if(ev.fileId&&!fileReferenced(ev.fileId,rows.documents,rows.audits.filter(a=>a.id!==latest.id).concat({...latest,...changes})))write('files',ev.fileId,'delete')})}catch(e){toast(e.message,'error');return}
         toast('Evidence removed')
       }
     })
@@ -705,7 +705,7 @@ function EvidenceModal({ open, onClose, onSave }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!name.trim() || !file} onClick={() => onSave({ name: name.trim(), description: desc, blob: file })}>
+          <button className="btn btn-primary" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: desc, blob: file })}>
             Upload to Evidence Store
           </button>
         </>
@@ -713,7 +713,7 @@ function EvidenceModal({ open, onClose, onSave }) {
     >
       <div className="form-grid">
         <div className="field span-all">
-          <label>File <span className="req">*</span></label>
+          <label>File (optional) · max {config.maxUploadMb} MiB</label>
           <input className="input" type="file" onChange={pick} />
           {file && <span className="help">{file.name} · {fmtBytes(file.size)}</span>}
         </div>

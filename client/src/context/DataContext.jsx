@@ -10,6 +10,7 @@ import idb, { STORES } from '../lib/db'
 import { buildWorkspaceBackup, parseWorkspaceBackup } from '../lib/backup'
 import ls from '../lib/storage'
 import config from '../lib/config'
+import {validateAttachment} from '../lib/documentRules'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
 import { canDefault } from '../lib/permissions'
@@ -216,6 +217,7 @@ export function DataProvider({ children }) {
 
   const saveFile = useCallback(
     async (fileId, name, blob) => {
+      validateAttachment(blob,config.maxUploadMb)
       await idb.put('files', { id: fileId, name, blob })
       return fileId
     },

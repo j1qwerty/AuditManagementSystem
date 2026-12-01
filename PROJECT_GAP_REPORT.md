@@ -183,6 +183,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D07 · P2 · Persist an upload and its owner together
 
+**Implementation candidate (1 December 2026):** Document and evidence blob/owner writes and unreferenced-file cleanup share a guarded IndexedDB transaction.
+
 **Depends on** D04.
 
 **Evidence and impact.** `pages/Documents.jsx` • `upload`, `uploadVersion`, `deleteDoc` and `pages/AuditDetail.jsx` • `addEvidence`, `deleteEvidence`. Saving or unlinking metadata separately can strand file blobs and consume browser quota.
@@ -204,6 +206,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** In a disposable workspace add an audit and file, inject a failure in the second seed store, and confirm both old records survive. Successful reset replaces the workspace once and all tabs see the same result.
 
 ### newc-D09 · P1 · Prevent concurrent document version uploads from losing revisions
+
+**Implementation candidate (1 December 2026):** Expected current file ID validated at commit; next version allocated from committed history, stale upload keeps selected file and refreshes revision.
 
 **Depends on** D04, D07, U05.
 
@@ -310,6 +314,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Fixture with two departments, one coordinator per department and an oversight role. For each affected surface compare lists, counts, direct detail and exported rows to the signed-off matrix. A permitted response still reaches its audit team.
 
 ### I08 · P1 · Give document share levels an effect
+
+**Implementation candidate (1 December 2026):** Local view/edit/share/delete predicates and explicit per-user grant editor; legacy unshared documents visible for matching department/global, oversight may view all. Scope propagation follow-up I07.
 
 **Depends on** G01.
 
@@ -955,6 +961,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### U04 · P2 · Enforce the configured attachment size on every upload path
 
+**Implementation candidate (1 December 2026):** Common inclusive MiB check on all upload paths, limit displayed, evidence notes allowed; error retains form.
+
 **Depends on** None.
 
 **Evidence and impact.** `lib/config.js` exposes `maxUploadMb` and Settings displays it. The document, replacement-version and audit evidence handlers write the selected file without checking that limit.
@@ -964,6 +972,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Configure a 1 MiB limit. A file at the limit succeeds on all three paths and a file one byte larger creates neither blob nor metadata. A simulated quota error leaves the modal open and gives an actionable message.
 
 ### U05 · P2 · Retrieve historical document versions from the repository
+
+**Implementation candidate (1 December 2026):** Read-only version history with preview/download for each file, original names stored on new versions.
 
 **Depends on** I01, I08.
 

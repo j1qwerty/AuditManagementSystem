@@ -228,12 +228,12 @@ export const idb = {
       t.oncomplete=()=>resolve(result)
       t.onabort=()=>reject(error||t.error||new Error('Guarded update aborted'))
       for(const name of names){
-        const req=t.objectStore(name).getAll()
+        const req=name==='files'&&store!=='files'?t.objectStore(name).getAllKeys():t.objectStore(name).getAll()
         req.onsuccess=()=>{
           rows[name]=req.result
           if(--pending)return
           try{
-            result=updater(rows[store].find(row=>row.id===id)||null,rows,(name,row)=>{if(!names.includes(name))throw new Error('Store outside transaction.');t.objectStore(name).put(row)})
+            result=updater(rows[store].find(row=>row.id===id)||null,rows,(name,row,operation='put')=>{if(!names.includes(name))throw new Error('Store outside transaction.');if(operation==='delete')t.objectStore(name).delete(row);else t.objectStore(name).put(row)})
             if(result===null)t.objectStore(store).delete(id)
             else {if(result.id!==id)throw new Error('Record identity cannot change.');t.objectStore(store).put(result)}
           }catch(e){error=e;try{t.abort()}catch{}}
