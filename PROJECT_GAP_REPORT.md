@@ -109,7 +109,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D01 · P0 · Prevent startup from erasing an existing workspace
 
-**Implementation candidate (1 December 2026):** Startup now uses a single all-store IndexedDB transaction to seed only a confirmed empty workspace; seed markers and revision changes cannot trigger clearing. Existing schema healing/default permission fallback remain intact. Added a browser regression for two-tab/StrictMode initialization, reloads, missing markers, preserved audit/evidence bytes, read failure and failed-seed rollback. Browser verification is pending GitHub Actions because local Chromium navigation is restricted; this ticket is not closed until the browser check passes. D05 intentional-wipe behavior remains separate.
+**Implementation status (1 December 2026):** Startup now uses a single all-store IndexedDB transaction to seed only a confirmed empty workspace; seed markers and revision changes cannot trigger clearing. Existing schema healing/default permission fallback remain intact. Added a browser regression for two-tab/StrictMode initialization, reloads, missing markers, preserved audit/evidence bytes, read failure and failed-seed rollback. GitHub Actions run 46632450594 passed clean install, six Node tests, Vite build and the full D01 Chromium regression on Ubuntu 24.04. D05 intentional-wipe behavior remains separate.
 
 **Depends on** None.
 
@@ -729,7 +729,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### A01 · P1 · Compare all qualifying duplicate-payment dates
 
-**Implementation status (1 December 2026):** Date-window correction implemented and verified with Node regression fixtures (Jan 1/20/21, shuffled input, seven- and eight-day boundaries, and three qualifying payments). Two new assertions failed on the original implementation; all four tests pass after the change. Existing matching key and per-pair scoring are retained; the separate newc-A08 weighting decision remains open. Full Vite build remains blocked by dependency/network access.
+**Implementation status (1 December 2026):** Date-window correction implemented and verified with Node regression fixtures (Jan 1/20/21, shuffled input, seven- and eight-day boundaries, and three qualifying payments). Two new assertions failed on the original implementation; all four tests pass after the change. Existing matching key and per-pair scoring are retained; the separate newc-A08 weighting decision remains open. The clean Vite build subsequently passed in GitHub Actions run 46632450594.
 
 **Depends on** None.
 
@@ -741,7 +741,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### A02 · P1 · Scope concentration flags to the qualifying department
 
-**Implementation status (1 December 2026):** Both new regression fixtures failed before the change and all six Node tests passed after. Concentration flags now apply only to the qualifying department/vendor, with the existing ₹2 crore minimum and strictly above 40% threshold retained. Checked all-department versus separate-department runs. Vite build remains pending because dependency installation is unavailable.
+**Implementation status (1 December 2026):** Both new regression fixtures failed before the change and all six Node tests passed after. Concentration flags now apply only to the qualifying department/vendor, with the existing ₹2 crore minimum and strictly above 40% threshold retained. Checked all-department versus separate-department runs. The clean Vite build subsequently passed in GitHub Actions run 46632450594.
 
 **Depends on** None.
 
@@ -927,7 +927,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### T01 · P1 · Replace the placeholder test command with a real first regression
 
-**Implementation status (1 December 2026):** Implemented the root/client test commands and seven-day duplicate regression in a dependency-free Node 22.16.0 harness, using the exact Git blobs of `ai.js` and `utils.js` at the base commit. `npm test` passed; intentionally changing the expected score from 35 to 36 exited 1; restored expectation passed again. Full Vite build and browser checks remain pending because the execution environment cannot resolve the npm registry or clone GitHub. No browser workspace was modified.
+**Implementation status (1 December 2026):** Implemented the root/client test commands and seven-day duplicate regression in a dependency-free Node 22.16.0 harness, using the exact Git blobs of `ai.js` and `utils.js` at the base commit. `npm test` passed; intentionally changing the expected score from 35 to 36 exited 1; restored expectation passed again. The local execution environment cannot resolve npm or clone GitHub; GitHub Actions run 46632450594 subsequently passed clean install, tests, build and the D01 browser regression. No browser workspace was modified.
 
 **Depends on** None.
 
@@ -949,7 +949,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### T03 · P2 · Pin one reproducible install and run checks in CI
 
-**Implementation status (1 December 2026):** Partial. Added a verification-only pull-request workflow using the existing client npm lockfile, Node 22 and `npm ci`, then root tests and client build. No deployment is performed. Exact package-manager pin, documentation, deployment-script alignment and failing-fixture CI verification remain open. CI results must be observed before claiming a successful build.
+**Implementation status (1 December 2026):** Partial. Added a verification-only pull-request workflow using the existing client npm lockfile, Node 22 and `npm ci`, then root tests and client build. No deployment is performed. Exact package-manager pin, documentation, deployment-script alignment and failing-fixture CI verification remain open. GitHub Actions run 46632450594 verified clean install, tests, Vite build and the D01 browser check.
 
 **Depends on** T01.
 
