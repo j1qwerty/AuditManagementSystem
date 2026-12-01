@@ -227,6 +227,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I02 · P0 · Remove credentials from backups and diagnostic output
 
+**Implementation candidate (1 December 2026):** User exports now use a primitive-field allowlist, diagnostic output contains store counts only, and legacy imports discard embedded credentials while preserving existing local passwords. New restored demo accounts use the configured local demo password. Full recovery UI, consistent file-inclusive snapshot and atomic replacement are owned by D02/D03/D05. Added pure regression tests. Await CI.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/admin/Settings.jsx` • `Log Snapshot to Console` and `context/DataContext.jsx` • `exportData` serialize complete user records. The browser download contained password fields. `pages/Login.jsx` quick access reads the stored password.

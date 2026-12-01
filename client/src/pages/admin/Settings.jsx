@@ -6,6 +6,7 @@ import { PageHead, Tabs, Modal, ConfirmDialog, Badge, SectionTitle, InfoTip, Emp
 import { fmtDateTime, fmtBytes, download } from '../../lib/utils'
 import config from '../../lib/config'
 import idb from '../../lib/db'
+import { workspaceDiagnostics } from '../../lib/backup'
 import ls from '../../lib/storage'
 import { useTabMemory } from '../../lib/router'
 
@@ -122,7 +123,7 @@ export default function Settings() {
           <div className="card">
             <div className="card-head"><h3>Backup & Restore</h3></div>
             <div className="card-pad">
-              <p className="muted small" style={{ marginBottom: 12 }}>Download a full backup of the workspace as JSON, or restore from a previous backup file.</p>
+              <p className="muted small" style={{ marginBottom: 12 }}>Download workspace metadata as JSON. This legacy backup excludes attachments and passwords. Restoring metadata preserves existing local passwords; new demo accounts use the configured demo password.</p>
               <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-primary" onClick={exportBackup}>⇩ Download Backup</button>
                 <button className="btn btn-secondary" onClick={() => setRestoreOpen(true)}>⇧ Restore from Backup</button>
@@ -246,7 +247,7 @@ export default function Settings() {
                 name="transaction-feed"
                 rows={data.transactions.map((t) => ({ ref: t.refNo, dept: t.departmentId, vendor: t.vendor, amount: t.amount, date: t.date, mode: t.mode }))}
               />
-              <button className="btn btn-secondary" onClick={() => { console.log('[AMS] workspace snapshot', JSON.parse(exportData())); toast('Snapshot printed to the browser console') }}>⌨ Log Snapshot to Console</button>
+              <button className="btn btn-secondary" onClick={() => { console.log('[AMS] workspace counts', workspaceDiagnostics(data)); toast('Store counts printed to the browser console') }}>⌨ Log Store Counts to Console</button>
             </div>
           </div>
         </div>

@@ -7,6 +7,7 @@
 //   and watch messages / comments / notifications update live).
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import idb from '../lib/db'
+import { projectUser, restoreUser } from '../lib/backup'
 import ls from '../lib/storage'
 import config from '../lib/config'
 import { buildAllSeedData } from '../lib/seed'
@@ -377,7 +378,11 @@ export function DataProvider({ children }) {
     async (json) => {
       const parsed = typeof json === 'string' ? JSON.parse(json) : json
       for (const store of DATA_STORES) {
-        if (Array.isArray(parsed[store])) await idb.bulkPut(store, parsed[store])
+        if (!Array.isArray(parsed[store])) continue
+        const rows = store === 'users'
+          ? await Promise.all(parsed.users.map(async user => restoreUser(user, await idb.get('users', user.id), config.defaultPassword)))
+          : parsed[store]
+        await idb.bulkPut(store, rows)
       }
       const loaded = {}
       await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
@@ -389,7 +394,7 @@ export function DataProvider({ children }) {
 
   const exportData = useCallback(() => {
     const dump = {}
-    DATA_STORES.forEach((s) => (dump[s] = data[s]))
+    DATA_STORES.forEach((s) => (dump[s] = s === 'users' ? data[s].map(projectUser) : data[s]))
     dump.__exportedAt = new Date().toISOString()
     dump.__app = config.appName
     return JSON.stringify(dump, null, 2)
