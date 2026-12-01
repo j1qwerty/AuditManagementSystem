@@ -305,6 +305,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I07 · P1 · Apply the agreed department scope throughout audit navigation
 
+**Implementation candidate (1 December 2026):** Shared coordinator scope projects workspace records, counts, search, detail and exports; mutation checks and snapshot sanitization need follow-up.
+
 **Depends on** G01.
 
 **Evidence and impact.** `pages/Findings.jsx` starts from all findings and filters by a user-selected department. `pages/AuditDetail.jsx` looks up an audit by ID and passes role-level respond/update capabilities. `components/layout.jsx` also searches workspace data.
@@ -350,6 +352,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** For each change, toggle one action using the editor and verify both the visible control and mutation outcome. Existing custom actions survive migration. A permission change appears in the activity trail.
 
 ### newc-I11 · P1 · Restrict message threads to their actual participants
+
+**Implementation candidate (1 December 2026):** Participant-only message projection for all roles; guarded send resolves authorized thread and active recipients in the write transaction.
 
 **Depends on** I07, G01.
 
@@ -735,6 +739,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### C05 · P2 · Update read receipts when a message arrives in the open thread
 
+**Implementation candidate (1 December 2026):** Unread message IDs trigger read receipt updates; message and notification readers merge latest stored row transactionally.
+
 **Depends on** D04.
 
 **Evidence and impact.** `pages/Messages.jsx` marks read in an effect keyed on the thread IDs. An incoming message changes the list but leaves those IDs unchanged. `markAllNotificationsRead` in `DataContext.jsx` writes every rendered notification back to storage.
@@ -787,6 +793,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C10 · P2 · Keep message drafts attached to the intended conversation
 
+**Implementation candidate (1 December 2026):** Reply drafts keyed by conversation and removed only after successful message commit.
+
 **Depends on** newc-I11, C05.
 
 **Evidence and impact.** `pages/Messages.jsx` keeps one reply state and selects a different active thread via setActiveThread. The composer placeholder changes but reply does not; sending after switching threads can disclose a draft to the wrong recipient.
@@ -796,6 +804,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Type a draft in A, switch to B, and verify A's text is not in B. Return to A to recover it. Send once and confirm only A receives it.
 
 ### newc-C11 · P2 · Open the exact message thread from notifications
+
+**Implementation candidate (1 December 2026):** Encoded thread IDs in message alerts, hash-change selection and safe unavailable state.
 
 **Depends on** newc-I11, U01.
 
@@ -1016,6 +1026,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Open an audit with an unknown tab query, then a valid evidence tab and an invalid query again while mounted. A usable valid section appears each time, and unknown keys are not persisted.
 
 ### newc-U09 · P2 · Make message filtering and selected conversation agree
+
+**Implementation candidate (1 December 2026):** Active conversation is limited to current filtered results; unavailable requested thread does not fall back to private content.
 
 **Depends on** newc-I11, newc-C10.
 

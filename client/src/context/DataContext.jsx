@@ -10,6 +10,7 @@ import idb, { STORES } from '../lib/db'
 import { buildWorkspaceBackup, parseWorkspaceBackup } from '../lib/backup'
 import ls from '../lib/storage'
 import config from '../lib/config'
+import {visibleWorkspace,mergeReader} from '../lib/scopeRules'
 import {validateAttachment} from '../lib/documentRules'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
@@ -247,29 +248,15 @@ export function DataProvider({ children }) {
     [broadcast]
   )
 
-  const markNotificationRead = useCallback(
-    async (notif) => {
-      if (!currentUser) return
-      const readBy = Array.from(new Set([...(notif.readBy || []), currentUser.id]))
-      const updated = { ...notif, readBy }
-      await idb.put('notifications', updated)
-      setData((d) => ({ ...d, notifications: d.notifications.map((n) => (n.id === notif.id ? updated : n)) }))
-      broadcast('notifications')
-    },
-    [currentUser, broadcast]
-  )
-
-  const markAllNotificationsRead = useCallback(async () => {
-    if (!currentUser) return
-    const updated = data.notifications.map((n) =>
-      (n.userId === '*' || n.userId === currentUser.id) && !(n.readBy || []).includes(currentUser.id)
-        ? { ...n, readBy: [...(n.readBy || []), currentUser.id] }
-        : n
-    )
-    await idb.bulkPut('notifications', updated)
-    setData((d) => ({ ...d, notifications: updated }))
-    broadcast('notifications')
-  }, [data.notifications, currentUser, broadcast])
+  const markNotificationRead = useCallback(async notif=>{
+    if(!currentUser)return
+    const updated=await idb.mutate('notifications',notif.id,latest=>{if(latest.userId!=='*'&&latest.userId!==currentUser.id)throw new Error('Notification unavailable.');return mergeReader(latest,currentUser.id)})
+    setData(d=>({...d,notifications:d.notifications.map(n=>n.id===updated.id?updated:n)}));broadcast('notifications')
+  },[currentUser,broadcast])
+  const markAllNotificationsRead = useCallback(async()=>{
+    if(!currentUser)return
+    for(const n of data.notifications.filter(n=>(n.userId==='*'||n.userId===currentUser.id)&&!(n.readBy||[]).includes(currentUser.id)))await markNotificationRead(n)
+  },[data.notifications,currentUser,markNotificationRead])
 
   const unreadCount = currentUser
     ? data.notifications.filter((n) => (n.userId === '*' || n.userId === currentUser.id) && !(n.readBy || []).includes(currentUser.id)).length
@@ -431,7 +418,7 @@ export function DataProvider({ children }) {
   }, [])
 
   const value = {
-    data, ready, workspaceEmpty, loadError, currentUser, usersNamed,
+    data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, toast, toasts,
