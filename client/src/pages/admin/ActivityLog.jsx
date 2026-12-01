@@ -209,7 +209,7 @@ export default function ActivityLog() {
             { key: 'status', label: 'Result', sortable: true, render: (l) => <Badge kind={l.status}>{l.status}</Badge> },
             { key: 'via', label: 'Method', sortable: true, render: (l) => <span className="small">{l.via}</span> },
             { key: 'ip', label: 'IP Address', sortable: true, render: (l) => <span className="mono small">{l.ip}</span> },
-            { key: 'browser', label: 'Browser / OS', sortable: true, render: (l) => <span className="small nowrap">{l.browser} · {l.os}</span> },
+            { key: 'browser', label: 'Browser / OS', sortable: true, exportValue: l=>[l.browser,l.os].filter(Boolean).join(' · '), render: (l) => <span className="small nowrap">{l.browser} · {l.os}</span> },
             { key: 'device', label: 'Device', sortable: true, render: (l) => <span className="small">{l.device}</span> },
             { key: 'timestamp', label: 'Time', sortable: true, sort: (l) => l.timestamp, render: (l) => <span className="small nowrap" title={fmtDateTime(l.timestamp)}>{fmtRelative(l.timestamp)}</span> }
           ]}

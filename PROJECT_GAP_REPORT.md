@@ -781,6 +781,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### A04 · P2 · Export the same values the data table displays
 
+**Implementation candidate (1 December 2026):** DataTable now supports explicit export values separate from render/sort. Department audit/open-finding counts, planning team/window and risk factors, compliance reminder totals, document department labels, user roles, browser/OS and communication recipients use meaningful values. Added real filtered Department CSV/XLSX and object-row activity download tests. Await CI.
+
 **Depends on** A03.
 
 **Evidence and impact.** `components/ui.jsx` • the export mapping uses `c.sort` or `r[c.key]`. Computed `audits` and `openFindings` columns in `pages/Departments.jsx` only supply a renderer. Their visible counts can still export as empty after A03.

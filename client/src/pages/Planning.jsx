@@ -163,9 +163,9 @@ function PlanTable({ data, canManage, onEdit, onDelete }) {
         },
         { key: 'type', label: 'Type', sortable: true, render: (a) => <TypeBadge t={a.type} /> },
         { key: 'departmentName', label: 'Department', sortable: true, sort: (a) => deptName(a.departmentId), render: (a) => deptName(a.departmentId) },
-        { key: 'startDate', label: 'Window', sortable: true, sort: (a) => a.startDate, render: (a) => <span className="nowrap small">{fmtDate(a.startDate)} → {fmtDate(a.endDate)}</span> },
+        { key: 'startDate', label: 'Window', sortable: true, sort: (a) => a.startDate, exportValue: a=>fmtDate(a.startDate)+' → '+fmtDate(a.endDate), render: (a) => <span className="nowrap small">{fmtDate(a.startDate)} → {fmtDate(a.endDate)}</span> },
         { key: 'leadAuditorName', label: 'Lead', sortable: true, render: (a) => a.leadAuditorName || <span className="badge warning">assign</span> },
-        { key: 'team', label: 'Team', sortable: false, render: (a) => <span className="small muted">{a.team.length ? `${a.team.length + (a.leadAuditorId ? 1 : 0)} members` : '—'}</span> },
+        { key: 'team', label: 'Team', sortable: false, exportValue: a=>(a.team||[]).length+(a.leadAuditorId?1:0), render: (a) => <span className="small muted">{a.team.length ? `${a.team.length + (a.leadAuditorId ? 1 : 0)} members` : '—'}</span> },
         { key: 'priority', label: 'Priority', sortable: true, render: (a) => <Badge kind={a.priority}>{a.priority}</Badge> },
         { key: 'riskScore', label: 'Risk', num: true, sortable: true, render: (a) => <span className="bold num">{a.riskScore}</span> },
         { key: 'status', label: 'Status', sortable: true, render: (a) => <Badge kind={a.status}>{a.status}</Badge> },
@@ -743,11 +743,13 @@ function RiskTab({ data, canRecalc, logActivity, toast }) {
           },
           { key: 'rating', label: 'Rating', sortable: true, render: (r) => ratingBadge(r.rating) },
           {
-            key: 'top', label: 'Top Risk Factor', sortable: false,
+            key: 'top', label: 'Top Risk Factor', sortable: false, exportValue: r=>r.factors[0].key+' — '+r.factors[0].detail,
             render: (r) => <span className="small muted">{r.factors[0].key} — {r.factors[0].detail}</span>
           },
           {
             key: 'audits', label: 'Audits', num: true, sortable: true,
+            sort: r=>data.audits.filter(a=>a.departmentId===r.dept.id).length,
+            exportValue: r=>data.audits.filter(a=>a.departmentId===r.dept.id).length,
             render: (r) => data.audits.filter((a) => a.departmentId === r.dept.id).length
           },
           {

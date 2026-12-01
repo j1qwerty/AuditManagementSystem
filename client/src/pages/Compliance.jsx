@@ -202,7 +202,7 @@ export default function Compliance() {
                 </span>
               )
             },
-            { key: 'remindersSent', label: 'Reminders', num: true, sortable: true, render: (o) => o.remindersSent || 0 },
+            { key: 'remindersSent', label: 'Reminders', num: true, sortable: true, exportValue: o=>o.remindersSent||0, render: (o) => o.remindersSent || 0 },
             {
               key: '__actions', label: '', render: (o) => (
                 <div className="row-actions">

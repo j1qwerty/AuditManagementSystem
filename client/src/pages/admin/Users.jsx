@@ -107,7 +107,7 @@ export default function Users() {
                 )
               },
               {
-                key: 'role', label: 'Role', sortable: true,
+                key: 'role', label: 'Role', sortable: true, exportValue: u=>ROLES[u.role]?.label||u.role,
                 render: (u) => <span className="badge purple">{ROLES[u.role].label}</span>
               },
               { key: 'designation', label: 'Designation', sortable: true, render: (u) => <span className="small">{u.designation}</span> },

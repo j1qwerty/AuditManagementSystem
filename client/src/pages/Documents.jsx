@@ -138,7 +138,7 @@ export default function Documents() {
             }
           },
           { key: 'category', label: 'Category', sortable: true, render: (d) => <span className="small">{d.category}</span> },
-          { key: 'departmentId', label: 'Department', sortable: true, sort: (d) => deptName(d.departmentId), render: (d) => <span className="small">{d.departmentId ? deptName(d.departmentId) : <span className="muted">All</span>}</span> },
+          { key: 'departmentId', label: 'Department', sortable: true, sort: (d) => deptName(d.departmentId), exportValue: d=>d.departmentId?deptName(d.departmentId):'All', render: (d) => <span className="small">{d.departmentId ? deptName(d.departmentId) : <span className="muted">All</span>}</span> },
           { key: 'ownerName', label: 'Owner', sortable: true, render: (d) => <span className="small">{d.ownerName}</span> },
           {
             key: 'versions', label: 'Versions', num: true, sortable: true, sort: (d) => d.versions.length,

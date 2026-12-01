@@ -377,6 +377,50 @@ try {
   await ready(target)
   assert.deepEqual(await target.evaluate(async()=>{const {idb}=await import('/src/lib/db.js');return [(await idb.getAll('users')).length,(await idb.getAll('audits')).length]}),countsBefore)
   console.log('D05/D08 passed: reset failure rollback, cross-tab reset, cancelled clear, persistent empty state and both recovery options.')
+
+  // A03/A04: actual filtered Departments CSV/XLSX and object-row export.
+  await target.evaluate(async()=>{
+    const {idb}=await import('/src/lib/db.js')
+    const dept=(await idb.getAll('departments'))[0]
+    const audit=(await idb.getAll('audits'))[0]
+    const finding=(await idb.getAll('findings'))[0]
+    await idb.put('departments',{...dept,id:'export-fixture-dept',code:'EXP-FIXTURE',name:'Export Fixture Department',employeeCount:42,units:[],status:'Active'})
+    await idb.put('departments',{...dept,id:'export-zero-dept',code:'EXP-ZERO',name:'Export Fixture Zero',employeeCount:0,units:[],status:'Active'})
+    for(const i of [1,2])await idb.put('audits',{...audit,id:'export-fixture-audit'+i,code:'EXP-A'+i,departmentId:'export-fixture-dept',departmentName:'Export Fixture Department'})
+    await idb.put('findings',{...finding,id:'export-fixture-finding',auditId:'export-fixture-audit1',departmentId:'export-fixture-dept',status:'Open'})
+  })
+  await target.reload();await ready(target)
+  await target.locator('.role-chip').filter({hasText:'System Administrator'}).click()
+  await target.locator('a[href="#/departments"]').click()
+  await target.getByPlaceholder('Search departments…').fill('Export Fixture')
+  await target.getByText('Export Fixture Zero',{exact:true}).waitFor()
+  const downloadTable=async name=>{
+    const event=target.waitForEvent('download')
+    await target.getByRole('button',{name:/^Export/}).click()
+    await target.getByRole('menuitem',{name}).click()
+    return readFile(await (await event).path())
+  }
+  const csvText=(await downloadTable('CSV (.csv)')).toString('utf8').replace(/^\ufeff/,'')
+  const csvLines=csvText.split('\r\n')
+  assert.equal(csvLines.length,3)
+  assert.equal(csvLines[0],'Department,Head,Annual Budget,Staff,Units,Audits,Open Findings,Status')
+  assert.ok(csvLines.some(line=>line.startsWith('Export Fixture Department,') && line.endsWith(',42,0,2,1,Active')))
+  assert.ok(csvLines.some(line=>line.startsWith('Export Fixture Zero,') && line.endsWith(',0,0,0,0,Active')))
+  const xlsxText=(await downloadTable('Excel (.xlsx)')).toString('utf8')
+  assert.ok(xlsxText.includes('Export Fixture Department'))
+  assert.ok(xlsxText.includes('Export Fixture Zero'))
+  assert.ok(/<c r="F[23]"><v>2<\/v><\/c>/.test(xlsxText))
+  assert.ok(/<c r="G[23]"><v>1<\/v><\/c>/.test(xlsxText))
+  assert.ok(/<c r="F[23]"><v>0<\/v><\/c>/.test(xlsxText))
+  await target.locator('a[href="#/settings"]').click()
+  await target.getByRole('button',{name:'Data',exact:true}).click()
+  const activity=target.waitForEvent('download')
+  await target.getByRole('button',{name:/Export Activity Log/}).click()
+  await target.getByRole('menuitem',{name:'CSV (.csv)'}).click()
+  const activityCSV=(await readFile(await (await activity).path(),'utf8')).replace(/^\ufeff/,'')
+  assert.ok(activityCSV.startsWith('time,user,action,entity,details,remarks,ip\r\n'))
+  assert.ok(activityCSV.split('\r\n').length>1)
+  console.log('A03/A04 passed: filtered department CSV and XLSX, numeric counts including zero, and object-row activity CSV.')
 } finally {
   await browser?.close()
   server.kill()

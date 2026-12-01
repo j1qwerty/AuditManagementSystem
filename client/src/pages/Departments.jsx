@@ -94,9 +94,9 @@ export default function Departments() {
           { key: 'annualBudget', label: 'Annual Budget', num: true, sortable: true, render: (d) => <span className="num">{fmtINRCompact(d.annualBudget)}</span> },
           { key: 'employeeCount', label: 'Staff', num: true, sortable: true, render: (d) => <span className="num">{d.employeeCount.toLocaleString('en-IN')}</span> },
           { key: 'units', label: 'Units', num: true, sortable: true, sort: (d) => (d.units || []).length, render: (d) => (d.units || []).length },
-          { key: 'audits', label: 'Audits', num: true, sortable: true, render: (d) => stats(d).audits },
-          { key: 'openFindings', label: 'Open Findings', num: true, sortable: true, render: (d) => stats(d).openFindings },
-          { key: 'status', label: 'Status', sortable: true, render: (d) => <Badge kind={d.status || 'Active'}>{d.status || 'Active'}</Badge> },
+          { key: 'audits', label: 'Audits', num: true, sortable: true, sort: d=>stats(d).audits, exportValue: d=>stats(d).audits, render: (d) => stats(d).audits },
+          { key: 'openFindings', label: 'Open Findings', num: true, sortable: true, sort: d=>stats(d).openFindings, exportValue: d=>stats(d).openFindings, render: (d) => stats(d).openFindings },
+          { key: 'status', label: 'Status', sortable: true, exportValue: d=>d.status||'Active', render: (d) => <Badge kind={d.status || 'Active'}>{d.status || 'Active'}</Badge> },
           {
             key: '__actions', label: '', render: (d) => (
               <div className="row-actions">

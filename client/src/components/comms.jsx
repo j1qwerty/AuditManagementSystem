@@ -219,7 +219,7 @@ export function CommsLogTable({ logs, users, audits, onRowClick, csvName, emptyS
             render: (l) => <span className="small nowrap" title={fmtDateTime(l.timestamp)}>{fmtRelative(l.timestamp)}</span>
           },
           {
-            key: 'kind', label: 'Type', sortable: true, width: 17,
+            key: 'kind', label: 'Type', sortable: true, width: 17, exportValue: l=>[l.kind,l.mode].filter(Boolean).join(' · '),
             render: (l) => (
               <span className="flex" style={{ gap: 5 }}>
                 {l.kind === 'Escalation' ? <Badge kind="Escalated">Escalation</Badge> : <span className="badge warning">Reminder</span>}
@@ -252,7 +252,7 @@ export function CommsLogTable({ logs, users, audits, onRowClick, csvName, emptyS
             )
           },
           {
-            key: 'recipients', label: 'To', sortable: true, sort: (l) => (l.recipients || []).length, width: 13,
+            key: 'recipients', label: 'To', sortable: true, sort: (l) => (l.recipients || []).length, exportValue: l=>(l.recipients||[]).map(r=>r.name).join(', '), width: 13,
             render: (l) => (
               <div className="flex" style={{ gap: 6 }}>
                 <AvatarStackMini people={l.recipients || []} users={users} />

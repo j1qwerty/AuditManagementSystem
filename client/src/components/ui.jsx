@@ -359,7 +359,7 @@ export function Pagination({ page, pages, onPage, total, pageSize, onPageSize })
 // ==========================================================================
 export function DataTable({
   rows,
-  columns,               // [{key, label, render(row), sort(row), num, width, className, hint}]
+  columns,               // [{key, label, render(row), sort(row), exportValue(row), num, width, className, hint}]
   searchKeys,            // array of keys searched by the toolbar search box
   searchPlaceholder = 'Search…',
   filters = [],          // [{label, value, onChange, options:[{value,label}]}] - controlled by parent
@@ -450,7 +450,7 @@ export function DataTable({
               title="Download — choose format"
               name={csvName}
               rows={sorted.map((r) => columns.filter((c) => c.key !== '__actions').map((c) => {
-                const v = c.sort ? c.sort(r) : r[c.key]
+                const v = c.exportValue ? c.exportValue(r) : c.sort ? c.sort(r) : r[c.key]
                 return v === null || v === undefined ? '' : v
               }))}
               headers={columns.filter((c) => c.key !== '__actions').map((c) => c.label)}
