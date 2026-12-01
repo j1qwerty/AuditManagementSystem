@@ -6,6 +6,7 @@
 // the database one version higher, which runs onupgradeneeded and creates it -
 // no manual reset is ever needed on machines that ran an older build.
 import config from './config.js'
+import { restoreUser } from './backup.js'
 
 export const STORES = [
   'users', 'departments', 'audits', 'findings', 'observations',
@@ -122,6 +123,54 @@ export const idb = {
           }
         }
       } catch (error) { abort(error) }
+    })
+  },
+  // Apply all collections in one transaction. Read current users inside
+  // that same transaction so a legacy merge cannot overwrite a newer password.
+  async applyBackup(plan, actorId, demoPassword) {
+    const db = await openDB()
+    return new Promise((resolve,reject) => {
+      const t = db.transaction(STORES,'readwrite')
+      let failure
+      t.oncomplete = () => resolve(true)
+      t.onabort = () => reject(failure || t.error || new Error('Restore transaction aborted'))
+      const abort = error => { failure = error; t.abort() }
+      const users = t.objectStore('users').getAll()
+      users.onsuccess = () => {
+        try {
+          const existing = users.result
+          const actor = existing.find(user => user.id === actorId)
+          if (!actor || actor.status !== 'Active' || actor.role !== 'admin') {
+            if (actorId || existing.length || plan.mode !== 'replace') throw new Error('Only an active administrator can restore an existing workspace.')
+          }
+          const write = () => {
+            try {
+              if (plan.mode === 'replace') STORES.forEach(name => t.objectStore(name).clear())
+              for (const [name,rows] of Object.entries(plan.rows)) {
+                const store = t.objectStore(name)
+                for (const row of rows) {
+                  const old = plan.mode === 'merge' ? existing.find(user => user.id === row.id) : null
+                  store.put(name === 'users' ? restoreUser(row, old, demoPassword) : row)
+                }
+              }
+            } catch (error) { abort(error) }
+          }
+          if (actor) { write(); return }
+          // Signed-out local recovery is allowed only if every store is empty.
+          let remaining = STORES.length
+          let nonempty = false
+          for (const name of STORES) {
+            const count = t.objectStore(name).count()
+            count.onsuccess = () => {
+              nonempty ||= count.result > 0
+              if (--remaining === 0) {
+                if (nonempty) abort(new Error('Sign in as administrator before replacing an existing workspace.'))
+                else write()
+              }
+            }
+          }
+        } catch (error) { abort(error) }
+      }
     })
   },
   snapshot() {

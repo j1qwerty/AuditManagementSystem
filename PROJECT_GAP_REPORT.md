@@ -133,6 +133,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D03 · P0 · Validate and restore one complete backup atomically
 
+**Implementation candidate (1 December 2026):** Versioned backups now validate before writes, including all required stores, unique IDs, core record shapes, strict base64 byte lengths and referenced evidence/document files. Restore previews counts and requires confirmation; full restore atomically replaces all stores and ends sessions, legacy metadata merge preserves local files and passwords. New/restored demo accounts use the configured demo password. Signed-out replacement is allowed only in a completely empty database; visible recovery follows D05. Historical deleted identities are preserved as references rather than silently manufactured. Added unit tests; browser roundtrip and forced-abort checks pending.
+
 **Depends on** D02.
 
 **Evidence and impact.** `context/DataContext.jsx` • `importData` upserts one store at a time. Unrelated JSON can pass without importing anything. `pages/admin/Settings.jsx` reports success when the promise resolves. A late failure can leave earlier writes committed.

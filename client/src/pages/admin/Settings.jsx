@@ -7,6 +7,7 @@ import { fmtDateTime, fmtBytes, download } from '../../lib/utils'
 import config from '../../lib/config'
 import idb from '../../lib/db'
 import { workspaceDiagnostics } from '../../lib/backup'
+import BackupRestoreDialog from '../../components/BackupRestoreDialog'
 import ls from '../../lib/storage'
 import { useTabMemory } from '../../lib/router'
 
@@ -15,7 +16,6 @@ export default function Settings() {
   const [tab, setTab] = useTabMemory('general')
   const [confirm, setConfirm] = useState(null)
   const [restoreOpen, setRestoreOpen] = useState(false)
-  const [restoreText, setRestoreText] = useState('')
   const [backupBusy, setBackupBusy] = useState(false)
   const [usage, setUsage] = useState({ usage: null, quota: null })
   const [settings, setSettings] = useState(() => ls.getSettings({ notifyDeadlines: true, notifyFindings: true, notifyReviews: true, notifyMessages: true, notifyEscalations: true }))
@@ -260,25 +260,8 @@ export default function Settings() {
         </div>
       )}
 
-      {/* restore modal */}
-      <Modal
-        open={restoreOpen} onClose={() => setRestoreOpen(false)} title="Restore from Backup"
-        footer={
-          <>
-            <button className="btn btn-secondary" onClick={() => setRestoreOpen(false)}>Cancel</button>
-            <button className="btn btn-primary" disabled={!restoreText.trim()} onClick={async () => { try { await importData(restoreText); setRestoreOpen(false); setRestoreText(''); toast('Workspace restored from backup') } catch (error) { toast(error.message || 'Could not restore backup', 'error') } }}>Restore</button>
-          </>
-        }
-      >
-        <div className="field">
-          <label>Backup JSON</label>
-          <input className="input" type="file" accept=".json" onChange={async (e) => {
-            const file = e.target.files && e.target.files[0]
-            if (file) setRestoreText(await file.text())
-          }} />
-          {restoreText && <span className="help">Loaded {fmtBytes(restoreText.length)} — click Restore to apply.</span>}
-        </div>
-      </Modal>
+      <BackupRestoreDialog open={restoreOpen} onClose={()=>setRestoreOpen(false)}
+        onRestore={async text=>{const mode=await importData(text);toast(mode==='replace'?'Workspace restored. Please sign in again.':'Legacy metadata imported; local files retained.')}}/>
 
       <ConfirmDialog
         open={!!confirm} onClose={() => setConfirm(null)}

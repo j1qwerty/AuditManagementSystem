@@ -6,8 +6,8 @@
 // - BroadcastChannel keeps multiple tabs in sync (open two tabs as two users
 //   and watch messages / comments / notifications update live).
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import idb from '../lib/db'
-import { buildWorkspaceBackup, restoreUser } from '../lib/backup'
+import idb, { STORES } from '../lib/db'
+import { buildWorkspaceBackup, parseWorkspaceBackup } from '../lib/backup'
 import ls from '../lib/storage'
 import config from '../lib/config'
 import { buildAllSeedData } from '../lib/seed'
@@ -27,7 +27,7 @@ const emptyData = Object.fromEntries(DATA_STORES.map((s) => [s, []]))
 const DataContext = createContext(null)
 
 export function DataProvider({ children }) {
-  const { session } = useAuth()
+  const { session, invalidateSession } = useAuth()
   const [data, setData] = useState(emptyData)
   const [ready, setReady] = useState(false)
   const [toasts, setToasts] = useState([])
@@ -78,7 +78,8 @@ export function DataProvider({ children }) {
     channelRef.current = ch
     ch.onmessage = async (ev) => {
       const { store } = ev.data || {}
-      if (store === '__all__') {
+      if (store === '__replaced__') invalidateSession('Workspace restored. Please sign in again.')
+      if (store === '__all__' || store === '__replaced__') {
         const loaded = {}
         await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
         setData((d) => ({ ...d, ...loaded }))
@@ -91,7 +92,7 @@ export function DataProvider({ children }) {
       ch.close()
       channelRef.current = null
     }
-  }, [])
+  }, [invalidateSession])
 
   const broadcast = useCallback((store) => {
     try {
@@ -374,24 +375,17 @@ export function DataProvider({ children }) {
     broadcast('__all__')
   }, [broadcast])
 
-  const importData = useCallback(
-    async (json) => {
-      const parsed = typeof json === 'string' ? JSON.parse(json) : json
-      if (parsed?.format) throw new Error('Versioned backup restore requires the full restore workflow.')
-      for (const store of DATA_STORES) {
-        if (!Array.isArray(parsed[store])) continue
-        const rows = store === 'users'
-          ? await Promise.all(parsed.users.map(async user => restoreUser(user, await idb.get('users', user.id), config.defaultPassword)))
-          : parsed[store]
-        await idb.bulkPut(store, rows)
-      }
-      const loaded = {}
-      await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-      setData((d) => ({ ...d, ...loaded }))
-      broadcast('__all__')
-    },
-    [broadcast]
-  )
+  const importData = useCallback(async (json) => {
+    const plan = parseWorkspaceBackup(json, STORES)
+    await idb.applyBackup(plan, currentUser?.id, config.defaultPassword)
+    const loaded = await idb.snapshot()
+    setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
+    if (plan.mode === 'replace') {
+      invalidateSession('Workspace restored. Please sign in with the configured demo password.')
+      broadcast('__replaced__')
+    } else broadcast('__all__')
+    return plan.mode
+  }, [currentUser?.id, broadcast, invalidateSession])
 
   const exportData = useCallback(async () => {
     const backup = await buildWorkspaceBackup(await idb.snapshot(), config.appName)
