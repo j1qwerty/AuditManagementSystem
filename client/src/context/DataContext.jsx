@@ -358,15 +358,15 @@ export function DataProvider({ children }) {
 
   // ---------------- workspace data reset ----------------
   const resetWorkspaceData = useCallback(async () => {
-    await idb.clearAll()
     const seed = buildAllSeedData()
-    for (const store of Object.keys(seed)) await idb.bulkPut(store, seed[store])
+    // Use the same verified atomic replacement path as backup restore.
+    const loaded = await idb.applyBackup({ mode: 'replace', rows: seed }, currentUser?.id, config.defaultPassword)
     ls.set('seeded_version', SEED_VERSION)
-    const loaded = {}
-    await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-    setData((d) => ({ ...d, ...loaded }))
-    broadcast('__all__')
-  }, [broadcast])
+    ls.set('seed_integrity', SEED_VERSION)
+    setData(Object.fromEntries(DATA_STORES.map(store => [store, loaded[store]])))
+    broadcast('__replaced__')
+    invalidateSession('Demo workspace reset. Please sign in again.')
+  }, [currentUser?.id, broadcast, invalidateSession])
 
   const wipeAllData = useCallback(async () => {
     await idb.clearAll()

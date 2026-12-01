@@ -187,6 +187,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-D08 · P0 · Make explicit demo reset recoverable
 
+**Implementation candidate (1 December 2026):** Reset reuses the atomic backup replacement path, constructs demo data before the transaction, publishes seed markers only after commit, refreshes other tabs and ends sessions. Browser regression for forced reset failure and cross-tab success remains pending.
+
 **Depends on** D01, D03, D04.
 
 **Evidence and impact.** `context/DataContext.jsx` • `resetWorkspaceData` clears the database then writes seed stores sequentially. Unlike an atomic replacement, failure after clear can leave neither the old workspace nor a complete demo. Settings reports success after the helper resolves.
