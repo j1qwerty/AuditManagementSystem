@@ -121,7 +121,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D02 · P0 · Include file bytes in the workspace backup
 
-**Implementation candidate (1 December 2026):** All IndexedDB stores are captured in a single read-only transaction; the versioned JSON envelope includes names, MIME types, sizes and base64 bytes for every stored file. Passwords, sessions and browser preferences are excluded. Settings awaits the export and reports failures without claiming a download. Tests cover exact binary and textual bytes for two versions and evidence, large base64 chunks and missing file reads. D03 will provide the matching restore workflow; versioned restore is explicitly rejected until then. Await CI.
+**Implementation status (1 December 2026):** Single-transaction snapshot with versioned file-inclusive backup, names/MIME types/sizes/base64 bytes, no credentials or preferences. Actual Settings download verified two version blobs and audit evidence byte-for-byte; injected read failure displayed error and did not download. Run 46635961074 and final recovery suite 46636431132 passed.
 
 **Depends on** None.
 
@@ -133,7 +133,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D03 · P0 · Validate and restore one complete backup atomically
 
-**Implementation candidate (1 December 2026):** Versioned backups now validate before writes, including all required stores, unique IDs, core record shapes, strict base64 byte lengths and referenced evidence/document files. Restore previews counts and requires confirmation; full restore atomically replaces all stores and ends sessions, legacy metadata merge preserves local files and passwords. New/restored demo accounts use the configured demo password. Signed-out replacement is allowed only in a completely empty database; visible recovery follows D05. Historical deleted identities are preserved as references rather than silently manufactured. Added unit tests; browser roundtrip and forced-abort checks pending.
+**Implementation status (1 December 2026):** Complete replacement and separately labeled legacy metadata merge, validation before write, preview/confirmation, strict file encoding and references, atomic transaction including final state read, session invalidation, and local demo password recovery. Real UI download/restore, legacy password preservation, invalid version, late failure rollback, extra-record removal, and fresh-profile sign-in passed run 46635961074. Signed-out empty recovery passed 46636431132. Historical non-file references are retained rather than fabricating missing entities; additional domain relationship validation remains tied to workflow fixes.
 
 **Depends on** D02.
 
@@ -157,7 +157,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D05 · P1 · Make Clear All Data survive a reload
 
-**Implementation candidate (1 December 2026):** A dedicated internal IndexedDB metadata store marks an explicit clear within the same replacement transaction. Startup respects the marker, and a verified empty workspace exposes initialize/complete-restore actions at sign-in; failed loads do not show destructive recovery. Clear/reset/replace end affected sessions and notify same-origin tabs. The internal marker is excluded from backup data. Await browser verification.
+**Implementation status (1 December 2026):** Atomic internal cleared marker, verified empty sign-in recovery, session invalidation and tab sync. Real UI cancel/confirm/reload checks and both complete-backup restore and demo initialization passed in 46636431132.
 
 **Depends on** D01, D04.
 
@@ -189,7 +189,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-D08 · P0 · Make explicit demo reset recoverable
 
-**Implementation candidate (1 December 2026):** Reset reuses the atomic backup replacement path, constructs demo data before the transaction, publishes seed markers only after commit, refreshes other tabs and ends sessions. Browser regression for forced reset failure and cross-tab success remains pending.
+**Implementation status (1 December 2026):** Demo reset uses the atomic replacement transaction. Chromium forced second-store failure preserved custom audit and original evidence bytes; successful reset removed fixture, refreshed peer tab and ended sessions. Run 46636431132 passed.
 
 **Depends on** D01, D03, D04.
 
@@ -223,7 +223,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I01 · P0 · Isolate active content in uploaded document previews
 
-**Implementation candidate (1 December 2026):** Explicit preview format policy; inert allowlisted Word HTML in a sandboxed iframe with restrictive CSP, HTML as plain text, PDF sandbox and download fallback, binary DOCX/XLSX fallback and cancellation-safe selected-file state. Added Chromium component regression. Await CI before recording verification.
+**Implementation status (1 December 2026):** Explicit format policy and sandboxed inert Word HTML with restrictive CSP; uploaded HTML renders as text, binary formats have download fallback, and selection state is cancellation-safe. Chromium suite passed in run 46635130896 and again in 46636431132. Verified legacy Word formatting, absence of executable nodes/external requests, binary fallback, CSV and switching. Native PDF rendering and a full OOXML DOCX fixture remain manual follow-up.
 
 **Depends on** None.
 
@@ -235,7 +235,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I02 · P0 · Remove credentials from backups and diagnostic output
 
-**Implementation candidate (1 December 2026):** User exports now use a primitive-field allowlist, diagnostic output contains store counts only, and legacy imports discard embedded credentials while preserving existing local passwords. New restored demo accounts use the configured local demo password. Full recovery UI, consistent file-inclusive snapshot and atomic replacement are owned by D02/D03/D05. Added pure regression tests. Await CI.
+**Implementation status (1 December 2026):** User export allowlist, count-only diagnostics, legacy credential stripping and explicit local demo recovery. Node tests and real Settings export/console/legacy merge passed in run 46635961074; recovered accounts sign in again in run 46636431132. No production authentication claim.
 
 **Depends on** None.
 
@@ -307,7 +307,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I09 · P0 · Render report and print fields as data
 
-**Implementation candidate (1 December 2026):** Extracted the report HTML renderer into a testable module, escaped dynamic report fields, table cells/headers and print/Word titles, restricted accent colors to six-digit hex values, and kept trusted template structure separate. Added Node regression coverage of literal text, malicious markup, invalid CSS, unknown section keys and actual Word/print serialization. GitHub Actions run 46634606030 passed all nine Node tests, the production build, and existing D01/D04 browser regressions. Serialization was checked with mocked download and print boundaries; manual native Word/PDF inspection remains outstanding.
+**Implementation status (1 December 2026):** Extracted and tested report HTML renderer, escaped dynamic fields and print/Word titles, validated accent colors. Three report HTML regressions passed in run 46634606030; full suite re-passed in 46636431132. Manual native Word/PDF rendering remains outstanding.
 
 **Depends on** None.
 
@@ -1095,7 +1095,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### F06 · P2 · Show an honest preview for spreadsheet uploads
 
-**Implementation candidate:** Included in I01 because both share the same preview classifier. Binary XLS/XLSX are never parsed as CSV; quoted CSV remains supported. Await CI.
+**Implementation status (1 December 2026):** Shared preview classifier rejects binary XLS/XLSX and preserves quoted CSV. Actual app-generated XLSX and CSV preview test passed 46635130896 and 46636431132.
 
 **Depends on** I01.
 
