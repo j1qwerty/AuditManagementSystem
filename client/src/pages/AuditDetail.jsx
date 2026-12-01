@@ -14,6 +14,7 @@ import { suggestedProgress } from '../lib/ai'
 import { dispatchComms } from '../lib/comms'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import config from '../lib/config'
+import { auditTransition, workpaperNext, transitionWorkpaper } from '../lib/workflow.js'
 import { lakhToRupees, findingForm, editFindingFields, appendFindingResponse } from '../lib/findings.js'
 
 // Escalation levels and default recipient groups per level are shared with
@@ -54,9 +55,11 @@ export default function AuditDetail({ id }) {
   // central mutation helper - patches the audit, appends a timeline event,
   // logs to the activity trail.
   const mutate = async (patch, event, action, extraNotify) => {
-    const updated = { ...audit, ...patch }
-    updated.timeline = [...(audit.timeline || []), { date: new Date().toISOString(), event, by: currentUser.name }]
-    await save('audits', updated, { logAction: action, logDetail: `${audit ? audit.code : ''} — ${event}` })
+    const updated = await updateRecord('audits', audit.id, latest => {
+      const changes = typeof patch === 'function' ? patch(latest) : patch
+      if (typeof patch !== 'function' && Object.keys(changes).some(key => JSON.stringify(latest[key]) !== JSON.stringify(audit[key]))) throw new Error('This audit changed in another tab. Refresh the form before saving.')
+      return {...latest,...changes,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:currentUser.name,userId:currentUser.id}]}
+    }, { logAction: action, logDetail: `${audit.code} — ${event}` })
     if (extraNotify) await notifyTeam(`${audit.code}: ${event}`, extraNotify.body || event, extraNotify.remarks, extraNotify.to || [])
     return updated
   }
@@ -139,7 +142,7 @@ export default function AuditDetail({ id }) {
       )}
       {tab === 'review' && (
         <ReviewTab
-          audit={audit} canSubmit={can('audit.submitReview')} canApprove={can('audit.approve')}
+          audit={audit} canStart={can('audit.execute')} canSubmit={can('audit.submitReview')} canApprove={can('audit.approve')}
           canFinalise={can('audit.finalise')} canRemind={can('reminders.send')} mutate={mutate} currentUser={currentUser}
           directorIds={directorIds} caoIds={caoIds} notify={notify} toast={toast}
           users={data.users} save={save} sendEmail={sendEmail} coordinatorId={coordinatorId}
@@ -1271,29 +1274,33 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
   const [statusForm, setStatusForm] = useState({ status: 'Submitted', remarks: '' })
 
   const saveWp = async (wp) => {
-    const exists = (audit.workpapers || []).some((w) => w.id === wp.id)
-    const workpapers = exists ? audit.workpapers.map((w) => (w.id === wp.id ? wp : w)) : [...(audit.workpapers || []), wp]
-    await mutate({ workpapers }, exists ? `Work paper updated — ${wp.ref}` : `Work paper prepared — ${wp.ref} (${wp.title})`, exists ? 'Updated work paper' : 'Prepared work paper')
-    setShowAdd(false); setEditWp(null)
-    toast('Work paper saved')
+    if(!canEdit)return
+    const exists=(audit.workpapers||[]).some(w=>w.id===wp.id)
+    try {
+      await mutate(latest=>{
+        const papers=latest.workpapers||[], old=papers.find(w=>w.id===wp.id)
+        if(exists&&(!old||old.status!=='Draft'))throw new Error('Only draft work papers can be edited.')
+        return {workpapers:exists?papers.map(w=>w.id===wp.id?{...old,ref:wp.ref,title:wp.title,date:wp.date,remarks:wp.remarks}:w):[...papers,{...wp,status:'Draft'}]}
+      },exists?'Work paper updated':'Work paper prepared',exists?'Updated work paper':'Prepared work paper')
+    } catch(error){toast(error.message,'error');return}
+    setShowAdd(false);setEditWp(null);toast('Work paper saved')
   }
-
   const deleteWp = async (wp) => {
-    const workpapers = (audit.workpapers || []).filter((w) => w.id !== wp.id)
-    await mutate({ workpapers }, `Work paper removed — ${wp.ref}`, 'Deleted work paper')
+    if(!canEdit)return
+    try {await mutate(latest=>{
+      const papers=latest.workpapers||[], old=papers.find(w=>w.id===wp.id)
+      if(!old||old.status!=='Draft')throw new Error('Only draft work papers can be deleted.')
+      return {workpapers:papers.filter(w=>w.id!==wp.id)}
+    },'Work paper removed — '+wp.ref,'Deleted work paper')}catch(error){toast(error.message,'error');return}
     toast('Work paper removed')
   }
-
   const changeStatus = async () => {
-    const wp = { ...statusWp, status: statusForm.status, remarks: statusForm.remarks, reviewedBy: ['Reviewed', 'Approved'].includes(statusForm.status) ? `${currentUser.name}` : statusWp.reviewedBy }
-    const workpapers = audit.workpapers.map((w) => (w.id === wp.id ? wp : w))
-    await mutate(
-      { workpapers },
-      `Work paper ${statusWp.ref} marked ${statusForm.status}${statusForm.remarks ? ` — ${statusForm.remarks}` : ''}`,
-      `Work paper ${statusForm.status.toLowerCase()}`
-    )
-    setStatusWp(null)
-    toast(`Work paper marked ${statusForm.status}`)
+    try {await mutate(latest=>{
+      const papers=latest.workpapers||[], old=papers.find(w=>w.id===statusWp.id)
+      if(!old)throw new Error('Work paper no longer exists.')
+      return {workpapers:papers.map(w=>w.id===old.id?transitionWorkpaper(old,statusForm.status,statusForm.remarks,currentUser,canEdit,canApprove):w)}
+    },'Work paper '+statusWp.ref+' marked '+statusForm.status,'Work paper '+statusForm.status.toLowerCase())}catch(error){toast(error.message,'error');return}
+    setStatusWp(null);toast('Work paper marked '+statusForm.status)
   }
 
   return (
@@ -1320,9 +1327,9 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
               <div className="row-actions">
                 {canEdit && w.status === 'Draft' && <button className="btn-icon" title="Submit for review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Submitted', remarks: '' }) }}>➤</button>}
                 {canApprove && w.status === 'Submitted' && <button className="btn-icon" title="Review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Reviewed', remarks: '' }) }}>👁</button>}
-                {canApprove && ['Submitted', 'Reviewed'].includes(w.status) && <button className="btn-icon" title="Approve" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Approved', remarks: '' }) }}>✓</button>}
-                {canEdit && <button className="btn-icon" title="Edit" onClick={() => setEditWp(w)}>✎</button>}
-                {canEdit && <button className="btn-icon danger" title="Delete" onClick={() => deleteWp(w)}>🗑</button>}
+                {canApprove && w.status === 'Reviewed' && <button className="btn-icon" title="Approve" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Approved', remarks: '' }) }}>✓</button>}
+                {canEdit && w.status === 'Draft' && <button className="btn-icon" title="Edit" onClick={() => setEditWp(w)}>✎</button>}
+                {canEdit && w.status === 'Draft' && <button className="btn-icon danger" title="Delete" onClick={() => deleteWp(w)}>🗑</button>}
               </div>
             )
           }
@@ -1349,7 +1356,7 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
         <div className="field">
           <label>Status</label>
           <select className="select" value={statusForm.status} onChange={(e) => setStatusForm((f) => ({ ...f, status: e.target.value }))}>
-            {['Draft', 'Submitted', 'Reviewed', 'Approved'].map((s) => <option key={s} value={s}>{s}</option>)}
+            {workpaperNext(statusWp?.status,canEdit,canApprove).map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
         <div className="field mt-2">
@@ -1409,7 +1416,7 @@ function WpModal({ open, onClose, onSave, initial, audit, currentUser }) {
 /* ======================================================================== */
 /* Review                                                                    */
 /* ======================================================================== */
-function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutate, currentUser, directorIds, caoIds, notify, toast, users, save, sendEmail, coordinatorId }) {
+function ReviewTab({ audit, canStart, canSubmit, canApprove, canFinalise, canRemind, mutate, currentUser, directorIds, caoIds, notify, toast, users, save, sendEmail, coordinatorId }) {
   const [action, setAction] = useState(null) // {type, }
   const [remarks, setRemarks] = useState('')
   const [remindOpen, setRemindOpen] = useState(false)
@@ -1437,35 +1444,10 @@ function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutat
   }
 
   const doAction = async (type) => {
-    if (type === 'submit') {
-      await mutate(
-        { status: 'Under Review', reviewHistory: [...(audit.reviewHistory || []), { action: 'Submitted for review', by: currentUser.name, date: new Date().toISOString(), notes: remarks || 'Documentation complete.' }] },
-        `Submitted for review${remarks ? ` — ${remarks}` : ''}`,
-        'Submitted audit for review',
-        { body: `${audit.code} submitted for review by ${currentUser.name}`, remarks }
-      )
-    }
-    if (type === 'approve') {
-      await mutate(
-        {
-          status: 'Completed',
-          reviewHistory: [...(audit.reviewHistory || []), { action: 'Approved by ' + currentUser.name, by: currentUser.name, date: new Date().toISOString(), notes: remarks }]
-        },
-        `Audit approved by ${currentUser.name}${remarks ? ` — ${remarks}` : ''}`,
-        'Approved audit',
-        { body: `${audit.code} approved by ${currentUser.name}`, remarks, to: [...directorIds, ...audit.team.map((t) => t.userId)] }
-      )
-    }
-    if (type === 'reject') {
-      await mutate(
-        {
-          status: 'In Progress',
-          reviewHistory: [...(audit.reviewHistory || []), { action: 'Changes requested by ' + currentUser.name, by: currentUser.name, date: new Date().toISOString(), notes: remarks }]
-        },
-        `Changes requested by ${currentUser.name} — ${remarks}`,
-        'Requested changes on audit',
-        { body: `${audit.code}: changes requested by ${currentUser.name}`, remarks }
-      )
+    try {
+    if (['start','submit','approve','reject'].includes(type)) {
+      const labels={start:'Fieldwork started',submit:'Submitted audit for review',approve:'Approved audit',reject:'Requested changes on audit'}
+      await mutate(latest=>auditTransition(latest,type,currentUser,remarks,new Date().toISOString(),{execute:canStart,submit:canSubmit,approve:canApprove}),labels[type]+(remarks?' — '+remarks:''),labels[type],{body:audit.code+': '+labels[type],remarks})
     }
     if (type === 'finalise') {
       await mutate(
@@ -1478,11 +1460,13 @@ function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutat
         { body: `${audit.code} final report issued by ${currentUser.name}`, remarks, to: [...caoIds, ...audit.team.map((t) => t.userId)] }
       )
     }
+    } catch(error) { toast(error.message,'error'); return }
     setAction(null); setRemarks('')
     toast('Review action recorded')
   }
 
   const nextAction = () => {
+    if (['Planned','Scheduled'].includes(audit.status) && canStart) return {type:'start',label:'Start Fieldwork',cls:'btn-primary',desc:'Begin fieldwork and record the start in the audit history.'}
     if (audit.status === 'In Progress' && canSubmit) return { type: 'submit', label: 'Submit for Review', cls: 'btn-primary', desc: 'Submit the completed documentation for quality review.' }
     if (audit.status === 'Under Review' && canApprove) return { type: 'approve', label: 'Approve Audit', cls: 'btn-success', desc: 'Approve the audit documentation and findings.' }
     if (audit.status === 'Completed' && canFinalise) return { type: 'finalise', label: 'Finalise & Issue', cls: 'btn-primary', desc: 'Issue the final report to the department and close the audit.' }
@@ -1553,7 +1537,7 @@ function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutat
 
       <Modal
         open={!!action} onClose={() => setAction(null)}
-        title={action === 'approve' ? 'Approve Audit' : action === 'reject' ? 'Request Changes' : action === 'finalise' ? 'Finalise & Issue' : 'Submit for Review'}
+        title={action === 'start' ? 'Start Fieldwork' : action === 'approve' ? 'Approve Audit' : action === 'reject' ? 'Request Changes' : action === 'finalise' ? 'Finalise & Issue' : 'Submit for Review'}
         sub={audit.code}
         footer={
           <>

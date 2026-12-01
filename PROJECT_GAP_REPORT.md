@@ -169,6 +169,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D06 · P1 · Detect concurrent audit edits before overwriting them
 
+**Implementation candidate (1 December 2026):** Central audit mutation now checks changed fields transactionally, preserves unrelated current fields and appends to latest timeline. Planning editor and full concurrency browser acceptance still pending.
+
 **Depends on** D04.
 
 **Evidence and impact.** `pages/AuditDetail.jsx` • `mutate` spreads the rendered `audit` and its timeline. `context/DataContext.jsx` • `save` writes that whole object. BroadcastChannel refresh happens after the write.
@@ -393,6 +395,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### W01 · P1 · Allow a new planned audit to enter fieldwork
 
+**Implementation candidate (1 December 2026):** Added transactional Start Fieldwork and validated review-state transitions with actor attribution. Unit tests added.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/Planning.jsx` • `createAudit` writes `Planned`. `pages/AuditDetail.jsx` • `ReviewTab` only submits `In Progress` audits. The planned fixture displayed “Audit not yet started.” Existing seeded in-progress audits mask this break.
@@ -402,6 +406,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** From Planning create a fresh audit, start it, submit it for review with an authorized account, and reload. The current state is Under Review. A repeated Start adds no second event.
 
 ### W02 · P1 · Restrict work-paper status choices to valid transitions
+
+**Implementation candidate (1 December 2026):** Enforced sequential Draft → Submitted → Reviewed → Approved with permission and remarks checks on latest record. Only drafts editable/deletable. Unit tests added.
 
 **Depends on** None.
 
