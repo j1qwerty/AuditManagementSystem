@@ -1,6 +1,6 @@
 // Export helpers: PDF (via print dialog), Excel (real .xlsx, no libraries),
 // CSV, Word (.doc) and JSON. Everything is generated in the browser.
-import { download } from './utils'
+import { download } from './utils.js'
 
 // ---------- CSV ----------
 function csvEscape(v) {
@@ -244,6 +244,12 @@ export function exportXLSX(filename, rows, headers, sheetName) {
   download(blob, name + '.xlsx')
 }
 
+// Escape untrusted text at the HTML output boundary. Structure and styles
+// are supplied only by application templates.
+export function escapeHtml(value) {
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
 // ---------- Word (.doc via HTML - opens in MS Word / LibreOffice) ----------
 // `styles` (optional) replaces the default stylesheet - used by callers that
 // need brand colours (e.g. the workflow guide export).
@@ -259,7 +265,7 @@ export function exportWord(filename, title, htmlBody, styles) {
     .box{border:1px solid #bbb;padding:10px;margin:8px 0;background:#fafafa}
   `
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
-  <head><meta charset="utf-8"><title>${title}</title>
+  <head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
   <style>${css}</style></head>
   <body>${htmlBody}</body></html>`
   const blob = new Blob(['\ufeff' + html], { type: 'application/msword' })
@@ -273,7 +279,7 @@ export function printDocument(title, htmlBody) {
     alert('Please allow pop-ups for this site to export PDF.')
     return
   }
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
   <style>
     @page { margin: 18mm 16mm }
     body{font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:12px;color:#1c2430}
@@ -296,7 +302,7 @@ export function printDocument(title, htmlBody) {
 }
 
 export function tableHTML(headers, rows) {
-  const head = headers.map((h) => `<th>${h}</th>`).join('')
-  const body = rows.map((r) => `<tr>${r.map((c) => `<td>${c === null || c === undefined ? '' : c}</td>`).join('')}</tr>`).join('')
+  const head = headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')
+  const body = rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
 }

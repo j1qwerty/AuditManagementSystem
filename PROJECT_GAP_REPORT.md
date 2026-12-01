@@ -295,6 +295,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I09 · P0 · Render report and print fields as data
 
+**Implementation candidate (1 December 2026):** Extracted the report HTML renderer into a testable module, escaped dynamic report fields, table cells/headers and print/Word titles, restricted accent colors to six-digit hex values, and kept trusted template structure separate. Added Node regression coverage of literal text, malicious markup, invalid CSS, unknown section keys and actual Word/print serialization. Await CI before recording verification.
+
 **Depends on** None.
 
 **Evidence and impact.** `lib/exporters.js` • `tableHTML`, `printDocument`, `exportWord` and `pages/Reports.jsx` • `reportBody` interpolate user-entered names, remarks, titles and template settings into HTML.
