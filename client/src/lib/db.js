@@ -5,7 +5,7 @@
 // stores (e.g. commsLogs). Whenever a store is missing we transparently reopen
 // the database one version higher, which runs onupgradeneeded and creates it -
 // no manual reset is ever needed on machines that ran an older build.
-import config from './config'
+import config from './config.js'
 
 export const STORES = [
   'users', 'departments', 'audits', 'findings', 'observations',
@@ -93,6 +93,37 @@ function tx(store, mode, fn) {
 }
 
 export const idb = {
+  // Count every store and seed in the same exclusive transaction. Concurrent
+  // tabs cannot both observe an empty workspace or replace existing records.
+  async seedIfEmpty(buildSeed) {
+    const db = await openDB()
+    return new Promise((resolve, reject) => {
+      const t = db.transaction(STORES, 'readwrite')
+      let remaining = STORES.length
+      let hasRecords = false
+      let seeded = false
+      let failure
+      t.oncomplete = () => resolve(seeded)
+      t.onabort = () => reject(failure || t.error || new Error('Workspace seed aborted'))
+      const abort = (error) => { failure = error; t.abort() }
+      try {
+        for (const store of STORES) {
+          const request = t.objectStore(store).count()
+          request.onsuccess = () => {
+            hasRecords ||= request.result > 0
+            if (--remaining || hasRecords) return
+            try {
+              const seed = buildSeed()
+              for (const [name, rows] of Object.entries(seed)) {
+                for (const row of rows) t.objectStore(name).add(row)
+              }
+              seeded = true
+            } catch (error) { abort(error) }
+          }
+        }
+      } catch (error) { abort(error) }
+    })
+  },
   getAll(store) {
     return tx(store, 'readonly', (os) => os.getAll()).then((r) => r || [])
   },

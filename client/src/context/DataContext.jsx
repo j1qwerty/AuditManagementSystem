@@ -15,7 +15,7 @@ import { canDefault } from '../lib/permissions'
 import { dispatchComms } from '../lib/comms'
 import { useAuth } from './AuthContext'
 
-const SEED_VERSION = '7' // bump to force a fresh seed on machines
+const SEED_VERSION = '7' // records the demo seed used on a new workspace
 const DATA_STORES = [
   'users', 'departments', 'audits', 'findings', 'observations', 'documents', 'messages',
   'notifications', 'activity', 'transactions', 'reports', 'templates', 'integrations',
@@ -39,89 +39,36 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------------- boot: seed + load ----------------
-  // Fault tolerant: a single broken object store never aborts the whole boot,
-  // and if the workspace ends up without accounts (e.g. a database that had to
-  // be healed after an upgrade) the seed is retried once before giving up.
+  // A missing marker is not proof that the workspace is empty. Check all
+  // stores and initialize them atomically; only an explicit reset may clear
+  // existing data. Read failures are errors, not empty collections.
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        const loadAll = async () => {
-          const loaded = {}
-          await Promise.all(
-            DATA_STORES.map(async (s) => {
-              try {
-                loaded[s] = await idb.getAll(s)
-              } catch (e) {
-                console.warn(`Store "${s}" could not be read`, e)
-                loaded[s] = []
-              }
-            })
-          )
-          return loaded
-        }
-        const runSeed = async () => {
-          const seed = buildAllSeedData()
-          await idb.clearAll()
-          for (const store of Object.keys(seed)) {
-            try {
-              await idb.bulkPut(store, seed[store])
-            } catch (e) {
-              console.warn(`Store "${store}" could not be seeded`, e)
-            }
-          }
+        if (config.seedDemoData && await idb.seedIfEmpty(buildAllSeedData)) {
           ls.set('seeded_version', SEED_VERSION)
-          // Verify the seed actually landed before recording it as complete -
-          // a partial seed (schema was still being healed) is retried on the
-          // next boot instead of leaving the workspace half-populated.
-          let complete = true
-          for (const store of Object.keys(seed)) {
-            if (!seed[store].length) continue
-            try {
-              const rows = await idb.getAll(store)
-              if (!rows || rows.length < seed[store].length) { complete = false; break }
-            } catch (e) {
-              complete = false
-              break
-            }
-          }
-          if (complete) ls.set('seed_integrity', SEED_VERSION)
-          else ls.remove('seed_integrity')
-          return complete
+          ls.set('seed_integrity', SEED_VERSION)
         }
-
-        const seededVersion = ls.get('seeded_version')
-        const seedIncomplete = ls.get('seed_integrity') !== SEED_VERSION
-        const needsSeed =
-          config.seedDemoData &&
-          (seededVersion === null || seedIncomplete ||
-            (config.resetOnVersionChange && seededVersion !== SEED_VERSION))
-        let seededOk = true
-        if (needsSeed) seededOk = await runSeed()
-
-        let loaded = await loadAll()
-
-        // safety net: seeding is on but no accounts made it into the database
-        // (possible on a freshly healed schema) - retry the seed once.
-        if (config.seedDemoData && (loaded.users.length === 0 || !seededOk)) {
-          console.warn('Workspace seed incomplete - retrying the initial seed')
-          await runSeed()
-          loaded = await loadAll()
-        }
-
+        const loaded = Object.fromEntries(await Promise.all(
+          DATA_STORES.map(async (store) => [store, await idb.getAll(store)])
+        ))
         if (!cancelled) {
           setData((d) => ({ ...d, ...loaded }))
           setReady(true)
         }
       } catch (e) {
         console.error('Failed to initialise local database', e)
-        setReady(true)
+        if (!cancelled) {
+          toast('Could not load the local workspace. Reload to retry; your saved data has not been cleared.', 'error')
+          setReady(true)
+        }
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [toast])
 
   // ---------------- cross-tab live sync ----------------
   useEffect(() => {

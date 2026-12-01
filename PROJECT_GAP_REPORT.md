@@ -109,6 +109,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D01 · P0 · Prevent startup from erasing an existing workspace
 
+**Implementation candidate (1 December 2026):** Startup now uses a single all-store IndexedDB transaction to seed only a confirmed empty workspace; seed markers and revision changes cannot trigger clearing. Existing schema healing/default permission fallback remain intact. Added a browser regression for two-tab/StrictMode initialization, reloads, missing markers, preserved audit/evidence bytes, read failure and failed-seed rollback. Browser verification is pending GitHub Actions because local Chromium navigation is restricted; this ticket is not closed until the browser check passes. D05 intentional-wipe behavior remains separate.
+
 **Depends on** None.
 
 **Evidence and impact.** `context/DataContext.jsx` • `needsSeed`, `runSeed`, `loadAll`. A missing integrity flag or a failed users read can reach `clearAll()`, including the files store. A changed seed revision can take this path even with reset-on-version-change disabled.
