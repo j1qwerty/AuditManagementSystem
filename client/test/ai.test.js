@@ -35,3 +35,24 @@ test('all qualifying pairs contribute under the existing per-pair scoring behavi
   assert.deepEqual(duplicates(rows), [['a', 70], ['b', 70], ['c', 70]])
   assert.deepEqual(duplicates(rows.slice().reverse()), [['a', 70], ['b', 70], ['c', 70]])
 })
+
+const concentrationFlags = (rows, departmentId) => detectAnomalies(rows, departmentId)
+  .filter(flag => flag.reasons.some(reason => reason.startsWith('Vendor concentration:')))
+  .map(flag => flag.txn.id).sort()
+const payment = (id, departmentId, vendor, amount) => ({ id, departmentId, vendor, amount, date: '2026-01-05' })
+
+test('concentration flags stay in the qualifying department', () => {
+  const rows = [payment('a', 'A', 'Shared', 20000001), payment('b', 'B', 'Shared', 123)]
+  assert.deepEqual(concentrationFlags(rows), ['a'])
+  assert.deepEqual(concentrationFlags(rows, 'A'), ['a'])
+  assert.deepEqual(concentrationFlags(rows, 'B'), [])
+})
+
+test('concentration requires above 40 percent and at least 2 crore of department spend', () => {
+  const rows = [
+    payment('a1', 'A', 'Exactly', 8000000), payment('a2', 'A', 'Above', 9000000), payment('a3', 'A', 'Other', 3000000),
+    payment('b1', 'B', 'Above', 19999999)
+  ]
+  assert.deepEqual(concentrationFlags(rows), ['a2'])
+  assert.deepEqual(concentrationFlags(rows), [...concentrationFlags(rows, 'A'), ...concentrationFlags(rows, 'B')].sort())
+})

@@ -739,6 +739,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### A02 · P1 · Scope concentration flags to the qualifying department
 
+**Implementation status (1 December 2026):** Both new regression fixtures failed before the change and all six Node tests passed after. Concentration flags now apply only to the qualifying department/vendor, with the existing ₹2 crore minimum and strictly above 40% threshold retained. Checked all-department versus separate-department runs. Vite build remains pending because dependency installation is unavailable.
+
 **Depends on** None.
 
 **Evidence and impact.** `lib/ai.js` • `detectAnomalies` groups spend by department but assigns the result to every transaction of that vendor. A fixture with 20,000,001 in A and 123 in B flagged both payments.

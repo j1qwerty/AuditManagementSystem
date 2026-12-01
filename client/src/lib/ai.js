@@ -127,10 +127,10 @@ export function detectAnomalies(transactions, departmentId) {
     deptGroups[t.departmentId].total += t.amount
     deptGroups[t.departmentId].vendors[t.vendor] = (deptGroups[t.departmentId].vendors[t.vendor] || 0) + t.amount
   })
-  Object.values(deptGroups).forEach((g) => {
+  Object.entries(deptGroups).forEach(([departmentId, g]) => {
     Object.entries(g.vendors).forEach(([vendor, amt]) => {
       if (amt / g.total > 0.4 && g.total >= 20000000) {
-        txns.filter((t) => t.vendor === vendor).forEach((t) =>
+        txns.filter((t) => String(t.departmentId) === departmentId && t.vendor === vendor).forEach((t) =>
           addFlag(t, `Vendor concentration: ${vendor} receives ${Math.round((amt / g.total) * 100)}% of department spend`, 10)
         )
       }
