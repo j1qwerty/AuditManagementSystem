@@ -7,10 +7,11 @@ import {
 import { uid, fmtDate, fmtRelative } from '../../lib/utils'
 import { ROLES, ROLE_ORDER, ACTIONS, ACTION_GROUPS } from '../../lib/permissions'
 import config from '../../lib/config'
+import { accountFields } from '../../lib/accounts'
 import { useTabMemory } from '../../lib/router'
 
 export default function Users() {
-  const { data, usersNamed, save, remove, setRolePermissions, currentUser, toast, can, notify } = useData()
+  const { data, usersNamed, save, updateRecord, remove, setRolePermissions, currentUser, toast, can, notify } = useData()
   const [tab, setTab] = useTabMemory('users')
   const [editing, setEditing] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
@@ -33,20 +34,16 @@ export default function Users() {
 
   const saveUser = async (form) => {
     const exists = !!form.id
-    const rec = {
-      id: exists ? form.id : uid('u'),
-      name: form.name, email: form.email, password: form.password || config.defaultPassword,
-      role: form.role, designation: form.designation, departmentId: form.departmentId || null,
-      phone: form.phone,
-      status: form.status,
-      avatarColor: exists ? (data.users.find((u) => u.id === form.id) || {}).avatarColor : ROLES[form.role].color,
-      joined: exists ? (data.users.find((u) => u.id === form.id) || {}).joined || new Date().toISOString() : new Date().toISOString(),
-      lastLogin: exists ? (data.users.find((u) => u.id === form.id) || {}).lastLogin : null
-    }
-    await save('users', rec, { logAction: exists ? 'Updated user' : 'Created user', logDetail: `${rec.name} (${ROLES[rec.role].label})` })
-    if (!exists) await notify([rec.id], 'Assignment', 'Your account has been created', `Welcome to the ${config.appName}.`, '#/profile')
-    setEditing(null)
-    toast(exists ? 'User updated' : 'User created')
+    const options = {id:form.id||uid('u'),defaultPassword:config.defaultPassword,avatarColor:ROLES[form.role].color}
+    const log = {logAction:exists?'Updated user':'Created user',logDetail:`${form.name} (${ROLES[form.role].label})`}
+    try {
+      const rec = exists
+        ? await updateRecord('users',form.id,old=>accountFields(form,old,options),log)
+        : await save('users',accountFields(form,null,options),log)
+      if(!exists) await notify([rec.id],'Assignment','Your account has been created',`Welcome to the ${config.appName}.`,'#/profile')
+      setEditing(null)
+      toast(exists?'User updated':'User created')
+    } catch(error) { toast(error.message||'Could not save user','error') }
   }
 
   const toggleStatus = async (u) => {
@@ -280,7 +277,7 @@ function UserModal({ user, data, onClose, onSave }) {
         </div>
         <div className="field">
           <label>{isNew ? 'Password' : 'New password (optional)'}</label>
-          <input className="input" type="text" value={f.password} onChange={(e) => set('password', e.target.value)} placeholder={isNew ? 'leave blank to use the standard initial password' : 'leave blank to keep current'} />
+          <input className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => set('password', e.target.value)} placeholder={isNew ? 'leave blank to use the standard initial password' : 'leave blank to keep current'} />
         </div>
       </div>
     </Modal>

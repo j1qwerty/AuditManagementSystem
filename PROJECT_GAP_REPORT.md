@@ -247,6 +247,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I03 · P1 · Preserve passwords on ordinary profile edits
 
+**Implementation candidate (1 December 2026):** Ordinary administrative edits use a read-modify-write transaction and retain the current stored credential when the password input is blank. Explicit changes and new-account defaults remain distinct; password input is masked. Unit tests cover credential retention and explicit replacement. Browser sign-in check follows.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/admin/Users.jsx` • `UserModal` starts with an empty password, advertises 'leave blank to keep current', and `saveUser` substitutes `config.defaultPassword`. An unrelated edit can reset a changed password.

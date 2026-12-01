@@ -186,6 +186,14 @@ export function DataProvider({ children }) {
     [broadcast, logActivity]
   )
 
+  const updateRecord = useCallback(async (store,id,updater,opts={})=>{
+    const obj=await idb.mutate(store,id,updater)
+    setData(d=>({...d,[store]:d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]}))
+    broadcast(store)
+    if(opts.log!==false&&opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
+    return obj
+  },[broadcast,logActivity])
+
   const remove = useCallback(
     async (store, id, opts = {}) => {
       await idb.del(store, id)
@@ -412,7 +420,7 @@ export function DataProvider({ children }) {
 
   const value = {
     data, ready, workspaceEmpty, loadError, currentUser, usersNamed,
-    save, remove, saveFile, logActivity, can, setRolePermissions,
+    save, updateRecord, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, toast, toasts,
     resetWorkspaceData, wipeAllData, importData, exportData

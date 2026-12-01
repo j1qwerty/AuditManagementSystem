@@ -198,6 +198,27 @@ export const idb = {
   get(store, id) {
     return tx(store, 'readonly', (os) => os.get(id)).then((r) => r ?? null)
   },
+  // Read-modify-write in one transaction. The updater receives the latest row
+  // and must return a new row with the same identity.
+  async mutate(store, id, updater) {
+    const db=await openDB()
+    return new Promise((resolve,reject)=>{
+      const t=db.transaction(store,'readwrite')
+      const os=t.objectStore(store)
+      let failure,next
+      t.oncomplete=()=>resolve(next)
+      t.onabort=()=>reject(failure||t.error||new Error('Record update aborted'))
+      const request=os.get(id)
+      request.onsuccess=()=>{
+        try{
+          if(!request.result)throw new Error('This record no longer exists.')
+          next=updater(request.result)
+          if(!next || next.id!==id)throw new Error('Record identity cannot change.')
+          os.put(next)
+        }catch(error){failure=error;try{t.abort()}catch{}}
+      }
+    })
+  },
   put(store, obj) {
     return tx(store, 'readwrite', (os) => os.put(obj)).then(() => obj)
   },
