@@ -329,6 +329,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I10 · P1 · Make the editable administrative permissions truthful
 
+**Implementation candidate (1 December 2026):** Admin permissions fixed to defaults; role changes logged; account actions validate active admin in transaction. Settings/planning mapping and tests still pending.
+
 **Depends on** G01.
 
 **Evidence and impact.** `lib/permissions.js` defines `user.manage`, `settings.manage`, `planning.manage` and `audit.create`. Users and Settings rely on route roles. Dashboard checks `audit.create` for its shortcut while Planning checks `planning.manage` to create.
@@ -349,6 +351,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-I12 · P1 · Prevent duplicate or unusable login identities
 
+**Implementation candidate (1 December 2026):** Email normalized, validated and checked for duplicates inside same transaction; ambiguous existing login blocked.
+
 **Depends on** I03, D04.
 
 **Evidence and impact.** `pages/admin/Users.jsx` • `saveUser` and `UserModal` require only nonblank name and email; `context/AuthContext.jsx` • `login` finds the first case-insensitive email match. A second account with the same email can never reliably authenticate; the email input is not submitted through native form validation.
@@ -358,6 +362,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Create Alice@example.test then try alice@example.test with surrounding whitespace; the second account is refused. An ordinary edit retaining the same email succeeds. Invalid email leaves the dialog open and creates no record.
 
 ### newc-I13 · P1 · Prevent removal of the last active administrator
+
+**Implementation candidate (1 December 2026):** Same-transaction active admin count protects all account edits, status changes and deletions.
 
 **Depends on** I04, I10, D04.
 
@@ -369,6 +375,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-I14 · P1 · Preserve audit references when retiring accounts
 
+**Implementation candidate (1 December 2026):** Conservative reference inventory blocks hard deletion and offers deactivation. Membership reassignment workflow remains pending.
+
 **Depends on** G01, W05, D04.
 
 **Evidence and impact.** `pages/admin/Users.jsx` • `deleteUser` removes the user row without checking audit leads, team members, document ownership or message recipients. Those references still exist. Team and messaging pickers also rely on current user records.
@@ -378,6 +386,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Create a user linked to an audit, team, document and message. Deactivate them; historical actor names remain resolvable and new assignment is prevented. Hard deletion is refused with a reference summary.
 
 ### newc-I15 · P1 · Require a valid department for coordinator accounts
+
+**Implementation candidate (1 December 2026):** Coordinator department existence checked inside account transaction; missing selection disabled.
 
 **Depends on** newc-I12, I07, G01.
 

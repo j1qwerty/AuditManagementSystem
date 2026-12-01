@@ -219,6 +219,28 @@ export const idb = {
       }
     })
   },
+  // Multi-store validation and write in the same exclusive transaction.
+  async guardedMutation(store,id,readStores,updater) {
+    const db=await openDB(), names=[...new Set([store,...readStores])]
+    return new Promise((resolve,reject)=>{
+      const t=db.transaction(names,'readwrite'), rows={}
+      let pending=names.length,result,error
+      t.oncomplete=()=>resolve(result)
+      t.onabort=()=>reject(error||t.error||new Error('Guarded update aborted'))
+      for(const name of names){
+        const req=t.objectStore(name).getAll()
+        req.onsuccess=()=>{
+          rows[name]=req.result
+          if(--pending)return
+          try{
+            result=updater(rows[store].find(row=>row.id===id)||null,rows)
+            if(result===null)t.objectStore(store).delete(id)
+            else {if(result.id!==id)throw new Error('Record identity cannot change.');t.objectStore(store).put(result)}
+          }catch(e){error=e;try{t.abort()}catch{}}
+        }
+      }
+    })
+  },
   put(store, obj) {
     return tx(store, 'readwrite', (os) => os.put(obj)).then(() => obj)
   },

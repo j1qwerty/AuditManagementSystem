@@ -129,6 +129,7 @@ export function DataProvider({ children }) {
   const can = useCallback(
     (action) => {
       if (!currentUser) return false
+      if(currentUser.role==='admin')return canDefault(currentUser,action)
       const list = permByRole[currentUser.role]
       if (list) return list.includes(action)
       return canDefault(currentUser, action)
@@ -139,10 +140,11 @@ export function DataProvider({ children }) {
   const setRolePermissions = useCallback(
     async (role, actions) => {
       const rec = data.rolePermissions.find((p) => p.role === role) || { id: `perm_${role}`, role }
-      await save('rolePermissions', { ...rec, actions }, { log: false })
+      if(!currentUser||currentUser.role!=='admin'||role==='admin')throw new Error('Only an administrator may change non-admin role permissions.')
+      await save('rolePermissions', { ...rec, actions }, { logAction:'Changed role permissions',logDetail:role+': '+actions.join(', ') })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.rolePermissions]
+    [data.rolePermissions,currentUser]
   )
 
   // ---------------- activity trail ----------------
@@ -191,6 +193,14 @@ export function DataProvider({ children }) {
     setData(d=>({...d,[store]:d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]}))
     broadcast(store)
     if(opts.log!==false&&opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
+    return obj
+  },[broadcast,logActivity])
+
+  const guardedRecord=useCallback(async(store,id,readStores,updater,opts={})=>{
+    const obj=await idb.guardedMutation(store,id,readStores,updater)
+    setData(d=>({...d,[store]:obj?(d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]):d[store].filter(row=>row.id!==id)}))
+    broadcast(store)
+    if(opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
     return obj
   },[broadcast,logActivity])
 
@@ -420,7 +430,7 @@ export function DataProvider({ children }) {
 
   const value = {
     data, ready, workspaceEmpty, loadError, currentUser, usersNamed,
-    save, updateRecord, remove, saveFile, logActivity, can, setRolePermissions,
+    save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, toast, toasts,
     resetWorkspaceData, wipeAllData, importData, exportData
