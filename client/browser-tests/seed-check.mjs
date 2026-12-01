@@ -311,6 +311,72 @@ try {
   await target.locator('.role-chip').filter({hasText:'System Administrator'}).click()
   await target.waitForURL('**/#/dashboard')
   console.log('I02/D02/D03 passed: actual backup download, bytes, count-only diagnostics, failed export, legacy credentials, invalid/aborted restore, replacement and sign-in.')
+
+  // D08/D05: reset rollback, cross-tab reset, confirmed clear, reload, and
+  // both recovery options on the empty-workspace sign-in page.
+  await target.locator('a[href="#/settings"]').click()
+  await target.getByRole('button',{name:'Data',exact:true}).click()
+  const resetFixture=await target.evaluate(async()=>{
+    const {idb}=await import('/src/lib/db.js')
+    const original=(await idb.getAll('audits'))[0]
+    await idb.put('audits',{...original,id:'reset-fixture-audit',code:'RESET-FIXTURE',title:'Reset fixture',evidence:[{...(original.evidence?.[0]||{}),id:'reset-ev',fileId:'reset-fixture-file',name:'reset.txt'}]})
+    await idb.put('files',{id:'reset-fixture-file',name:'reset.txt',blob:new Blob(['preserve me'])})
+    const put=IDBObjectStore.prototype.put
+    window.restorePut=()=>{IDBObjectStore.prototype.put=put}
+    IDBObjectStore.prototype.put=function(row){if(this.name==='departments')throw new Error('Injected reset failure');return put.call(this,row)}
+    return original.id
+  })
+  await target.getByRole('button',{name:/Restore Original Content/}).click()
+  await target.getByRole('button',{name:'Restore',exact:true}).click()
+  await target.getByText('Could not complete the storage operation. Please retry.').waitFor()
+  assert.deepEqual(await target.evaluate(async()=>{
+    const {idb}=await import('/src/lib/db.js')
+    return [(await idb.get('audits','reset-fixture-audit'))?.title,await (await idb.get('files','reset-fixture-file'))?.blob?.text()]
+  }),['Reset fixture','preserve me'])
+  await target.evaluate(()=>window.restorePut())
+  await target.getByRole('button',{name:'Cancel',exact:true}).click()
+
+  const peer=await destination.newPage()
+  await peer.goto(baseURL+'/#/dashboard')
+  await peer.locator('a[href="#/settings"]').waitFor()
+  await target.getByRole('button',{name:/Restore Original Content/}).click()
+  await target.getByRole('button',{name:'Restore',exact:true}).click()
+  await Promise.all([target.getByRole('heading',{name:'Sign in',exact:true}).waitFor(),peer.getByRole('heading',{name:'Sign in',exact:true}).waitFor()])
+  const afterReset=await peer.evaluate(async originalId=>{
+    const {idb}=await import('/src/lib/db.js')
+    return {custom:await idb.get('audits','reset-fixture-audit'),file:await idb.get('files','reset-fixture-file'),original:!!await idb.get('audits',originalId)}
+  },resetFixture)
+  assert.deepEqual(afterReset,{custom:null,file:null,original:true})
+  await target.locator('.role-chip').filter({hasText:'System Administrator'}).click()
+  await target.locator('a[href="#/settings"]').click()
+  await target.getByRole('button',{name:'Data',exact:true}).click()
+  const countsBefore=await target.evaluate(async()=>{const {idb}=await import('/src/lib/db.js');return [(await idb.getAll('users')).length,(await idb.getAll('audits')).length]})
+  await target.getByRole('button',{name:/Clear All Data/}).click()
+  await target.getByRole('button',{name:'Cancel',exact:true}).click()
+  assert.deepEqual(await target.evaluate(async()=>{const {idb}=await import('/src/lib/db.js');return [(await idb.getAll('users')).length,(await idb.getAll('audits')).length]}),countsBefore)
+  await target.getByRole('button',{name:/Clear All Data/}).click()
+  await target.getByRole('button',{name:'Clear Everything'}).click()
+  await Promise.all([target.getByRole('button',{name:'Initialize demo workspace'}).waitFor(),peer.getByRole('button',{name:'Initialize demo workspace'}).waitFor()])
+  await target.reload()
+  await target.getByRole('button',{name:'Restore complete backup'}).waitFor()
+  assert.deepEqual(await target.evaluate(async()=>{const {idb,STORES}=await import('/src/lib/db.js');const snapshot=await idb.snapshot();return STORES.filter(name=>snapshot[name].length>0)}),[])
+  await target.getByRole('button',{name:'Restore complete backup'}).click()
+  await target.locator('input[type=file]').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(rawBackup)})
+  await target.getByText('Complete backup',{exact:true}).waitFor()
+  await target.getByRole('checkbox',{name:/I understand/}).check()
+  await target.getByRole('button',{name:'Replace Workspace'}).click()
+  await ready(target)
+  assert.equal(await target.evaluate(async id=>!!await (await import('/src/lib/db.js')).idb.get('files',id),fixture.expected[0].id),true)
+  await target.locator('.role-chip').filter({hasText:'System Administrator'}).click()
+  await target.locator('a[href="#/settings"]').click()
+  await target.getByRole('button',{name:'Data',exact:true}).click()
+  await target.getByRole('button',{name:/Clear All Data/}).click()
+  await target.getByRole('button',{name:'Clear Everything'}).click()
+  await target.getByRole('button',{name:'Initialize demo workspace'}).click()
+  await target.getByRole('button',{name:'Initialize',exact:true}).click()
+  await ready(target)
+  assert.deepEqual(await target.evaluate(async()=>{const {idb}=await import('/src/lib/db.js');return [(await idb.getAll('users')).length,(await idb.getAll('audits')).length]}),countsBefore)
+  console.log('D05/D08 passed: reset failure rollback, cross-tab reset, cancelled clear, persistent empty state and both recovery options.')
 } finally {
   await browser?.close()
   server.kill()

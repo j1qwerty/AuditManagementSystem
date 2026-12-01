@@ -86,7 +86,7 @@ async function transaction(stores, mode, work) {
       result = work(t)
     } catch (error) {
       failure = error
-      t.abort()
+      try { t.abort() } catch { /* transaction already aborted */ }
     }
   })
 }
@@ -108,7 +108,7 @@ export const idb = {
       let failure
       t.oncomplete = () => resolve(seeded)
       t.onabort = () => reject(failure || t.error || new Error('Workspace seed aborted'))
-      const abort = error => { failure = error; t.abort() }
+      const abort = error => { failure = error; try { t.abort() } catch { /* already aborted */ } }
       const checked = () => {
         if (--remaining || hasRecords) return
         try {
@@ -141,7 +141,7 @@ export const idb = {
       let requests
       t.oncomplete = () => resolve(Object.fromEntries(STORES.map(name=>[name,requests[name].result])))
       t.onabort = () => reject(failure || t.error || new Error('Restore transaction aborted'))
-      const abort = error => { failure = error; t.abort() }
+      const abort = error => { failure = error; try { t.abort() } catch { /* already aborted */ } }
       const users = t.objectStore('users').getAll()
       users.onsuccess = () => {
         try {
