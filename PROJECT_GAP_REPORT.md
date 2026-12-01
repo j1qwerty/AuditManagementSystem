@@ -419,6 +419,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### W03 · P1 · Freeze the contents and attribution of an issued report
 
+**Implementation candidate (1 December 2026):** Versioned issue snapshot captures renderer inputs and fixed attribution/time; final deletion hidden/guarded; legacy finals labeled. Unit regression added.
+
 **Depends on** I09.
 
 **Evidence and impact.** `pages/Reports.jsx` • `reportBody`, `applyStatus`, `generate`. Re-export reads today's audit, template, findings and current user/time. Finalization overwrites `approvedBy` and `approvedAt`. Final reports also expose Delete to report creators.
@@ -428,6 +430,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Approve as one user and issue as another. Change the live template and a finding, then export from a third account. Compare report text, ordering, approval and issue metadata to the original. Legacy finals remain readable with their provenance stated.
 
 ### W04 · P1 · Tie audit closure to the actual issued report
+
+**Implementation candidate (1 December 2026):** Closure requires matching final snapshot and records report ID/version/issue timestamp. Legacy closures labeled. Browser navigation acceptance pending.
 
 **Depends on** W01, W03, G01.
 
@@ -468,6 +472,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Seed suffixes 001 and 003. Create two audits of that type/year in parallel tabs. Both get distinct codes greater than 003, and a later deletion never rewinds the sequence.
 
 ### W08 · P1 · Include the complete checklist in detailed reports
+
+**Implementation candidate (1 December 2026):** Removed report checklist and population caps; 17-item regression added.
 
 **Depends on** I09.
 
@@ -569,6 +575,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W18 · P1 · Separate report submission, approval and return-for-correction
 
+**Implementation candidate (1 December 2026):** Creator submission, reviewer return with reason, separate approval and issuer, transactional transition checks; no self-approval or same reviewer/issuer in demo. Draft content revision UI still pending.
+
 **Depends on** W03, W04, I10, G01.
 
 **Evidence and impact.** `pages/Reports.jsx` gates Draft to In Review on `report.approve` rather than report creation/submission; senior report creators cannot submit their drafts. The available buttons have no return-for-correction path from In Review.
@@ -578,6 +586,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** A permitted creator submits a draft without gaining approval rights. A reviewer returns it with a reason; the creator revises and resubmits. Unauthorized approval and repeated stale transitions fail.
 
 ### newc-W19 · P2 · Prevent deletion of a template still needed by draft reports
+
+**Implementation candidate (1 December 2026):** Template deletion blocked when any report lacks a snapshot; concurrent removal transaction and browser tests pending.
 
 **Depends on** W03, W09.
 

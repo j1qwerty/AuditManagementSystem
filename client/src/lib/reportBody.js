@@ -6,6 +6,10 @@ export function safeAccent(value) {
 }
 
 export function buildReportBody(r, data, currentUser) {
+    const snapshot = r.status==='Final' && r.snapshot?.version===1 ? r.snapshot : null
+    if(snapshot)data=snapshot.inputs
+    const renderedAt=snapshot?.renderedAt || new Date().toISOString()
+    const attribution=snapshot?r.issuedBy:currentUser.name
     const deptName = id => data.departments.find(d => d.id === id)?.name || '—'
     const audit = data.audits.find((a) => a.id === r.auditId) || {}
     const tpl = data.templates.find((t) => t.id === r.templateId) || { sections: [] }
@@ -21,27 +25,27 @@ export function buildReportBody(r, data, currentUser) {
       'Objectives & Scope': `<p><b>Objectives.</b> ${escapeHtml(audit.objectives || '')}</p><p><b>Scope.</b> ${escapeHtml(audit.scope || '')}</p>`,
       'Methodology': '<p>Samples were selected using risk-based judgemental sampling. Evidence was obtained from departmental records, treasury reconciliations and third-party confirmations, and documented in standardised work papers.</p>',
       'Findings & Analysis': tableHTML(['#', 'Finding', 'Severity', 'Status'], findings.map((f, i) => [i + 1, f.title, f.severity, f.status])),
-      'Department Responses': (findings.flatMap((f) => f.responses || []).map((x) => `<p><b>${escapeHtml(x.by)}:</b> ${escapeHtml(x.text)}</p>`).join('') || '<p>No responses received yet.</p>'),
+      'Department Responses': (findings.flatMap((f) => f.responses || []).map((x) => `<p><b>${escapeHtml(x.by)}${x.role?' ('+escapeHtml(x.role)+')':''}${x.date?' · '+escapeHtml(fmtDateTime(x.date)):''}:</b> ${escapeHtml(x.text)}</p>`).join('') || '<p>No responses received yet.</p>'),
       'Recommendations': '<ul>' + findings.map((f) => `<li>Address <b>${escapeHtml(f.title)}</b> — comply with ${escapeHtml(f.category)} requirements and submit compliance certificates.</li>`).join('') + '</ul>',
-      'Annexure: Checklist Status': tableHTML(['Area', 'Item', 'Status'], (audit.checklist || []).slice(0, 15).map((c) => [c.category, c.item, c.status])),
+      'Annexure: Checklist Status': tableHTML(['Area', 'Item', 'Status'], (audit.checklist || []).map((c) => [c.category, c.item, c.status])),
       'Compliance Summary': `<p>${obs.filter((o) => o.status === 'Resolved').length} of ${obs.length} observations resolved.</p>`,
       'Observation-wise Status': tableHTML(['Observation', 'Requirement', 'Status', 'Due'], obs.map((o) => [o.title, o.requirement, o.status, fmtDate(o.dueDate)])),
-      'Ageing Analysis': tableHTML(['Observation', 'Due', 'Days'], obs.filter((o) => o.status !== 'Resolved').map((o) => [o.title, fmtDate(o.dueDate), -daysFrom(o.dueDate)])),
+      'Ageing Analysis': tableHTML(['Observation', 'Due', 'Days'], obs.filter((o) => o.status !== 'Resolved').map((o) => [o.title, fmtDate(o.dueDate), -daysFrom(o.dueDate,renderedAt)])),
       'Escalations': (obs.filter((o) => o.escalationLevel > 0).length ? tableHTML(['Observation', 'Level', 'Escalated to'], obs.filter((o) => o.escalationLevel > 0).map((o) => [o.title, `Level ${o.escalationLevel}`, o.escalatedTo || ''])) : '<p>No escalations.</p>'),
-      'Benchmark Scores': tableHTML(['Department', 'Open findings', 'Resolved observations'], data.departments.slice(0, 6).map((d) => [d.name, data.findings.filter((f) => f.departmentId === d.id && !['Resolved', 'Closed'].includes(f.status)).length, data.observations.filter((o) => o.departmentId === d.id && o.status === 'Resolved').length])),
+      'Benchmark Scores': tableHTML(['Department', 'Open findings', 'Resolved observations'], data.departments.map((d) => [d.name, data.findings.filter((f) => f.departmentId === d.id && !['Resolved', 'Closed'].includes(f.status)).length, data.observations.filter((o) => o.departmentId === d.id && o.status === 'Resolved').length])),
       'Trend Analysis': '<p>Findings density and compliance rates have been trending as per the analytics module; see the Analytics section for charts.</p>',
-      'Risk Ratings': tableHTML(['Department', 'Risk score'], data.audits.slice(0, 6).map((a) => [a.code, a.riskScore])),
+      'Risk Ratings': tableHTML(['Department', 'Risk score'], data.audits.map((a) => [a.code, a.riskScore])),
       'Recommended Audit Plan': '<p>High-risk departments identified in the risk assessment should be prioritised in the next annual plan.</p>',
-      'Plan Overview': tableHTML(['Audit', 'Type', 'Department', 'Status'], data.audits.slice(0, 10).map((a) => [a.code, a.type, deptName(a.departmentId), a.status])),
+      'Plan Overview': tableHTML(['Audit', 'Type', 'Department', 'Status'], data.audits.map((a) => [a.code, a.type, deptName(a.departmentId), a.status])),
       'Coverage by Department': tableHTML(['Department', 'Audits'], data.departments.map((d) => [d.name, data.audits.filter((a) => a.departmentId === d.id).length])),
-      'Resource Allocation': tableHTML(['Lead', 'Active audits'], Array.from(new Set(data.audits.map((a) => a.leadAuditorName).filter(Boolean))).slice(0, 8).map((n) => [n, data.audits.filter((a) => a.leadAuditorName === n).length])),
+      'Resource Allocation': tableHTML(['Lead', 'Active audits'], Array.from(new Set(data.audits.map((a) => a.leadAuditorName).filter(Boolean))).map((n) => [n, data.audits.filter((a) => a.leadAuditorName === n).length])),
       'Risk-Based Selection Rationale': '<p>Audits were selected using the department risk score — unresolved findings, compliance posture, budget exposure and time since last audit.</p>'
     }
     const toc = tpl.showTOC ? `<h2>Contents</h2><ul>${tpl.sections.map((s, i) => `<li>${i + 1}. ${escapeHtml(s)}</li>`).join('')}</ul>` : ''
     return head + toc + tpl.sections.map((s, i) => `<h2>${i + 1}. ${escapeHtml(s)}</h2>${(Object.hasOwn(sectionHtml, s) ? sectionHtml[s] : '<p>—</p>')}`).join('') +
-      `<div class="box"><b>${escapeHtml(tpl.footer || '')}</b><br/>Generated ${fmtDateTime(new Date().toISOString())} by ${escapeHtml(currentUser.name)}</div>`
+      `<div class="box"><b>${escapeHtml(tpl.footer || '')}</b><br/>${r.status==='Final'&&!snapshot?'Legacy final: original issued contents were not retained.<br/>':''}${snapshot?'Issued':'Generated'} ${fmtDateTime(renderedAt)} by ${escapeHtml(attribution)}${snapshot?'<br/>Approved '+escapeHtml(r.approvedBy)+' · '+fmtDateTime(r.approvedAt):''}</div>`
   }
 
-function daysFrom(d) {
-  return Math.round((new Date(d) - new Date()) / 86400000)
+function daysFrom(d, now) {
+  return Math.round((new Date(d) - new Date(now)) / 86400000)
 }

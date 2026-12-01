@@ -15,6 +15,7 @@ import { dispatchComms } from '../lib/comms'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import config from '../lib/config'
 import { auditTransition, workpaperNext, transitionWorkpaper } from '../lib/workflow.js'
+import { eligibleIssuedReports } from '../lib/reportWorkflow.js'
 import { lakhToRupees, findingForm, editFindingFields, appendFindingResponse } from '../lib/findings.js'
 
 // Escalation levels and default recipient groups per level are shared with
@@ -142,7 +143,7 @@ export default function AuditDetail({ id }) {
       )}
       {tab === 'review' && (
         <ReviewTab
-          audit={audit} canStart={can('audit.execute')} canSubmit={can('audit.submitReview')} canApprove={can('audit.approve')}
+          audit={audit} reports={data.reports} canStart={can('audit.execute')} canSubmit={can('audit.submitReview')} canApprove={can('audit.approve')}
           canFinalise={can('audit.finalise')} canRemind={can('reminders.send')} mutate={mutate} currentUser={currentUser}
           directorIds={directorIds} caoIds={caoIds} notify={notify} toast={toast}
           users={data.users} save={save} sendEmail={sendEmail} coordinatorId={coordinatorId}
@@ -1416,10 +1417,12 @@ function WpModal({ open, onClose, onSave, initial, audit, currentUser }) {
 /* ======================================================================== */
 /* Review                                                                    */
 /* ======================================================================== */
-function ReviewTab({ audit, canStart, canSubmit, canApprove, canFinalise, canRemind, mutate, currentUser, directorIds, caoIds, notify, toast, users, save, sendEmail, coordinatorId }) {
+function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalise, canRemind, mutate, currentUser, directorIds, caoIds, notify, toast, users, save, sendEmail, coordinatorId }) {
   const [action, setAction] = useState(null) // {type, }
   const [remarks, setRemarks] = useState('')
   const [remindOpen, setRemindOpen] = useState(false)
+  const [issuedReportId,setIssuedReportId]=useState('')
+  const eligibleReports=eligibleIssuedReports(reports,audit.id)
 
   // ---- manual review reminder: remark + selected recipients, logged ----
   const sendReviewReminder = async ({ recipients, remark }) => {
@@ -1450,15 +1453,12 @@ function ReviewTab({ audit, canStart, canSubmit, canApprove, canFinalise, canRem
       await mutate(latest=>auditTransition(latest,type,currentUser,remarks,new Date().toISOString(),{execute:canStart,submit:canSubmit,approve:canApprove}),labels[type]+(remarks?' — '+remarks:''),labels[type],{body:audit.code+': '+labels[type],remarks})
     }
     if (type === 'finalise') {
-      await mutate(
-        {
-          status: 'Closed',
-          reviewHistory: [...(audit.reviewHistory || []), { action: 'Finalised & issued by ' + currentUser.name, by: currentUser.name, date: new Date().toISOString(), notes: remarks }]
-        },
-        `Audit finalised and issued by ${currentUser.name}${remarks ? ` — ${remarks}` : ''}`,
-        'Finalised audit',
-        { body: `${audit.code} final report issued by ${currentUser.name}`, remarks, to: [...caoIds, ...audit.team.map((t) => t.userId)] }
-      )
+      const report=eligibleIssuedReports(reports,audit.id).find(r=>r.id===issuedReportId)
+      if(!report||!canFinalise)throw new Error('Select a matching issued report before closing the audit.')
+      await mutate(latest=>{
+        if(latest.status!=='Completed')throw new Error('This audit is no longer eligible for closure.')
+        return {status:'Closed',issuedReportId:report.id,issuedReportVersion:report.version,issuedAt:report.issuedAt,reviewHistory:[...(latest.reviewHistory||[]),{action:'Finalised against issued report '+report.title,by:currentUser.name,userId:currentUser.id,date:new Date().toISOString(),notes:remarks,reportId:report.id,reportVersion:report.version}]}
+      },'Audit closed against issued report '+report.title,'Finalised audit',{body:audit.code+' closed against issued report '+report.title,remarks})
     }
     } catch(error) { toast(error.message,'error'); return }
     setAction(null); setRemarks('')
@@ -1469,7 +1469,7 @@ function ReviewTab({ audit, canStart, canSubmit, canApprove, canFinalise, canRem
     if (['Planned','Scheduled'].includes(audit.status) && canStart) return {type:'start',label:'Start Fieldwork',cls:'btn-primary',desc:'Begin fieldwork and record the start in the audit history.'}
     if (audit.status === 'In Progress' && canSubmit) return { type: 'submit', label: 'Submit for Review', cls: 'btn-primary', desc: 'Submit the completed documentation for quality review.' }
     if (audit.status === 'Under Review' && canApprove) return { type: 'approve', label: 'Approve Audit', cls: 'btn-success', desc: 'Approve the audit documentation and findings.' }
-    if (audit.status === 'Completed' && canFinalise) return { type: 'finalise', label: 'Finalise & Issue', cls: 'btn-primary', desc: 'Issue the final report to the department and close the audit.' }
+    if (audit.status === 'Completed' && canFinalise) return { type: 'finalise', label: 'Finalise & Issue', cls: 'btn-primary', desc: 'Select the matching already-issued report and close this audit.' }
     return null
   }
   const na = nextAction()
@@ -1502,7 +1502,8 @@ function ReviewTab({ audit, canStart, canSubmit, canApprove, canFinalise, canRem
               {audit.status === 'In Progress' && 'Field work in progress. Submit when documentation is complete.'}
               {audit.status === 'Under Review' && 'Awaiting quality review by the Chief Audit Officer.'}
               {audit.status === 'Completed' && 'Approved by CAO. Awaiting final issue by the Director.'}
-              {audit.status === 'Closed' && 'Final report issued. Compliance tracking continues on observations.'}
+              {audit.status === 'Closed' && (audit.issuedReportId ? 'Closed against issued report. Compliance tracking continues.' : 'Legacy closure: no issued report reference recorded. Compliance tracking continues.')}
+              {audit.issuedReportId&&<button className="btn btn-secondary btn-sm mt-2" onClick={()=>navigate('/reports?report='+encodeURIComponent(audit.issuedReportId))}>View issued report · v{audit.issuedReportVersion}</button>}
               {['Planned', 'Scheduled'].includes(audit.status) && 'Audit not yet started.'}
             </div>
           </div>
@@ -1544,7 +1545,7 @@ function ReviewTab({ audit, canStart, canSubmit, canApprove, canFinalise, canRem
             <button className="btn btn-secondary" onClick={() => setAction(null)}>Cancel</button>
             <button
               className={`btn ${action === 'reject' ? 'btn-danger' : 'btn-primary'}`}
-              disabled={action === 'reject' && !remarks.trim()}
+              disabled={(action === 'reject' && !remarks.trim()) || (action==='finalise'&&!issuedReportId)}
               onClick={() => doAction(action)}
             >
               Confirm
@@ -1552,6 +1553,7 @@ function ReviewTab({ audit, canStart, canSubmit, canApprove, canFinalise, canRem
           </>
         }
       >
+        {action==='finalise' && <div className="field"><label>Issued report</label><select className="select" value={issuedReportId} onChange={e=>setIssuedReportId(e.target.value)}><option value="">Select issued report</option>{eligibleReports.map(r=><option key={r.id} value={r.id}>{r.title} · v{r.version}</option>)}</select>{!eligibleReports.length&&<p className="small muted">No matching issued snapshot. Issue a report in Reports first.</p>}</div>}
         <div className="field">
           <label>Remarks {action === 'reject' ? <span className="req">*</span> : ''}</label>
           <textarea className="textarea wide" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Recorded in the audit trail and sent with notifications" />

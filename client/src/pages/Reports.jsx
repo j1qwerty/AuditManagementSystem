@@ -9,12 +9,13 @@ import {
 import { uid, fmtDate, fmtDateTime } from '../lib/utils'
 import { printDocument, exportWord } from '../lib/exporters'
 import { buildReportBody } from '../lib/reportBody'
+import { transitionReport } from '../lib/reportWorkflow.js'
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text'
 
 const STATUS_FLOW = ['Draft', 'In Review', 'Approved', 'Final']
 
 export default function Reports() {
-  const { data, save, remove, currentUser, notify, can, toast } = useData()
+  const { data, save, updateRecord, remove, currentUser, notify, can, toast } = useData()
   const [tab, setTab] = useTabMemory('reports')
   const [generateOpen, setGenerateOpen] = useState(getQuery().get('tab') === 'generate')
   const [viewReport, setViewReport] = useState(null)
@@ -23,6 +24,7 @@ export default function Reports() {
   const [confirmDel, setConfirmDel] = useState(null)
   const [statusChange, setStatusChange] = useState(null)
   const [remarks, setRemarks] = useState('')
+  useEffect(()=>{const id=getQuery().get('report');if(id){const found=data.reports.find(r=>r.id===id);if(found)setViewReport(found)}},[data.reports])
 
   const caoIds = data.users.filter((u) => u.role === 'cao').map((u) => u.id)
   const directorIds = data.users.filter((u) => u.role === 'director').map((u) => u.id)
@@ -62,13 +64,9 @@ export default function Reports() {
 
   const applyStatus = async () => {
     const { report, newStatus } = statusChange
-    const upd = {
-      ...report, status: newStatus,
-      approvedBy: ['Approved', 'Final'].includes(newStatus) ? `${currentUser.name} (${currentUser.designation})` : report.approvedBy,
-      approvedAt: ['Approved', 'Final'].includes(newStatus) ? new Date().toISOString() : report.approvedAt,
-      history: [...(report.history || []), { action: `Marked ${newStatus}`, by: currentUser.name, date: new Date().toISOString(), notes: remarks }]
-    }
-    await save('reports', upd, { logAction: `Report marked ${newStatus}`, logDetail: report.title, logRemarks: remarks })
+    try {
+      await updateRecord('reports', report.id, latest=>transitionReport(latest,newStatus,currentUser,remarks,data,{create:can('report.create'),approve:can('report.approve'),issue:can('audit.finalise')}),{logAction:'Report marked '+newStatus,logDetail:report.title,logRemarks:remarks})
+    }catch(error){toast(error.message,'error');return}
     await notify([...caoIds, ...directorIds].filter((x) => x !== currentUser.id), 'Report', `Report ${newStatus.toLowerCase()} — ${report.title}`, remarks || '', '#/reports', remarks)
     setStatusChange(null); setRemarks(''); setViewReport(null)
     toast(`Report marked ${newStatus}`)
@@ -128,10 +126,10 @@ export default function Reports() {
                         { label: 'Word (.doc)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(r) }
                       ]}
                     />
-                    {can('report.approve') && r.status === 'Draft' && <button className="btn-icon" title="Send for review" onClick={() => { setStatusChange({ report: r, newStatus: 'In Review' }); setRemarks('') }}>➤</button>}
+                    {can('report.create') && r.status === 'Draft' && <button className="btn-icon" title="Send for review" onClick={() => { setStatusChange({ report: r, newStatus: 'In Review' }); setRemarks('') }}>➤</button>}
                     {can('report.approve') && r.status === 'In Review' && <button className="btn-icon" title="Approve" onClick={() => { setStatusChange({ report: r, newStatus: 'Approved' }); setRemarks('') }}>✓</button>}
-                    {can('report.approve') && r.status === 'Approved' && <button className="btn-icon" title="Mark final" onClick={() => { setStatusChange({ report: r, newStatus: 'Final' }); setRemarks('') }}>✓</button>}
-                    {can('report.create') && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(r)}>🗑</button>}
+                    {can('audit.finalise') && r.status === 'Approved' && <button className="btn-icon" title="Mark final" onClick={() => { setStatusChange({ report: r, newStatus: 'Final' }); setRemarks('') }}>✓</button>}
+                    {can('report.create') && r.status !== 'Final' && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(r)}>🗑</button>}
                   </div>
                 )
               }
@@ -203,6 +201,7 @@ export default function Reports() {
               <div><span className="muted tiny">APPROVED</span><div className="small bold">{viewReport.approvedBy || '—'}</div></div>
               <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${viewReport.auditId}`)}>open audit ↗</div></div>
             </div>
+            {viewReport.status==='Final' && <p className="small muted">{viewReport.snapshot ? 'Issued by '+viewReport.issuedBy+' · '+fmtDateTime(viewReport.issuedAt)+' · frozen issue v'+viewReport.version : 'Legacy final: original issued contents were not retained. Downloads use current records.'}</p>}
             <SectionTitle>Workflow History</SectionTitle>
             <div className="timeline">
               {(viewReport.history || []).map((h, i) => (
@@ -224,9 +223,10 @@ export default function Reports() {
                   { label: 'Word (.doc)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(viewReport) }
                 ]}
               />
-              {can('report.approve') && viewReport.status === 'Draft' && <button className="btn btn-secondary" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'In Review' }); setRemarks('') }}>➤ Send for Review</button>}
+              {can('report.create') && viewReport.status === 'Draft' && <button className="btn btn-secondary" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'In Review' }); setRemarks('') }}>➤ Send for Review</button>}
+              {can('report.approve') && viewReport.status === 'In Review' && <button className="btn btn-secondary" onClick={()=>{setStatusChange({report:viewReport,newStatus:'Draft'});setRemarks('')}}>Return for Correction</button>}
               {can('report.approve') && viewReport.status === 'In Review' && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Approved' }); setRemarks('') }}>✓ Approve</button>}
-              {can('report.approve') && viewReport.status === 'Approved' && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Final' }); setRemarks('') }}>✓ Mark Final & Issue</button>}
+              {can('audit.finalise') && viewReport.status === 'Approved' && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Final' }); setRemarks('') }}>✓ Mark Final & Issue</button>}
             </div>
           </div>
         )}
@@ -240,12 +240,12 @@ export default function Reports() {
         footer={
           <>
             <button className="btn btn-secondary" onClick={() => setStatusChange(null)}>Cancel</button>
-            <button className="btn btn-primary" disabled={statusChange && ['Approved', 'Final'].includes(statusChange.newStatus) && !remarks.trim()} onClick={applyStatus}>Confirm</button>
+            <button className="btn btn-primary" disabled={statusChange && ['Approved', 'Final', 'Draft'].includes(statusChange.newStatus) && !remarks.trim()} onClick={applyStatus}>Confirm</button>
           </>
         }
       >
         <div className="field">
-          <label>Remarks {statusChange && ['Approved', 'Final'].includes(statusChange.newStatus) ? <span className="req">*</span> : ''}</label>
+          <label>Remarks {statusChange && ['Approved', 'Final', 'Draft'].includes(statusChange.newStatus) ? <span className="req">*</span> : ''}</label>
           <textarea className="textarea wide" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Included in the workflow history and notifications" />
         </div>
       </Modal>
@@ -272,8 +272,10 @@ export default function Reports() {
         open={!!confirmDel} onClose={() => setConfirmDel(null)}
         title={confirmDel && confirmDel.isTemplate ? 'Delete template' : 'Delete report'}
         danger confirmLabel="Delete"
-        message={confirmDel && confirmDel.isTemplate ? `Delete the "${confirmDel.name}" template? Existing reports keep their content.` : `Delete "${confirmDel ? confirmDel.title : ''}"? This cannot be undone.`}
+        message={confirmDel && confirmDel.isTemplate ? `Delete the "${confirmDel.name}" template? Templates used by reports without a snapshot cannot be deleted.` : `Delete "${confirmDel ? confirmDel.title : ''}"? This cannot be undone.`}
         onConfirm={async () => {
+          if(confirmDel.isTemplate && data.reports.some(r=>r.templateId===confirmDel.id && !r.snapshot)){toast('This template is still used by reports without a snapshot.','error');return}
+          if(!confirmDel.isTemplate && data.reports.find(r=>r.id===confirmDel.id)?.status==='Final'){toast('Issued reports cannot be deleted.','error');return}
           if (confirmDel.isTemplate) await remove('templates', confirmDel.id, { logAction: 'Deleted report template', logDetail: confirmDel.name })
           else await remove('reports', confirmDel.id, { logAction: 'Deleted report', logDetail: confirmDel.title })
           setConfirmDel(null); setViewReport(null)
