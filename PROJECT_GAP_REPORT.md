@@ -947,6 +947,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### T03 · P2 · Pin one reproducible install and run checks in CI
 
+**Implementation status (1 December 2026):** Partial. Added a verification-only pull-request workflow using the existing client npm lockfile, Node 22 and `npm ci`, then root tests and client build. No deployment is performed. Exact package-manager pin, documentation, deployment-script alignment and failing-fixture CI verification remain open. CI results must be observed before claiming a successful build.
+
 **Depends on** T01.
 
 **Evidence and impact.** Root and client have pnpm locks, the client also has `package-lock.json`, and the root script selects pnpm or npm according to PATH. There is no tracked CI check.
