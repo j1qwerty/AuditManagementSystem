@@ -281,9 +281,13 @@ export default function Settings() {
         confirmLabel={confirm && confirm.kind === 'reset' ? 'Restore' : 'Clear Everything'}
         danger={confirm && confirm.kind === 'wipe'}
         onConfirm={async () => {
-          if (confirm.kind === 'reset') { await resetWorkspaceData(); toast('Workspace restored to original content') }
-          else { await wipeAllData(); toast('All data cleared') }
-          setConfirm(null)
+          try {
+            if (confirm.kind === 'reset') { await resetWorkspaceData(); toast('Workspace restored to original content') }
+            else { await wipeAllData(); toast('All data cleared') }
+            setConfirm(null)
+          } catch {
+            toast('Could not complete the storage operation. Please retry.', 'error')
+          }
         }}
       />
     </div>

@@ -141,6 +141,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D04 · P1 · Fix missing-record, abort and reconnect behavior in IndexedDB
 
+**Implementation candidate (1 December 2026):** Centralized request/transaction completion, absent keys return null, aborts reject, missing stores are errors, cached connections release on upgrade/close/failure, blocked upgrades report a retryable error, bulk writes and clearAll are atomic, and Settings displays an error instead of success when storage fails. Added browser regression checks for abort/rollback, absent records, cross-tab upgrades, and failed Settings clear. Await GitHub Actions before closing.
+
 **Depends on** None.
 
 **Evidence and impact.** `lib/db.js` • `tx`, `openDB`, `openAtVersion`, `clear`, `bulkPut`. A missing key can return the request object. `dbPromise` can retain a rejected promise or closed connection. Clear failures become false values that callers ignore.

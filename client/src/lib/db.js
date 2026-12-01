@@ -18,78 +18,78 @@ let dbPromise = null
 
 function openAtVersion(version) {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(config.dbName, version)
+    const req = version === undefined ? indexedDB.open(config.dbName) : indexedDB.open(config.dbName, version)
+    let blocked = false
     req.onupgradeneeded = () => {
+      if (blocked) { req.transaction.abort(); return }
       const db = req.result
       STORES.forEach((s) => {
         if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' })
       })
     }
     req.onsuccess = () => {
-      const db = req.result
-      // allow other tabs to upgrade the schema: release the connection when
-      // someone else asks for a newer version
-      db.onversionchange = () => db.close()
-      resolve(db)
+      if (blocked) { req.result.close(); return }
+      resolve(req.result)
     }
     req.onerror = () => reject(req.error)
-    // another tab holds an older connection open; it closes itself on
-    // versionchange, after which this request continues automatically
-    req.onblocked = () => { /* wait quietly */ }
+    req.onblocked = () => {
+      blocked = true
+      reject(new Error('Workspace database upgrade is blocked. Close other workspace tabs and retry.'))
+    }
   })
 }
 
-async function openDB() {
+function openDB() {
   if (dbPromise) return dbPromise
-  dbPromise = (async () => {
+  const pending = (async () => {
     let db
     try {
       db = await openAtVersion(config.dbVersion)
-    } catch (e) {
-      // The on-disk database is NEWER than what this build asks for
-      // (VersionError - e.g. the machine ran a newer build earlier). Open
-      // without a version to inspect it, then heal below if needed.
-      try {
-        db = await new Promise((resolve, reject) => {
-          const req = indexedDB.open(config.dbName)
-          req.onsuccess = () => resolve(req.result)
-          req.onerror = () => reject(req.error)
-        })
-      } catch (e2) {
-        throw e
-      }
+    } catch (error) {
+      if (error?.name !== 'VersionError') throw error
+      db = await openAtVersion()
     }
-    // Self-heal: the database may be at the same (or a newer) version yet
-    // miss stores this build needs. Reopen one version higher - that always
-    // runs onupgradeneeded and creates whatever is missing.
-    const missing = STORES.filter((s) => !db.objectStoreNames.contains(s))
-    if (missing.length) {
+    // Other tabs may heal the schema concurrently. Inspect the latest
+    // version rather than attempting to downgrade it.
+    while (STORES.some(store => !db.objectStoreNames.contains(store))) {
       const nextVersion = db.version + 1
       db.close()
-      db = await openAtVersion(nextVersion)
+      try {
+        db = await openAtVersion(nextVersion)
+      } catch (error) {
+        if (error?.name !== 'VersionError') throw error
+        db = await openAtVersion()
+      }
     }
+    const release = () => { if (dbPromise === pending) dbPromise = null }
+    db.onversionchange = () => { release(); db.close() }
+    db.onclose = release
     return db
   })()
-  return dbPromise
+  dbPromise = pending
+  pending.catch(() => { if (dbPromise === pending) dbPromise = null })
+  return pending
+}
+
+async function transaction(stores, mode, work) {
+  const db = await openDB()
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(stores, mode)
+    let result
+    let failure
+    t.oncomplete = () => resolve(result instanceof IDBRequest ? result.result : result)
+    t.onabort = () => reject(failure || t.error || new Error('Workspace transaction aborted'))
+    try {
+      result = work(t)
+    } catch (error) {
+      failure = error
+      t.abort()
+    }
+  })
 }
 
 function tx(store, mode, fn) {
-  return openDB().then(
-    (db) =>
-      new Promise((resolve, reject) => {
-        // a store may still be absent on a badly damaged database - reads
-        // degrade gracefully instead of failing the whole workspace boot
-        if (!db.objectStoreNames.contains(store)) {
-          if (mode === 'readonly') return resolve(undefined)
-          return reject(new Error(`Object store "${store}" is unavailable`))
-        }
-        const t = db.transaction(store, mode)
-        const os = t.objectStore(store)
-        const result = fn(os)
-        t.oncomplete = () => resolve(result && result.result !== undefined ? result.result : result)
-        t.onerror = () => reject(t.error)
-      })
-  )
+  return transaction(store, mode, t => fn(t.objectStore(store)))
 }
 
 export const idb = {
@@ -125,37 +125,31 @@ export const idb = {
     })
   },
   getAll(store) {
-    return tx(store, 'readonly', (os) => os.getAll()).then((r) => r || [])
+    return tx(store, 'readonly', (os) => os.getAll())
   },
   get(store, id) {
-    return tx(store, 'readonly', (os) => os.get(id)).then((r) => r || null)
+    return tx(store, 'readonly', (os) => os.get(id)).then((r) => r ?? null)
   },
   put(store, obj) {
     return tx(store, 'readwrite', (os) => os.put(obj)).then(() => obj)
   },
   bulkPut(store, arr) {
-    return openDB().then(
-      (db) =>
-        new Promise((resolve, reject) => {
-          if (!db.objectStoreNames.contains(store)) return resolve(false)
-          const t = db.transaction(store, 'readwrite')
-          const os = t.objectStore(store)
-          arr.forEach((o) => os.put(o))
-          t.oncomplete = () => resolve(true)
-          t.onerror = () => reject(t.error)
-        })
-    )
+    return tx(store, 'readwrite', os => {
+      arr.forEach(row => os.put(row))
+      return true
+    })
   },
   del(store, id) {
     return tx(store, 'readwrite', (os) => os.delete(id)).then(() => true)
   },
   clear(store) {
-    return tx(store, 'readwrite', (os) => os.clear())
-      .then(() => true)
-      .catch(() => false)
+    return tx(store, 'readwrite', (os) => os.clear()).then(() => true)
   },
   clearAll() {
-    return Promise.all(STORES.map((s) => this.clear(s)))
+    return transaction(STORES, 'readwrite', t => {
+      STORES.forEach(store => t.objectStore(store).clear())
+      return true
+    })
   },
   async estimateUsage() {
     try {

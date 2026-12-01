@@ -85,6 +85,82 @@ try {
   })
   assert.deepEqual(atomic, { rejected: true, usersAfterFailure: 0, results: [false, true], usersAfterSuccess: 1 })
   console.log('D01 passed: actual app initialization, two tabs, seed-marker loss, reload, read failure and atomic seed rollback.')
+
+  // D04: missing records, transaction aborts, failed clears and reconnects.
+  const storage = await page.evaluate(async () => {
+    const { idb } = await import('/src/lib/db.js')
+    const { default: config } = await import('/src/lib/config.js')
+    const absent = await idb.get('users', 'missing')
+    const put = IDBObjectStore.prototype.put
+    let aborted = false
+    IDBObjectStore.prototype.put = function (row) {
+      const request = put.call(this, row)
+      this.transaction.abort()
+      return request
+    }
+    try { await idb.put('users', { id: 'aborted' }) } catch { aborted = true }
+    finally { IDBObjectStore.prototype.put = put }
+    const abortedRecord = await idb.get('users', 'aborted')
+    let bulkRejected = false
+    try { await idb.bulkPut('users', [{ id: 'partial' }, {}]) } catch { bulkRejected = true }
+    const partialRecord = await idb.get('users', 'partial')
+    const clear = IDBObjectStore.prototype.clear
+    let clearRejected = false
+    IDBObjectStore.prototype.clear = function () {
+      const request = clear.call(this)
+      if (this.name === 'files') this.transaction.abort()
+      return request
+    }
+    try { await idb.clearAll() } catch { clearRejected = true }
+    finally { IDBObjectStore.prototype.clear = clear }
+    const preserved = [(await idb.get('users', 'u'))?.id, await (await idb.get('files', 'f'))?.blob?.text()]
+    // This upgrade forces the cached connection to close. The next read
+    // must reopen the newer database, not use the closed handle.
+    await new Promise((resolve, reject) => {
+      const req = indexedDB.open(config.dbName, config.dbVersion + 1)
+      req.onsuccess = () => { req.result.close(); resolve() }
+      req.onerror = () => reject(req.error)
+      req.onblocked = () => reject(new Error('Old connection did not close'))
+    })
+    const reconnected = (await idb.get('users', 'u'))?.id
+    return { absent, aborted, abortedRecord, bulkRejected, partialRecord, clearRejected, preserved, reconnected }
+  })
+  assert.deepEqual(storage, { absent: null, aborted: true, abortedRecord: null, bulkRejected: true, partialRecord: null, clearRejected: true, preserved: ['u', 'test'], reconnected: 'u' })
+
+  // Upgrade the same workspace again from another tab.
+  const other = await fresh.newPage()
+  await other.route('**/d04-isolated', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Upgrade fixture</title>' }))
+  await other.goto(baseURL + '/d04-isolated')
+  await other.evaluate(async () => {
+    const { default: config } = await import('/src/lib/config.js')
+    await new Promise((resolve, reject) => {
+      const req = indexedDB.open(config.dbName, config.dbVersion + 2)
+      req.onsuccess = () => { req.result.close(); resolve() }
+      req.onerror = () => reject(req.error)
+      req.onblocked = () => reject(new Error('Other tab could not upgrade'))
+    })
+  })
+  assert.equal(await page.evaluate(async () => (await (await import('/src/lib/db.js')).idb.get('users', 'u')).id), 'u')
+
+  // Exercise the real Settings action in the disposable seeded profile.
+  await first.locator('.role-chip').filter({ hasText: 'System Administrator' }).click()
+  await first.waitForURL('**/#/dashboard')
+  await first.goto(baseURL + '/#/settings')
+  await first.getByRole('button', { name: 'Data', exact: true }).click()
+  await first.evaluate(() => {
+    const clear = IDBObjectStore.prototype.clear
+    IDBObjectStore.prototype.clear = function () {
+      const request = clear.call(this)
+      if (this.name === 'files') this.transaction.abort()
+      return request
+    }
+  })
+  await first.getByRole('button', { name: /Clear All Data/ }).click()
+  await first.getByRole('button', { name: 'Clear Everything' }).click()
+  await first.getByText('Could not complete the storage operation. Please retry.').waitFor()
+  assert.equal(await first.getByText('All data cleared', { exact: true }).count(), 0)
+  await verifyEvidence(first)
+  console.log('D04 passed: missing keys, aborts, atomic failed clear, cross-tab upgrade, reconnection, and real Settings error feedback.')
 } finally {
   await browser?.close()
   server.kill()
