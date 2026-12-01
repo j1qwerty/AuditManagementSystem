@@ -17,6 +17,7 @@ try {
   browser = await chromium.launch({ headless: true })
   const context = await browser.newContext()
   const first = await context.newPage()
+  first.on('pageerror', error => console.error('First page error:', error.message))
   const second = await context.newPage()
   const ready = page => page.locator('.role-chip').first().waitFor()
   await Promise.all([first.goto(baseURL), second.goto(baseURL)])
@@ -33,7 +34,8 @@ try {
   }
   await first.evaluate(async () => {
     const { idb } = await import('/src/lib/db.js')
-    await idb.put('audits', { id: 'd01-custom-audit', title: 'Preserved audit', evidence: [{ fileId: 'd01-custom-file' }] })
+    const original = (await idb.getAll('audits'))[0]
+    await idb.put('audits', { ...original, id: 'd01-custom-audit', code: 'D01-FIXTURE', title: 'Preserved audit', evidence: [{ ...(original.evidence?.[0] || {}), id: 'd01-evidence', fileId: 'd01-custom-file', name: 'evidence.txt' }] })
     await idb.put('files', { id: 'd01-custom-file', name: 'evidence.txt', blob: new Blob(['original evidence bytes']) })
     localStorage.removeItem('ams_seeded_version')
     localStorage.removeItem('ams_seed_integrity')
@@ -145,7 +147,8 @@ try {
   // Exercise the real Settings action in the disposable seeded profile.
   await first.locator('.role-chip').filter({ hasText: 'System Administrator' }).click()
   await first.waitForURL('**/#/dashboard')
-  await first.goto(baseURL + '/#/settings')
+  await first.locator('a[href="#/settings"]').click()
+  await first.waitForURL('**/#/settings')
   await first.getByRole('button', { name: 'Data', exact: true }).click()
   await first.evaluate(() => {
     const clear = IDBObjectStore.prototype.clear
