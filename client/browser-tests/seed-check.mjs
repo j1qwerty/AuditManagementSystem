@@ -167,31 +167,11 @@ try {
 
   // I01/F06: exercise the actual preview component with disposable file blobs.
   const previewPage = await fresh.newPage()
-  await previewPage.route('**/preview-fixture', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="root"></div>' }))
   const external = []
   await previewPage.route('https://preview.invalid/**', route => { external.push(route.request().url()); return route.abort() })
-  await previewPage.goto(baseURL + '/preview-fixture')
-  await previewPage.evaluate(async () => {
-    const { idb } = await import('/src/lib/db.js')
-    const { default: React } = await import('/node_modules/.vite/deps/react.js')
-    const { createRoot } = await import('/node_modules/.vite/deps/react-dom_client.js')
-    const { FilePreviewModal } = await import('/src/components/ui.jsx')
-    const files = [
-      ['word', 'report.doc', '<html><body><h1>Readable legacy report</h1><p><b>Bold text</b></p><script>parent.previewRan=true</script><img src="https://preview.invalid/image"><iframe src="https://preview.invalid/frame"></iframe><a href="https://preview.invalid/link" onclick="parent.previewRan=true">Link text</a></body></html>', 'application/msword'],
-      ['html', 'active.html', '<script>parent.previewRan=true</script><p>HTML as text</p>', 'text/html'],
-      ['docx', 'report.docx', new Uint8Array([80,75,3,4,0,0]), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-      ['xlsx', 'table.xlsx', new Uint8Array([80,75,3,4,0,0]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-      ['csv', 'table.csv', 'Name,Amount\r\n"Quoted, value",42', 'text/csv'],
-      ['text', 'plain.txt', 'New selected content', 'text/plain']
-    ]
-    for (const [id,name,content,type] of files) await idb.put('files',{id,name,blob:new Blob([content],{type})})
-    const root = createRoot(document.getElementById('root'))
-    window.showPreview = id => {
-      const [,name] = files.find(f => f[0] === id)
-      root.render(React.createElement(FilePreviewModal,{open:true,onClose:()=>{},fileId:id,name}))
-    }
-    window.showPreview('word')
-  })
+  await previewPage.goto(baseURL + '/browser-tests/preview-fixture.html')
+  await previewPage.waitForFunction(() => typeof window.showPreview === 'function')
+  await previewPage.evaluate(() => window.showPreview('word'))
   const frame = previewPage.frameLocator('iframe')
   await frame.getByText('Readable legacy report').waitFor()
   await frame.getByText('Bold text').waitFor()

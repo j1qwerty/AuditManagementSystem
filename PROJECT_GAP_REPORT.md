@@ -297,7 +297,7 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I09 · P0 · Render report and print fields as data
 
-**Implementation candidate (1 December 2026):** Extracted the report HTML renderer into a testable module, escaped dynamic report fields, table cells/headers and print/Word titles, restricted accent colors to six-digit hex values, and kept trusted template structure separate. Added Node regression coverage of literal text, malicious markup, invalid CSS, unknown section keys and actual Word/print serialization. Await CI before recording verification.
+**Implementation candidate (1 December 2026):** Extracted the report HTML renderer into a testable module, escaped dynamic report fields, table cells/headers and print/Word titles, restricted accent colors to six-digit hex values, and kept trusted template structure separate. Added Node regression coverage of literal text, malicious markup, invalid CSS, unknown section keys and actual Word/print serialization. GitHub Actions run 46634606030 passed all nine Node tests, the production build, and existing D01/D04 browser regressions. Serialization was checked with mocked download and print boundaries; manual native Word/PDF inspection remains outstanding.
 
 **Depends on** None.
 
