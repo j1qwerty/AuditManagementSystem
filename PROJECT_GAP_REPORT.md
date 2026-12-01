@@ -699,6 +699,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### C01 · P1 · Make automatic follow-up idempotent across tabs
 
+**Implementation candidate (1 December 2026):** Atomic latest-record communication transaction commits counters/history, notice, log, email simulation and activity; automatic eligibility pure and rechecked.
+
 **Depends on** D04.
 
 **Evidence and impact.** `context/DataContext.jsx` • `autoRanRef` runs once per mounted provider. `lib/comms.js` • `dispatchComms` writes a log and notifications before the observation marker is saved. Two tabs or a partial retry can duplicate a reminder or escalation.
@@ -709,6 +711,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### C02 · P2 · Recheck overdue observations while the workspace stays open
 
+**Implementation candidate (1 December 2026):** Initial, foreground and 60-second checks while signed in, retry with visible administrator errors.
+
 **Depends on** C01.
 
 **Evidence and impact.** `context/DataContext.jsx` • `autoRanRef` prevents further evaluations after boot, including after a due date passes. The loop silently catches per-observation failures.
@@ -718,6 +722,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Advance a controlled clock from day two to day three with the tab open and verify one reminder. Confirm eligibility at day fourteen and no repeat escalation. Closing and reopening the tab does not duplicate either event. Unattended delivery belongs to G05.
 
 ### C03 · P2 · Keep inactive recipients out of communication groups
+
+**Implementation candidate (1 December 2026):** Recipient groups and final dispatch exclude inactive, missing, duplicate and sender.
 
 **Depends on** None.
 
@@ -761,6 +767,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C07 · P1 · Do not claim a parallel department notice that was never sent
 
+**Implementation candidate (1 December 2026):** Parallel notice uses department ID, adds active coordinator recipients to preview and transaction, blocks missing recipient.
+
 **Depends on** C03, C01, G01.
 
 **Evidence and impact.** `components/comms.jsx` • `CommsActionModal` passes altDeptValue as a department name; `pages/Compliance.jsx` and `pages/AuditDetail.jsx` use it in history and message text only. The selected recipients do not automatically include anyone from that department.
@@ -770,6 +778,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Choose an alternate department whose coordinator is not in the main recipient group. The coordinator is shown and receives the notice once, or the UI blocks it with a reason. History and commsLogs match actual recipients.
 
 ### newc-C08 · P1 · Preserve unsent reminder remarks and handle partial manual dispatch
+
+**Implementation candidate (1 December 2026):** Awaited modal retains details and stable operation ID on failure; observation/audit and communication writes atomic.
 
 **Depends on** C01, C06, D04.
 

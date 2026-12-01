@@ -15,7 +15,7 @@ import {validateAttachment} from '../lib/documentRules'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
 import { canDefault } from '../lib/permissions'
-import { dispatchComms } from '../lib/comms'
+import { autoEligibility,prepareDispatch,notificationAllowed } from '../lib/communicationRules'
 import { useAuth } from './AuthContext'
 
 const SEED_VERSION = '7' // records the demo seed used on a new workspace
@@ -229,7 +229,9 @@ export function DataProvider({ children }) {
   const notify = useCallback(
     async (userIds, type, title, body, link, remarks) => {
       const list = Array.isArray(userIds) ? userIds : [userIds]
-      const records = (list.includes('*') ? ['*'] : list).map((userId) => ({
+      const active=await idb.getAll('users')
+      const ids=list.includes('*')?['*']:[...new Set(list)].filter(id=>active.some(u=>u.id===id&&u.status==='Active'&&notificationAllowed(u,type)))
+      const records = ids.map((userId) => ({
         id: uid('n'),
         userId,
         type,
@@ -283,95 +285,44 @@ export function DataProvider({ children }) {
     [broadcast]
   )
 
-  // ---------------- automatic follow-up engine ----------------
-  // Overdue observations automatically receive reminders (coordinator + audit
-  // lead, at most once every 3 days) and open observations overdue by 14+ days
-  // are automatically escalated to level 1 (once). Every automatic action is
-  // written to the communication log, the observation history, the activity
-  // trail and sends notifications - exactly like a manual action would.
-  const autoRanRef = useRef(false)
-  useEffect(() => {
-    if (!ready || autoRanRef.current || !data.observations.length || !data.users.length) return
-    autoRanRef.current = true
-    ;(async () => {
-      const now = Date.now()
-      for (const o of data.observations) {
-        try {
-          if (o.status === 'Resolved') continue
-          const overdueDays = Math.floor((now - new Date(o.dueDate).getTime()) / 86400000)
-          if (overdueDays < 3) continue
-          let current = o
-          const audit = data.audits.find((a) => a.id === o.auditId)
-          const coord = data.users.find((u) => u.role === 'coordinator' && u.departmentId === o.departmentId && u.status === 'Active')
-          const lead = audit ? data.users.find((u) => u.id === audit.leadAuditorId && u.status === 'Active') : null
-          const lastAuto = o.lastAutoReminderAt ? new Date(o.lastAutoReminderAt).getTime() : 0
-
-          // automatic reminder (3-day cooling period)
-          if (now - lastAuto > 3 * 86400000) {
-            const targets = [coord, lead].filter(Boolean).map((u) => ({ userId: u.id, name: u.name, role: u.role, email: u.email }))
-            if (targets.length) {
-              const remark = `Automatic reminder: response overdue by ${overdueDays} days (due ${fmtDate(o.dueDate)}).`
-              await dispatchComms(
-                { save, notify, sendEmail, currentUser: null },
-                {
-                  kind: 'Reminder', mode: 'Automatic', contextType: 'Observation', contextId: o.id,
-                  auditId: o.auditId, title: o.title, recipients: targets, remark,
-                  link: audit ? `#/audit/${o.auditId}` : '#/compliance',
-                  notifyTitle: `Automatic reminder: ${o.title}`,
-                  notifyBody: `${audit ? audit.code + ' · ' : ''}Response overdue by ${overdueDays} days — sent automatically by the system.`,
-                  fromOverride: { userId: 'system', name: 'System', role: 'system' },
-                  email: false
-                }
-              )
-              const upd = {
-                ...current,
-                remindersSent: (current.remindersSent || 0) + 1,
-                lastAutoReminderAt: todayISO(),
-                history: [...(current.history || []), { date: todayISO(), event: `Automatic reminder sent by the system to ${targets.map((t) => t.name).join(', ')} — response overdue by ${overdueDays} days` }]
-              }
-              current = upd
-              await save('observations', upd, { logAction: 'Automatic reminder sent', logDetail: `${o.title} — overdue by ${overdueDays} days`, logRemarks: remark })
-            }
-          }
-
-          // automatic escalation (once, level 1, 14+ days overdue, never escalated)
-          if (overdueDays >= 14 && !o.escalationLevel && !o.autoEscalatedAt) {
-            const escTargets = [coord, ...data.users.filter((u) => ['cao', 'director'].includes(u.role) && u.status === 'Active')]
-              .filter(Boolean)
-              .map((u) => ({ userId: u.id, name: u.name, role: u.role, email: u.email }))
-            const remark = `Automatic escalation: open observation overdue by ${overdueDays} days without a compliance response (due ${fmtDate(o.dueDate)}).`
-            if (escTargets.length) {
-              await dispatchComms(
-                { save, notify, sendEmail, currentUser: null },
-                {
-                  kind: 'Escalation', mode: 'Automatic', contextType: 'Observation', contextId: o.id,
-                  auditId: o.auditId, title: o.title, recipients: escTargets, remark,
-                  level: 1, escalatedTo: 'Department Director',
-                  link: audit ? `#/audit/${o.auditId}` : '#/compliance',
-                  notifyTitle: `Automatic escalation: ${o.title}`,
-                  notifyBody: `${audit ? audit.code + ' · ' : ''}Overdue by ${overdueDays} days — escalated to Level 1 (Department Director) automatically.`,
-                  fromOverride: { userId: 'system', name: 'System', role: 'system' },
-                  email: false
-                }
-              )
-              const upd = {
-                ...current,
-                status: 'Escalated',
-                escalationLevel: 1,
-                escalatedTo: 'Department Director',
-                escalatedAt: todayISO(),
-                escalationRemarks: remark,
-                autoEscalatedAt: todayISO(),
-                history: [...(current.history || []), { date: todayISO(), event: `Automatically escalated to Level 1 (Department Director) — overdue by ${overdueDays} days` }]
-              }
-              await save('observations', upd, { logAction: 'Automatic escalation', logDetail: `${o.title} → Level 1`, logRemarks: remark })
-            }
-          }
-        } catch (e) { /* keep the engine resilient */ }
-      }
-    })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, data.observations, data.users, data.audits])
+  // ---------------- transactional communications ----------------
+  const commitCommunication=useCallback(async options=>{
+    const store=options.contextType==='Audit'?'audits':'observations'
+    let applied=false
+    const result=await idb.guardedMutation(store,options.contextId,['users','rolePermissions','audits','commsLogs','notifications','activity','emailOutbox'],(old,rows,write)=>{
+      const plan=prepareDispatch(old,rows,{...options,email:config.emailSimulation},options.now??Date.now())
+      if(!plan){if(!old)throw new Error('Record unavailable.');return old}
+      applied=true;write('commsLogs',plan.log);write('activity',plan.activity)
+      plan.notices.forEach(n=>write('notifications',n));plan.emails.forEach(e=>write('emailOutbox',e))
+      return plan.next
+    })
+    if(applied){
+      const names=[store,'commsLogs','notifications','activity','emailOutbox']
+      const updates=await Promise.all(names.map(name=>idb.getAll(name)))
+      setData(d=>({...d,...Object.fromEntries(names.map((name,i)=>[name,updates[i]]))}))
+      names.forEach(broadcast)
+    }
+    return result
+  },[broadcast])
+  useEffect(()=>{
+    if(!ready||!currentUser)return
+    let running=false,cancelled=false
+    const run=async()=>{
+      if(running||cancelled)return;running=true
+      try{
+        const observations=await idb.getAll('observations'),now=Date.now()
+        for(const o of observations)for(const kind of autoEligibility(o,now)){
+          if(cancelled)return
+          await commitCommunication({kind,contextType:'Observation',contextId:o.id,mode:'Automatic',now})
+        }
+      }catch(e){if(currentUser.role==='admin'&&!cancelled)toast('Automatic follow-up failed; will retry. '+e.message,'error')}
+      finally{running=false}
+    }
+    run();const timer=setInterval(run,60000)
+    const visible=()=>{if(document.visibilityState==='visible')run()}
+    document.addEventListener('visibilitychange',visible)
+    return()=>{cancelled=true;clearInterval(timer);document.removeEventListener('visibilitychange',visible)}
+  },[ready,currentUser?.id,commitCommunication,toast])
 
   // ---------------- workspace data reset ----------------
   const resetWorkspaceData = useCallback(async () => {
@@ -421,7 +372,7 @@ export function DataProvider({ children }) {
     data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
-    sendEmail, toast, toasts,
+    sendEmail, commitCommunication, toast, toasts,
     resetWorkspaceData, wipeAllData, importData, exportData
   }
 

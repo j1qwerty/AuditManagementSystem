@@ -30,7 +30,7 @@ export const REVIEW_LEVEL_DEFAULTS = {
 }
 
 export default function AuditDetail({ id }) {
-  const { data, save, updateRecord, guardedRecord, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, toast } = useData()
+  const { data, save, updateRecord, guardedRecord, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, commitCommunication, toast } = useData()
   const audit = data.audits.find((a) => a.id === id)
   const [tab, setTab] = useTabMemory('overview')
   const [previewFile, setPreviewFile] = useState(null)
@@ -136,7 +136,7 @@ export default function AuditDetail({ id }) {
         <ObservationsTab
           audit={audit} observations={auditObservations} findings={auditFindings} data={data}
           canUpdate={can('observation.update')} canResolve={can('observation.resolve')} canEscalate={can('observation.escalate')}
-          canRemind={can('reminders.send')} save={save} notify={notify} sendEmail={sendEmail} currentUser={currentUser}
+          canRemind={can('reminders.send')} save={save} notify={notify} sendEmail={sendEmail} commitCommunication={commitCommunication} currentUser={currentUser}
           coordinatorId={coordinatorId} caoIds={caoIds} directorIds={directorIds} toast={toast} logActivity={logActivity}
           commsLogs={data.commsLogs}
         />
@@ -152,7 +152,7 @@ export default function AuditDetail({ id }) {
           audit={audit} reports={data.reports} canStart={can('audit.execute')} canSubmit={can('audit.submitReview')} canApprove={can('audit.approve')}
           canFinalise={can('audit.finalise')} canRemind={can('reminders.send')} mutate={mutate} currentUser={currentUser}
           directorIds={directorIds} caoIds={caoIds} notify={notify} toast={toast}
-          users={data.users} save={save} sendEmail={sendEmail} coordinatorId={coordinatorId}
+          users={data.users} save={save} sendEmail={sendEmail} commitCommunication={commitCommunication} coordinatorId={coordinatorId}
         />
       )}
       {tab === 'discussion' && (
@@ -965,7 +965,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
 /* ======================================================================== */
 /* Observations                                                              */
 /* ======================================================================== */
-function ObservationsTab({ audit, observations, findings, data, canUpdate, canResolve, canEscalate, canRemind, save, notify, sendEmail, currentUser, coordinatorId, caoIds, directorIds, toast, logActivity, commsLogs }) {
+function ObservationsTab({ audit, observations, findings, data, canUpdate, canResolve, canEscalate, canRemind, save, notify, sendEmail, commitCommunication, currentUser, coordinatorId, caoIds, directorIds, toast, logActivity, commsLogs }) {
   const [showAdd, setShowAdd] = useState(false)
   const [viewO, setViewO] = useState(null)
   const [remindO, setRemindO] = useState(null)
@@ -989,56 +989,15 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
   }
 
   // ---- manual reminder: remark + selected recipients, fully logged ----
-  const sendReminder = async ({ recipients, remark }) => {
-    const o = remindO
-    const names = recipients.map((r) => r.name).join(', ')
-    const upd = {
-      ...o, remindersSent: (o.remindersSent || 0) + 1, lastRemindedAt: new Date().toISOString(),
-      history: [...(o.history || []), { date: new Date().toISOString(), event: `Reminder #${(o.remindersSent || 0) + 1} sent by ${currentUser.name} to ${names} — remarks: ${remark}` }]
-    }
-    await save('observations', upd, { logAction: 'Sent reminder', logDetail: `${audit.code} — ${o.title} → ${names}`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Reminder', mode: 'Manual', contextType: 'Observation', contextId: o.id,
-        auditId: audit.id, title: o.title, recipients, remark,
-        link: `#/audit/${audit.id}`,
-        notifyTitle: `Reminder: ${o.title}`,
-        notifyBody: `${audit.code} · Response due ${fmtDate(o.dueDate)} — reminder from ${currentUser.name}.`
-      }
-    )
-    setRemindO(null); setViewO(upd)
-    toast(`Reminder sent to ${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'} and recorded in the log`)
+  const sendReminder=async({recipients,remark,operationId})=>{
+    const updated=await commitCommunication({kind:'Reminder',contextType:'Observation',contextId:remindO.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,operationId})
+    setRemindO(null);setViewO(updated);toast('Reminder recorded and notices delivered locally')
   }
 
   // ---- manual escalation: level + remark + selected recipients ----
-  const doEscalate = async ({ recipients, remark, level, altDept: ad }) => {
-    const o = escalateO
-    const lvl = level || escLevel
-    const levelLabel = ['', 'Department Director', 'Head of Department', 'Audit Director', 'Executive Board'][lvl] || `Level ${lvl}`
-    const names = recipients.map((r) => r.name).join(', ')
-    const upd = {
-      ...o,
-      status: 'Escalated',
-      escalationLevel: lvl,
-      escalatedTo: levelLabel,
-      escalatedAt: new Date().toISOString(),
-      escalationRemarks: remark,
-      history: [...(o.history || []), { date: new Date().toISOString(), event: `Escalated to Level ${lvl} (${levelLabel})${ad ? ` (parallel notice to ${ad})` : ''} by ${currentUser.name} — remarks: ${remark}` }]
-    }
-    await save('observations', upd, { logAction: 'Escalated observation', logDetail: `${audit.code} — ${upd.title} → Level ${lvl} (${levelLabel})`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Escalation', mode: 'Manual', contextType: 'Observation', contextId: o.id,
-        auditId: audit.id, title: o.title, recipients, remark, level: lvl, escalatedTo: levelLabel,
-        link: `#/audit/${audit.id}`,
-        notifyTitle: `Escalated to Level ${lvl}: ${o.title}`,
-        notifyBody: `${audit.code} · ${levelLabel}${ad ? ` · parallel notice: ${ad}` : ''} — by ${currentUser.name}.`
-      }
-    )
-    setEscalateO(null); setViewO(upd); setAltDept('')
-    toast('Escalation recorded, stakeholders notified and logged')
+  const doEscalate=async({recipients,remark,level,altDeptId,operationId})=>{
+    const updated=await commitCommunication({kind:'Escalation',contextType:'Observation',contextId:escalateO.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,level,altDeptId,operationId})
+    setEscalateO(null);setViewO(updated);setAltDept('');toast('Escalation recorded and notices delivered locally')
   }
 
   const doResolve = async (note) => {
@@ -1408,7 +1367,7 @@ function WpModal({ open, onClose, onSave, initial, audit, currentUser }) {
 /* ======================================================================== */
 /* Review                                                                    */
 /* ======================================================================== */
-function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalise, canRemind, mutate, currentUser, directorIds, caoIds, notify, toast, users, save, sendEmail, coordinatorId }) {
+function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalise, canRemind, mutate, currentUser, directorIds, caoIds, notify, toast, users, save, sendEmail, commitCommunication, coordinatorId }) {
   const [action, setAction] = useState(null) // {type, }
   const [remarks, setRemarks] = useState('')
   const [remindOpen, setRemindOpen] = useState(false)
@@ -1416,25 +1375,9 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
   const eligibleReports=eligibleIssuedReports(reports,audit.id)
 
   // ---- manual review reminder: remark + selected recipients, logged ----
-  const sendReviewReminder = async ({ recipients, remark }) => {
-    const names = recipients.map((r) => r.name).join(', ')
-    const updated = {
-      ...audit,
-      timeline: [...(audit.timeline || []), { date: new Date().toISOString(), by: currentUser.name, event: `Review reminder sent by ${currentUser.name} to ${names} — remarks: ${remark}` }]
-    }
-    await save('audits', updated, { logAction: 'Sent reminder', logDetail: `${audit.code} — review pending (${audit.status})`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Reminder', mode: 'Manual', contextType: 'Audit', contextId: audit.id,
-        auditId: audit.id, title: `${audit.code} — review reminder`, recipients, remark,
-        link: `#/audit/${audit.id}`,
-        notifyTitle: `Review reminder: ${audit.code}`,
-        notifyBody: `Audit is ${audit.status} — action requested by ${currentUser.name}.`
-      }
-    )
-    setRemindOpen(false)
-    toast(`Review reminder sent to ${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'}`)
+  const sendReviewReminder=async({recipients,remark,operationId})=>{
+    await commitCommunication({kind:'Reminder',contextType:'Audit',contextId:audit.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,operationId})
+    setRemindOpen(false);toast('Review reminder recorded locally')
   }
 
   const doAction = async (type) => {
