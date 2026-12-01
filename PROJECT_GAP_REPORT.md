@@ -921,6 +921,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### T01 · P1 · Replace the placeholder test command with a real first regression
 
+**Implementation status (1 December 2026):** Implemented the root/client test commands and seven-day duplicate regression in a dependency-free Node 22.16.0 harness, using the exact Git blobs of `ai.js` and `utils.js` at the base commit. `npm test` passed; intentionally changing the expected score from 35 to 36 exited 1; restored expectation passed again. Full Vite build and browser checks remain pending because the execution environment cannot resolve the npm registry or clone GitHub. No browser workspace was modified.
+
 **Depends on** None.
 
 **Evidence and impact.** Root `package.json` has a deliberately failing test script. `client/package.json` has no test command. `lib/ai.js` already imports successfully in Node without a browser.
