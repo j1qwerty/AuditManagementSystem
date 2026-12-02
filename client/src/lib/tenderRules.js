@@ -70,3 +70,30 @@ export function retentionProtected(doc,today=new Date().toISOString().slice(0,10
 export function validateRetentionChange(old,next,actor){
   if(actor.role!=='admin'&&(old.permanentRetention&&!next.permanentRetention||old.retentionUntil&&(!next.retentionUntil||next.retentionUntil<old.retentionUntil)))throw new Error('Only an administrator may shorten or remove a retention designation.')
 }
+
+export function fieldAssignment(audit,form,old,users){
+  const id=form.assignedTo||''
+  if(!id)return {assignedTo:'',assignedName:''}
+  const members=new Set([audit.leadAuditorId,...(audit.team||[]).map(t=>t.userId)])
+  const user=users.find(u=>u.id===id&&u.status==='Active')
+  if(id===old?.assignedTo&&(!members.has(id)||!user))return {assignedTo:id,assignedName:old.assignedName||''}
+  if(!members.has(id)||!user)throw new Error('Select an active audit team member.')
+  return {assignedTo:id,assignedName:user.name}
+}
+export function evidenceLocation(coords,at){
+  if(!coords)return null
+  const {latitude,longitude,accuracy}=coords
+  if(!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180||!Number.isFinite(accuracy)||accuracy<0||!Number.isFinite(Date.parse(at)))throw new Error('Location could not be validated.')
+  return {latitude,longitude,accuracy,capturedAt:at}
+}
+export function verifiedComplianceHistory(observations,now=new Date(),count=6){
+  const result=[]
+  for(let i=count-1;i>=0;i--){
+    const start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-i,1))
+    const end=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,1))
+    const cohort=observations.filter(o=>{const at=Date.parse(o.history?.[0]?.date||o.raisedDate);return Number.isFinite(at)&&at<end.getTime()})
+    const verified=cohort.filter(o=>o.status==='Resolved'&&o.complianceStatus==='Compliant'&&Number.isFinite(Date.parse(o.resolvedAt))&&Date.parse(o.resolvedAt)<end.getTime()).length
+    result.push({label:start.toLocaleString('en',{month:'short',timeZone:'UTC'}),value:cohort.length?Math.round(verified/cohort.length*100):null,verified,total:cohort.length})
+  }
+  return result
+}

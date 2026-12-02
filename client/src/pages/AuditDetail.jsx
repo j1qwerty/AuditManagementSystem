@@ -1,6 +1,6 @@
 import { RecoveryPanel, ComplianceResponsePanel, ResolutionForm } from '../components/ParaFollowup'
 import { resolveCompliance } from '../lib/paraRules.js'
-import { FINDING_CATEGORIES, PARA_EXAMPLES, methodChecklist, paraMetadata, observationSource } from '../lib/tenderRules.js'
+import { FINDING_CATEGORIES, PARA_EXAMPLES, methodChecklist, paraMetadata, observationSource, fieldAssignment, evidenceLocation } from '../lib/tenderRules.js'
 // Audit detail - the core workspace of the platform.
 // Tabs: Overview, Checklist, Evidence, Findings, Observations, Work Papers,
 // Review, Discussion. Every action is tracked in the audit timeline, the
@@ -382,10 +382,13 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
   const [showSaveTpl, setShowSaveTpl] = useState(false)
   const [catFilter, setCatFilter] = useState('all')
   const [statusF, setStatusF] = useState('all')
+  const [assigneeF,setAssigneeF]=useState('all')
+  const teamMembers=data.users.filter(u=>u.status==='Active'&&[audit.leadAuditorId,...(audit.team||[]).map(t=>t.userId)].includes(u.id))
 
   const items = (audit.checklist || [])
     .filter((c) => catFilter === 'all' || c.category === catFilter)
     .filter((c) => statusF === 'all' || c.status === statusF)
+    .filter(c=>assigneeF==='all'||(c.assignedTo||'unassigned')===assigneeF)
   const categories = Array.from(new Set((audit.checklist || []).map((c) => c.category)))
   const methodTemplate=methodChecklist(audit.auditMode)
   const templates = [...(methodTemplate?[methodTemplate]:[]),...(data.checklistTemplates||[])]
@@ -399,7 +402,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
     try{await mutate(latest=>{
       const list=latest.checklist||[],old=list.find(c=>c.id===item.id),original=(audit.checklist||[]).find(c=>c.id===item.id)
       if(JSON.stringify(old)!==JSON.stringify(original))throw new Error('Checklist item changed. Reopen the editor.')
-      const next=checklistFields(old,item,currentUser)
+      const next={...checklistFields(old,item,currentUser),...fieldAssignment(latest,item,old,data.users)}
       return {checklist:old?list.map(c=>c.id===item.id?next:c):[...list,next]}
     },'Checklist item saved — '+item.item,'Saved checklist item')}catch(error){toast(error.message,'error');return}
     setShowItem(null);toast('Checklist saved')
@@ -440,6 +443,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
             <option value="all">All statuses</option>
             {['Pending', 'In Progress', 'Completed', 'N/A'].map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
+          <select className="select" aria-label="Checklist assignee" style={{width:'auto'}} value={assigneeF} onChange={e=>setAssigneeF(e.target.value)}><option value="all">All assignees</option><option value="unassigned">Unassigned</option>{teamMembers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
         </div>
         {canEdit && (
           <div className="flex" style={{ gap: 8 }}>
@@ -462,7 +466,8 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
                 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{c.item}</span>
               </div>
               {c.notes && <div className="muted small mt-1">{c.notes}</div>}
-              {c.completedBy && <div className="muted tiny mt-1">Completed by {c.completedBy} · {fmtRelative(c.completedAt)}</div>}
+              {c.assignedTo&&<div className="muted tiny mt-1">Assigned to {c.assignedName||c.assignedTo}{!teamMembers.some(u=>u.id===c.assignedTo)&&' (former / inactive member)'}</div>}
+               {c.completedBy && <div className="muted tiny mt-1">Completed by {c.completedBy} · {fmtRelative(c.completedAt)}</div>}
             </div>
             <div className="flex" style={{ gap: 6, flexShrink: 0 }}>
               {canEdit && (
@@ -517,6 +522,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
         item={showItem && showItem.item}
         mode={showItem && showItem.mode}
         categories={categories}
+        teamMembers={teamMembers}
         onSave={saveItem}
       />
 
@@ -526,7 +532,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
   )
 }
 
-function ItemModal({ open, onClose, item, mode, categories, onSave }) {
+function ItemModal({ open, onClose, item, mode, categories, teamMembers, onSave }) {
   const [form, setForm] = useState(null)
   useEffect(() => { if (item) setForm({ ...item }) }, [item])
   if (!open || !form) return null
@@ -555,6 +561,8 @@ function ItemModal({ open, onClose, item, mode, categories, onSave }) {
           </select>
         </div>
         <div className="field span-all">
+          <label>Assigned auditor (optional)</label><select className="select" value={form.assignedTo||''} onChange={e=>set('assignedTo',e.target.value)}><option value="">Unassigned</option>{teamMembers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}{form.assignedTo&&!teamMembers.some(u=>u.id===form.assignedTo)&&<option value={form.assignedTo}>{form.assignedName||form.assignedTo} (former member)</option>}</select>
+        </div><div className="field span-all">
           <label>Verification item <span className="req">*</span></label>
           <textarea className="textarea" value={form.item} onChange={(e) => set('item', e.target.value)} placeholder="What must be verified during the audit?" />
         </div>
@@ -597,14 +605,14 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
   const [showAdd, setShowAdd] = useState(false)
   const [editEv, setEditEv] = useState(null)
 
-  const addEvidence = async ({ name, description, blob }) => {
+  const addEvidence = async ({ name, description, blob, location }) => {
     const fileId = uid('evf')
     if(blob)try{validateAttachment(blob,config.maxUploadMb)}catch(e){toast(e.message,'error');return}
     const ev = {
       id: uid('ev'), name, type: blob ? blob.type : 'text/plain',
       size: blob ? blob.size : 0,
       uploadedBy: currentUser.name, uploadedAt: new Date().toISOString(),
-      description, fileId: blob ? fileId : null
+      description, location, fileId: blob ? fileId : null
     }
     try{await mutate(latest=>({evidence:[...(latest.evidence||[]),ev]}), `Evidence uploaded — ${name}`, 'Uploaded evidence', { body: `New evidence "${name}" added to ${audit.code}.` },blob?(_latest,_changes,_rows,write)=>write('files',{id:fileId,name:blob.name||name,blob}):null)}catch(e){toast(e.message||'Upload failed. Retry.','error');return}
     setShowAdd(false)
@@ -655,6 +663,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
                   </div>
                 </div>
                 <p className="small" style={{ color: 'var(--text-2)', margin: '8px 0 10px', minHeight: 34 }}>{ev.description || <span className="muted">No description</span>}</p>
+                {ev.location&&<p className="small muted">Device location: {ev.location.latitude.toFixed(5)}, {ev.location.longitude.toFixed(5)} · accuracy ±{Math.round(ev.location.accuracy)} m · {fmtDateTime(ev.location.capturedAt)}</p>}
                 <div className="flex" style={{ gap: 6 }}>
                   {ev.fileId && <button className="btn btn-secondary btn-sm" onClick={() => onPreview(ev)}>👁 Preview</button>}
                   {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditEv(ev)}>✎ Edit</button>}
@@ -698,7 +707,10 @@ function EvidenceModal({ open, onClose, onSave }) {
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [file, setFile] = useState(null)
-  useEffect(() => { if (open) { setName(''); setDesc(''); setFile(null) } }, [open])
+  const [location,setLocation]=useState(null),[locBusy,setLocBusy]=useState(false),[locError,setLocError]=useState('')
+  const locationRequest=useMemo(()=>({generation:0}),[])
+  useEffect(()=>{locationRequest.generation++;if(open){setName('');setDesc('');setFile(null);setLocation(null);setLocBusy(false);setLocError('')}return()=>{locationRequest.generation++}},[open,locationRequest])
+  const capture=()=>{if(!navigator.geolocation){setLocError('Location is unavailable in this browser.');return}const request=++locationRequest.generation;setLocBusy(true);setLocError('');navigator.geolocation.getCurrentPosition(p=>{if(request!==locationRequest.generation)return;try{setLocation(evidenceLocation(p.coords,new Date(p.timestamp).toISOString()))}catch(e){setLocError(e.message)}finally{setLocBusy(false)}},()=>{if(request!==locationRequest.generation)return;setLocError('Location could not be captured. You can still upload evidence.');setLocBusy(false)},{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
 
   const pick = (e) => {
     const f = e.target.files && e.target.files[0]
@@ -712,7 +724,7 @@ function EvidenceModal({ open, onClose, onSave }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: desc, blob: file })}>
+          <button className="btn btn-primary" disabled={!name.trim()||locBusy} onClick={() => onSave({ name: name.trim(), description: desc, blob: file,location })}>
             Upload to Evidence Store
           </button>
         </>
@@ -725,6 +737,8 @@ function EvidenceModal({ open, onClose, onSave }) {
           {file && <span className="help">{file.name} · {fmtBytes(file.size)}</span>}
         </div>
         <div className="field span-all">
+          <label>Field location (optional)</label><p className="help">Capture only with consent. The browser location is saved with this evidence locally; it is not independently verified.</p><div className="flex" style={{gap:8,flexWrap:'wrap'}}><button className="btn btn-secondary" disabled={locBusy} onClick={capture}>{locBusy?'Capturing…':'Capture current location'}</button>{location&&<button className="btn btn-secondary" onClick={()=>setLocation(null)}>Remove location</button>}</div>{location&&<p className="small">{location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · ±{Math.round(location.accuracy)} m</p>}{locError&&<p className="small" role="status">{locError}</p>}
+        </div><div className="field span-all">
           <label>Evidence name <span className="req">*</span></label>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasury reconciliation Q2 — Sitapur" />
         </div>
