@@ -675,7 +675,7 @@ export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded 
           const record = await idb.get('files', fileId)
           if (cancelled) return
           if (!record?.blob) { setLoaded({ fileId, name, error: true }); return }
-          const content = await classifyPreview(record.blob, name)
+          const content = await classifyPreview(record.blob, record.name||name)
           if (cancelled) return
           objectUrl = URL.createObjectURL(record.blob)
           setLoaded({ fileId, name, downloadName:record.name||name, blob: record.blob, url: objectUrl, ...content })

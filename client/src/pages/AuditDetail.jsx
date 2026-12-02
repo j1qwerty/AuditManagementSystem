@@ -72,7 +72,7 @@ export default function AuditDetail({ id }) {
       if (typeof patch !== 'function' && Object.keys(changes).some(key => JSON.stringify(latest[key]) !== JSON.stringify(audit[key]))) throw new Error('This audit changed in another tab. Refresh the form before saving.')
       if(fileOps)fileOps(latest,changes,rows,write)
       return {...latest,...changes,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:currentUser.name,userId:currentUser.id}]}
-    }, { logAction: action, logDetail: `${audit.code} — ${event}` })
+    }, { logAction: action, logDetail: `${audit.code} — ${event}`, logRemarks:extraNotify?.remarks })
     if (extraNotify) await notifyTeam(`${audit.code}: ${event}`, extraNotify.body || event, extraNotify.remarks, extraNotify.to || [])
     return updated
   }
@@ -614,7 +614,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
   const [busy,setBusy]=useState(false)
   useEffect(()=>{let active=true;const ids=[...new Set((audit.evidence||[]).flatMap(evidenceFileIds))];const check=async()=>{const pairs=await Promise.all(ids.map(async id=>{try{const record=await idb.get('files',id);return [id,record?.blob instanceof Blob?'present':'missing']}catch{return [id,'error']}}));if(active)setAvailability(Object.fromEntries(pairs))};check();window.addEventListener('focus',check);return()=>{active=false;window.removeEventListener('focus',check)}},[audit.evidence,refresh])
   const download=async(fileId,name)=>{try{await downloadEvidence(await idb.get('files',fileId),name)}catch(e){toast(e.message,'error');setRefresh(v=>v+1)}}
-  const replace=async()=>{if(busy||!replacement?.file)return;setBusy(true);try{const {evidence, file, remark}=replacement;validateAttachment(file,config.maxUploadMb);const id=uid('evf'),now=new Date().toISOString();await mutate((latest,rows)=>{const old=latest.evidence.find(e=>e.id===evidence.id);return {evidence:latest.evidence.map(e=>e.id===evidence.id?reuploadEvidence(old,evidence,file,currentUser,id,remark,rows.files,now):e)}}, 'Evidence re-uploaded: '+evidence.name, 'Re-uploaded evidence',{body:'New evidence version for '+evidence.name,remarks:remark.trim()},(_latest,_changes,_rows,write)=>write('files',{id,name:file.name,blob:file}));setReplacement(null);toast('Evidence version uploaded')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
+  const replace=async()=>{if(busy||!replacement?.file)return;setBusy(true);try{const {evidence, file, remark}=replacement;validateAttachment(file,config.maxUploadMb);const id=uid('evf'),now=new Date().toISOString();await mutate((latest,rows)=>{const old=latest.evidence.find(e=>e.id===evidence.id);const updated=reuploadEvidence(old,evidence,file,currentUser,id,remark,rows.files,now);return {evidence:latest.evidence.map(e=>e.id===evidence.id?updated:e)}}, 'Evidence re-uploaded: '+evidence.name, 'Re-uploaded evidence',{body:'New evidence version for '+evidence.name,remarks:remark.trim()},(_latest,_changes,_rows,write)=>write('files',{id,name:file.name,blob:file}));setReplacement(null);toast('Evidence version uploaded')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
 
   const addEvidence = async ({ name, description, blob, location }) => {
     const fileId = uid('evf')

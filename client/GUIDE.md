@@ -38,7 +38,7 @@ The engagement registry: search, filter by status/type/department, sort any colu
 
 ### Audit Workspace (core)
 
-Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (real attachments, description, optional consent-based browser location, opt-in OpenStreetMap preview (coordinates are sent to the provider), preview/download), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen.
+Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (real attachments, description, optional consent-based browser location, opt-in OpenStreetMap preview (coordinates are sent to the provider), direct download, expandable preview, missing-file warning, versioned re-upload with remarks and version history), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen.
 
 ### Findings Registry
 

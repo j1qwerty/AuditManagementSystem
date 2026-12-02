@@ -805,6 +805,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 }
 
 /* Wide document preview, retaining the same safe preview renderer. */
+.modal-backdrop:has(> .modal.preview-expanded) {padding:3vh 2vw;}
 .modal.preview-expanded {width:96vw;max-width:96vw;height:94vh;max-height:94vh;}
 .modal.preview-expanded .modal-body {flex:1;min-height:0;}
 .modal.preview-expanded .preview-frame iframe {height:calc(94vh - 150px);min-height:200px;}
