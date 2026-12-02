@@ -10,7 +10,8 @@ import {
   Badge, DataTable, PageHead, Modal, Tabs, StatCard, ConfirmDialog, InfoTip, Empty, SectionTitle, IconActionMenu, MenuButton, PrintButton
 } from '../components/ui'
 import { uid, fmtDate, fmtDateTime } from '../lib/utils'
-import { printDocument, exportWord, exportXLSX } from '../lib/exporters'
+import { printDocument, exportWord } from '../lib/exporters'
+import { downloadReportWorkbook } from '../lib/reportWorkbook.js'
 import { buildReportBody } from '../lib/reportBody'
 import { transitionReport, reviseReport } from '../lib/reportWorkflow.js'
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text'
@@ -82,17 +83,7 @@ export default function Reports() {
   const exportPdf = (r) => printDocument(r.title, reportBody(r))
   const exportDoc = (r) => exportWord(r.title.replace(/[^\w -]/g, ''), r.title, reportBody(r))
 
-  const exportExcel = r => {
-    const html = new DOMParser().parseFromString(reportBody(r), 'text/html')
-    const rows=[]
-    for(const node of html.body.querySelectorAll('h1,h2,p,li,tr,.meta,.box')) {
-      if(node.closest('tr') && node.tagName!=='TR')continue
-      if(node.tagName==='TR')rows.push([...node.cells].map(cell=>cell.textContent.trim()))
-      else rows.push([node.textContent.trim()])
-    }
-    const width=Math.max(1,...rows.map(row=>row.length))
-    exportXLSX('audit-report-'+r.id,rows,Array.from({length:width},(_,i)=>i===0?'Report content':'Column '+(i+1)),'Audit report')
-  }
+  const exportExcel = r => {try{downloadReportWorkbook(r,data,currentUser)}catch(error){toast(error.message,'error')}}
   const saveRevision=async()=>{if(revisionBusy)return;setRevisionBusy(true);try{const updated=await guardedRecord('reports',revision.id,['users','rolePermissions'],(old,rows)=>{const actor=requireAction(rows,currentUser.id,'report.create');if(!old)throw new Error('Report not found.');assertScope(actor,old);return reviseReport(old,revision,actor)},{logAction:'Revised report draft',logDetail:revision.title});setRevision(null);setViewReport(updated);toast('Draft revised')}catch(e){toast(e.message,'error')}finally{setRevisionBusy(false)}}
 
   const tabs = [
