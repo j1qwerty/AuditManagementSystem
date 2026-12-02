@@ -61,7 +61,9 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
       if (el && (!needEnabled || enabled(el))) return el
       await wait(100); remaining -= 100
     }
-    throw new Error('Could not find ' + (spec.text || spec.label || spec.q) + ' in the current screen')
+    const root=doc(), candidate=root&&locate(root,spec)
+    const screen=normalize(root?.querySelector('.page-content')?.innerText).slice(-1000)
+    throw new Error((candidate&&!enabled(candidate)?'Control is disabled: ':'Could not find ') + (spec.text || spec.label || spec.q) + '. Screen: '+screen)
   }
   async function highlight(el) {
     clearHighlight()
