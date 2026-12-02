@@ -22,7 +22,7 @@ test('each selected demo completes alone in a fresh browser workspace',{timeout:
     await page.goto(url+'/?demoTest=1#/login')
     await page.locator('.role-chip').filter({hasText:'Arjun Verma'}).click()
     await page.waitForURL(u=>u.hash==='#/dashboard')
-    await page.goto(url+'/?demoTest=1#/guide?tab=flows',{waitUntil:'networkidle'})
+    await page.goto(url+'/?demoTest=1&guideTest=1#/guide?tab=flows',{waitUntil:'networkidle'})
     await page.locator('[data-demo-workflow="'+id+'"]').click()
     const dialog=page.locator('[data-demo-status]')
     let last=''
