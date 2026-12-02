@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import { DEMO_ORDER } from '../src/lib/demoSteps.js'
 const base='http://127.0.0.1:4179'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
-test('all workflow demos execute in order and do not modify the original workspace', {timeout:300000}, async()=>{
+test('all workflow demos execute in order and do not modify the original workspace', {timeout:600000}, async()=>{
   const vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4179','--strictPort'],{cwd:new URL('..',import.meta.url),stdio:'inherit'})
   let browser
   try {
@@ -38,13 +38,13 @@ test('all workflow demos execute in order and do not modify the original workspa
     const frameEl=page.locator('iframe[title="Isolated workflow demo workspace"]')
     const frame=await frameEl.elementHandle().then(h=>h.contentFrame())
     let last=''
-    for(let i=0;i<270;i++) {
+    for(let i=0;i<570;i++) {
       const status=await dialog.getAttribute('data-demo-status')
       const message=await page.locator('[data-demo-message]').innerText()
       if(message!==last) { console.log(message); last=message }
       if(status==='error') throw Error(message)
       if(status==='complete') break
-      if(i===269) throw Error('Demo sequence did not finish: '+message)
+      if(i===569) throw Error('Demo sequence did not finish: '+message)
       await sleep(1000)
     }
     assert.equal(await dialog.getAttribute('data-demo-status'),'complete')
@@ -60,7 +60,13 @@ test('all workflow demos execute in order and do not modify the original workspa
       db.close()
       return data
     })
-    assert(sample.audits.some(a=>a.title==='Demo financial audit'))
+    assert(sample.audits.some(a=>a.title==='Demo financial audit'&&a.auditMode==='Post-audit'))
+    const linked=sample.audits.find(a=>a.title==='Demo linked pre-audit'); assert(linked?.unitId&&linked?.studyId&&linked.auditMode==='Pre-audit')
+    const hfw=sample.departments.find(d=>d.id==='d_hfw'); assert(hfw.systemStudies.some(s=>s.process==='Demo treasury verification study'&&s.status==='Approved'))
+    assert(sample.findings.some(f=>f.recoveries?.some(r=>r.reference==='DEMO-REC-01'&&r.amount===25000)))
+    assert(sample.observations.some(o=>o.complianceStatus==='Partially Compliant'&&o.decisionReference==='DEMO-DEC-01'))
+    assert(sample.transactions.some(t=>t.refNo==='DEMO-FEED-01'))
+    assert(sample.documents.some(d=>d.recordReference==='DEMO-RECORD-01'&&d.permanentRetention&&!d.archivedAt))
     assert(sample.audits.find(a=>a.id==='a1').checklist.some(c=>c.item==='Demo verification of supporting vouchers'&&c.status==='Completed'))
     assert(sample.audits.find(a=>a.id==='a1').evidence.some(e=>e.name==='demo-evidence.txt'))
     assert(sample.findings.some(f=>f.title.startsWith('Demo finding')&&f.status==='Under Review'&&f.responses.length))
@@ -69,7 +75,7 @@ test('all workflow demos execute in order and do not modify the original workspa
     assert(sample.commsLogs.some(l=>l.kind==='Escalation'&&l.remark.includes('tender verification')))
     assert.equal(sample.audits.find(a=>a.id==='a12').status,'Closed')
     assert(sample.audits.find(a=>a.id==='a12').workpapers.some(w=>w.title==='Demo supporting working paper'&&w.status==='Approved'))
-    assert(sample.reports.some(r=>r.title==='Demo detailed audit report'&&r.status==='Final'))
+    assert(sample.reports.some(r=>r.title==='Demo detailed audit report'&&r.status==='Final'&&r.version===2))
     assert(sample.transactions.some(t=>t.anomalyReview?.note==='Sample payment requires further verification.'))
     assert(sample.teams.some(t=>t.name==='Demo financial audit team'&&t.status==='Inactive'))
     assert(sample.departments.some(d=>d.name==='Demo Records Department'&&d.status==='Inactive'))

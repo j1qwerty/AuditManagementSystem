@@ -1,11 +1,13 @@
 name: Workflow demo browser test
 on:
+  push:
+    branches: [gap]
   pull_request:
   workflow_dispatch:
 jobs:
   workflow-demos:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: client

@@ -24,6 +24,10 @@ const close = () => ({...c('.modal-close', null, modal),message:'Close the detai
 const recipient = (label, value = true) => ({kind:'check', target:target('input[type=checkbox]',null,{q:'.recipient-row',text:label,scope:modal}),value,message:'Select recipient group: '+label})
 const filter = (value, option) => ({kind:'select',target:{q:'select',scope:main,hasOption:option},value,message:'Filter by '+value})
 const remarks = (value) => f('textarea', value, modal, 'Record remarks: ' + value)
+const byId = (id,value) => f('#'+id,value,modal)
+const fileJSON = (name,value) => ({...file(name),content:JSON.stringify(value),mime:'application/json'})
+const unitName = 'Demo District Office', studyName = 'Demo treasury verification study', retainedName = 'Demo retained audit record'
+const reportClose = 'Demo issued irrigation report'
 const file = (name) => ({ kind: 'file', target: target('input[type=file]', null, modal), value: name, message: 'Attach the sample file ' + name })
 const checked = (q, value, scope = modal) => ({ kind: 'check', target: target(q, null, scope), value, message: (value ? 'Select ' : 'Clear ') + q })
 const person = (name) => c('.picker-row', name, modal)
@@ -37,12 +41,20 @@ const dept = 'Demo Records Department'
 const user = 'Demo Audit Officer'
 const senior = 'Priya Yadav', cao = 'Rajesh Kumar Singh', coord = 'Sunita Devi', admin = 'Arjun Verma', director = 'Dr. Meena Sharma'
 const hfw = 'Financial Audit of Health & Family Welfare', irrigation = 'Compliance Audit of Contractor Payments & Bank Guarantees'
-export const DEMO_ORDER = ['plan-audit','execute-audit','finding-compliance','reminders-escalations','coordinator','review-approve','reports','flagged-payments','teams-departments','users-permissions','documents-messages','discussion']
+export const DEMO_ORDER = ['system-study','plan-audit','execute-audit','finding-compliance','para-followup','reminders-escalations','coordinator','review-approve','reports','flagged-payments','transaction-import','teams-departments','users-permissions','documents-messages','discussion']
 export const DEMOS = {
+  'system-study': () => [
+    role(admin), nav('/departments','Departments'), find('Health & Family Welfare'), action('Health & Family Welfare','Open profile'), b('+ Add unit',main), byId('unit-name',unitName), byId('unit-district','Lucknow'), byId('unit-staffCount','10'), b('Save unit'), show(unitName,'tr'), b('Open system studies',main),
+    role(senior), nav('/departments','Departments'), find('Health & Family Welfare'), action('Health & Family Welfare','Open profile'), b('Open system studies',main), b('+ New process study',main), sel('Unit',unitName), byId('study-process',studyName), byId('study-owner','Treasury'), byId('study-current','Manual verification'), byId('study-target','Digital verification'), byId('study-gap','No shared status'), byId('study-risk','Duplicate payments'), byId('study-control','Voucher check'), byId('study-recommendation','Independent review'), byId('study-integration','Local exchange'), byId('study-reference','DEMO-STUDY'), sel('Control assessment','Partially effective'), b('Save draft'), b('Submit for review',main), show('In Review','.badge'),
+    role(admin), nav('/departments','Departments'), find('Health & Family Welfare'), action('Health & Family Welfare','Open profile'), b('Open system studies',main), b('Return for correction',main), byId('study-note','Clarify the process owner.'), b('Confirm'), show('Draft','.badge'),
+    role(senior), nav('/departments','Departments'), find('Health & Family Welfare'), action('Health & Family Welfare','Open profile'), b('Open system studies',main), b('Edit',main), byId('study-owner','District Treasury'), b('Save draft'), b('Submit for review',main), show('In Review','.badge'),
+    role(admin), nav('/departments','Departments'), find('Health & Family Welfare'), action('Health & Family Welfare','Open profile'), b('Open system studies',main), b('Approve',main), byId('study-note','Accepted for planning.'), b('Confirm'), show('Approved','.badge'),
+    nav('/planning','Audit Planning'), b('+ Plan New Audit',main), input('Audit title','Demo linked pre-audit'), sel('Audit method','Pre-audit'), sel('Department','Health & Family Welfare'), sel('Office / unit',unitName), sel('Approved system study',studyName), sel('Lead auditor','Priya Yadav'), b('Add to Plan'), find('Demo linked pre-audit'), show('Demo linked pre-audit','tr')
+  ],
   'plan-audit': () => [
     role(cao), nav('/planning','Audit Planning'), tab('Annual Plan'),
     show('Annual Plan', '.tab'), b('+ Plan New Audit', main),
-    input('Audit title','Demo financial audit'), sel('Audit type','Financial'), sel('Department','Health & Family Welfare'), sel('Priority','High'),
+    input('Audit title','Demo financial audit'), sel('Audit type','Financial'), sel('Audit method','Post-audit'), sel('Department','Health & Family Welfare'), sel('Priority','High'),
     input('Start date',new Date().toISOString().slice(0,10)), input('Duration','30'), input('Budget','10'),
     sel('Load from team','Financial Audit Team A'), b('Add to Plan'),
     find('Demo financial audit'), show('Demo financial audit','tr'), tab('Calendar'),
@@ -51,7 +63,7 @@ export const DEMOS = {
   'execute-audit': () => [
     role(senior), ...audit(), tab('Checklist'), b('Apply Template',main),
     c('button','Append',{q:'.demo-template',text:'Financial',scope:modal}),
-    b('+ Add Item',main), f('textarea[placeholder^="What must"]','Demo verification of supporting vouchers'), b('Save Item'),
+    b('+ Add Item',main), f('textarea[placeholder^="What must"]','Demo verification of supporting vouchers'), sel('Assigned auditor','Priya Yadav'), b('Save Item'),
     select('.check-status-btn','Completed',{q:'.check-item',text:'Demo verification of supporting vouchers',scope:main}),
     select('.check-status-btn','In Progress',main), tab('Overview'), tab('Evidence'), b('+ Upload Evidence',main),
     file('demo-evidence.txt'), f('textarea','Sample verification of vouchers for the current period.'), b('Upload to Evidence Store'),
@@ -60,11 +72,16 @@ export const DEMOS = {
   'finding-compliance': () => [
     role(senior), ...audit(), tab('Findings'), b('+ Raise Finding',main),
     f('input[placeholder^="Short, factual"]',finding), sel('Severity','High'), sel('Category','Compliance'),
-    f('input[type=number]','25'), f('input[type=date]',due()), remarks('Sample exception: the verification register was not produced.'), b('Raise Finding'),
+    f('input[type=number]','25'), f('input[type=date]',due()), input('Audit para / objection reference','DEMO-PARA-01'), input('Applicable rule / evidence reference','Demo voucher reference'), input('Recommendation / corrective action','Maintain verification register','textarea'), input('Description','Sample exception: the verification register was not produced.','textarea'), b('Raise Finding'),
     role(coord), nav('/findings','Findings Registry'), find(finding), c('tr',finding,main), b('Submit Department Response'), remarks('The register has been requested from the department.'), b('Submit Response'), close(),
     role(senior), nav('/findings','Findings Registry'), find(finding), c('tr',finding,main), b('Mark Under Review'), remarks('Response received; supporting records are awaited.'), b('Confirm'),
     ...audit(), tab('Observations'), b('+ Raise Observation',main), f('input[placeholder^="Requirement"]',obs), f('input[placeholder^="e.g. Financial Rules"]','Financial Rules 2017 Rule 149'), f('input[type=date]',due()),
     sel('Link to finding',finding), b('Raise Observation'), nav('/compliance','Compliance Tracking'), tab('Open'), find(obs), show(obs,'tr')
+  ],
+  'para-followup': () => [
+    role(senior), nav('/findings','Findings Registry'), find('Unspent balance of'), c('tr','Unspent balance of',main), b('+ Record recovery'), byId('recovery-amount','25000'), byId('recovery-ref','DEMO-REC-01'), byId('recovery-note','Verified sample treasury receipt.'), b('Record'), show('DEMO-REC-01','div,td',modal), close(),
+    role(coord), nav('/compliance','Compliance Tracking'), tab('Open'), find('Quality testing before payment for medicines'), action('Quality testing before payment for medicines','View details'), b('Submit compliance response'), byId('compliance-response','Verification report submitted by the department.'), byId('compliance-ref','DEMO-COMP-01'), b('Submit'), close(),
+    role(cao), nav('/compliance','Compliance Tracking'), tab('Open'), find('Quality testing before payment for medicines'), action('Quality testing before payment for medicines','Resolve'), select('#resolution-result','Partially Compliant'), byId('resolution-note','Independent verification completed; remaining exceptions noted.'), byId('resolution-ref','DEMO-DEC-01'), b('Confirm resolution'), tab('Resolved'), find('Quality testing before payment for medicines'), show('Quality testing before payment for medicines','tr')
   ],
   'reminders-escalations': () => [
     role(cao), nav('/compliance','Compliance Tracking'), tab('Open'),
@@ -81,27 +98,36 @@ export const DEMOS = {
     role(coord), show('Sunita','h1,h2,h3'), c('button[title="Notifications"]'), c('button[title="Notifications"]'),
     nav('/findings','Findings Registry'), find('Payments to medicine suppliers'), c('tr','Payments to medicine suppliers',main),
     b('Submit Department Response'), remarks('Quality testing reports are being collected for submission.'), b('Submit Response'), close(),
-    nav('/compliance','Compliance Tracking'), tab('Open'), find('Quality testing before payment for medicines'), action('Quality testing before payment for medicines','View details'), close(), tab('Communication Log')
+    nav('/compliance','Compliance Tracking'), tab('Open'), find('Physical verification of stores and equipment'), action('Physical verification of stores and equipment','View details'), close(), tab('Communication Log')
   ],
   'review-approve': () => [
-    role(senior), ...audit(irrigation), tab('Work Papers'), b('+ New Work Paper',main), f('input[placeholder^="e.g. Sampling"]','Demo supporting working paper'), remarks('Verification notes prepared for quality review.'), b('Save'), find('Demo supporting working paper'), action('Demo supporting working paper','Submit for review'), remarks('Ready for review.'), b('Confirm'), tab('Review'), b('Send Review Reminder',main), ...reminder('Work papers are ready for quality review.'),
-    role(cao), ...audit(irrigation), tab('Work Papers'), find('Demo supporting working paper'), action('Demo supporting working paper','Approve'), remarks('Reviewed the supporting working papers.'), b('Confirm'), tab('Review'), b('Approve Audit',main), remarks('Quality review complete.'), b('Confirm'),
-    role(director), ...audit(irrigation), tab('Review'), b('Finalise & Issue',main), remarks('Approved for final issue.'), b('Confirm'), tab('Overview'), show('Closed','.badge',main)
+    role(cao), ...audit(irrigation), tab('Review'), b('Request Changes',main), remarks('Add supporting working paper and verify evidence.'), b('Confirm'),
+    role(senior), ...audit(irrigation), tab('Work Papers'), b('+ New Work Paper',main), f('input[placeholder^="e.g. Sampling"]','Demo supporting working paper'), remarks('Verification notes prepared for quality review.'), b('Save'), find('Demo supporting working paper'), action('Demo supporting working paper','Submit for review'), remarks('Ready for review.'), b('Confirm'),
+    tab('Evidence'), b('+ Upload Evidence',main), file('demo-review-evidence.txt'), input('Description','Supporting review documentation.','textarea'), b('Upload to Evidence Store'), tab('Review'), b('Send Review Reminder',main), ...reminder('Work papers are ready for quality review.'),
+    role(cao), ...audit(irrigation), tab('Work Papers'), find('Demo supporting working paper'), action('Demo supporting working paper','Review'), remarks('Reviewed supporting working paper.'), b('Confirm'), action('Demo supporting working paper','Approve'), remarks('Approved supporting working paper.'), b('Confirm'),
+    role(senior), ...audit(irrigation), tab('Review'), b('Submit for Review',main), remarks('Corrections completed.'), b('Confirm'),
+    role(cao), ...audit(irrigation), tab('Review'), b('Approve Audit',main), remarks('Quality review complete.'), b('Confirm'),
+    nav('/reports','Reports'), tab('Reports'), b('+ Generate Report',main), select('select','a12',field('Audit')), select('select','tpl2',field('Template')), input('Report title',reportClose), remarks('Final audit report for issue.'), b('Generate Draft'), close(), find(reportClose), action(reportClose,'Send for review'), remarks('Ready for independent review.'), b('Confirm'),
+    role(admin), nav('/reports','Reports'), tab('Reports'), find(reportClose), action(reportClose,'Approve'), remarks('Independent review complete.'), b('Confirm'),
+    role(director), nav('/reports','Reports'), tab('Reports'), find(reportClose), action(reportClose,'Mark final'), remarks('Issued by director.'), b('Confirm'), ...audit(irrigation), tab('Review'), b('Finalise & Issue',main), sel('Issued report',reportClose), remarks('Closed against issued report.'), b('Confirm'), tab('Overview'), show('Closed','.badge',main)
   ],
   'reports': () => [
     role(cao), nav('/reports','Reports'), tab('Templates'), c('button','Edit',card('Detailed Audit Report')), c('button[title="Move down"]',null,modal),
     c('[data-demo-accent="#0f9d6e"]',null,modal), c('label.checkbox-row','Include table of contents',modal), b('Save Template'),
-    tab('Reports'), b('+ Generate Report',main), select('select','a1',field('Audit')), select('select','tpl2',field('Template')), input('Report title',report), remarks('Demo audit report summarising findings and evidence.'), b('Generate Draft'),
+    tab('Reports'), b('+ Generate Report',main), select('select','a1',field('Audit')), select('select','tpl2',field('Template')), input('Report title',report), remarks('Demo audit report summarising findings and evidence.'), b('Generate Draft'), b('Edit / revise draft'), byId('revision-summary','Revised report after verification.'), b('Save revision'),
     show(report,'h3',modal), c('button[title="Download this report — choose format"]',null,modal), c('[role=menuitem]','Word (.doc)',modal), close(), find(report),
-    action(report,'Send for review'), remarks('Ready for quality review.'), b('Confirm'), action(report,'Approve'), remarks('Approved after review.'), b('Confirm'), action(report,'Mark final'), remarks('Final report issued.'), b('Confirm'), show('Final','tr',main)
+    action(report,'Send for review'), remarks('Ready for quality review.'), b('Confirm'), role(admin), nav('/reports','Reports'), tab('Reports'), find(report), action(report,'Approve'), remarks('Approved after independent review.'), b('Confirm'), role(director), nav('/reports','Reports'), tab('Reports'), find(report), action(report,'Mark final'), remarks('Final report issued.'), b('Confirm'), show('Final','tr',main)
   ],
   'flagged-payments': () => [
     role(cao), nav('/analytics','Analytics & Risk'), tab('Flagged Payments'), c('button[title="View details"]',null,main), b('Confirm Anomaly'), remarks('Sample payment requires further verification.'), b('Confirm'), tab('Overview'), tab('Risk Matrix'), c('.heat-cell.clickable',null,main)
   ],
+  'transaction-import': () => [
+    role(admin), nav('/settings','Settings'), tab('Developer'), b('Import transaction JSON',main), fileJSON('demo-feed.json',[{departmentCode:'HFW',refNo:'DEMO-FEED-01',vendor:'Demo vendor',amount:10000,date:'2026-01-01'}]), b('Validate and import'), show('1 transactions imported locally','div',{q:'body'}), nav('/analytics','Analytics & Risk'), tab('Flagged Payments')
+  ],
   'teams-departments': () => [
     role(cao), nav('/teams','Teams'), filter('Active','All statuses'), b('+ Create Team',main), f('input[placeholder^="e.g. Financial"]',team), sel('Team lead','Priya Yadav'),
     b('+ Choose members'), person('Amit Kumar'), person('Neha Gupta'), b('Add 2 people'), b('Create Team'), filter('All statuses','All statuses'), find(team), action(team,'Deactivate'),
-    nav('/departments','Departments'), b('+ Add Department',main), input('Department name',dept), input('Code','DEMO'), b('Add Department'), find(dept), action(dept,'Edit'), input('Head name','Demo Director'), input('Annual budget','25'), b('Save Changes'), action(dept,'Deactivate'), action(dept,'Open profile'), c('.back-btn',null,main)
+    role(admin), nav('/departments','Departments'), b('+ Add Department',main), input('Department name',dept), input('Code','DEMO'), b('Add Department'), find(dept), action(dept,'Edit'), input('Head name','Demo Director'), input('Annual budget','25'), b('Save Changes'), action(dept,'Deactivate'), action(dept,'Open profile'), c('.back-btn',null,main)
   ],
   'users-permissions': () => [
     role(admin), nav('/users','Users & Roles'), tab('Users'), b('+ Add User',main), input('Full name',user), input('Email','demo.officer@example.invalid'), sel('Role','Junior Audit Officer'), b('Create User'), find(user), action(user,'Reset password'), action(user,'Deactivate'), action(user,'Activate'),
@@ -111,7 +137,7 @@ export const DEMOS = {
   'documents-messages': () => [
     role(cao), nav('/documents','Documents'), filter('PDF','All file types'), find('National Audit Manual'), action('National Audit Manual','Preview'), close(),
     action('National Audit Manual','Upload new version'), file('demo-version.txt'), f('input[placeholder^="e.g. Revised"]','Revised after demo review'), b('Upload v'), filter('All file types','All file types'),
-    action('National Audit Manual','Share'), person('Sunita Devi'), b('Add'), {...c('button[title="Messages"]'),message:'Open Messages using the topbar icon'}, tab('Direct'), tab('Groups'), b('+ New Message',main), person('Priya Yadav'), person('Sunita Devi'), b('Add 2 people'),
+    action('National Audit Manual','Share'), select('select[aria-label="Access for Sunita Devi"]','View'), b('Save access'), role(admin), nav('/documents','Documents'), b('+ Upload Document',main), file('demo-retained.txt'), input('Document name',retainedName), input('Record / file reference','DEMO-RECORD-01'), input('Physical record location','Room 1 / Rack 2'), checked('input[type=checkbox]',true), b('Upload'), find(retainedName), c('button','Archive',row(retainedName)), filter('Archived records','All records'), c('button','Restore',row(retainedName)), role(cao), {...c('button[title="Messages"]'),message:'Open Messages using the topbar icon'}, tab('Direct'), tab('Groups'), b('+ New Message',main), person('Priya Yadav'), person('Sunita Devi'), b('Add 2 people'),
     f('input[placeholder^="e.g. HFW"]','Demo audit coordination'), b('Start Group'), f('input[placeholder^="Message"]','Demo: please share the verification records.',main), b('Send',main), show('Demo: please share the verification records.','.chat-body,.cm-text',main)
   ],
   'discussion': () => [

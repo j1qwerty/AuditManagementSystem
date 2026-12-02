@@ -93,7 +93,11 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
           await click({q:'.user-chip'})
           await click({q:'button.menu-item',text:'Sign out'})
         }
-        if (!current || !matches(current.textContent,step.value)) await click({q:'button.role-chip',text:step.value})
+        if (!current || !matches(current.textContent,step.value)) {
+          await click({q:'button.role-chip',text:step.value})
+          for(let n=0;n<150 && frame.contentWindow.location.hash!=='#/dashboard';n++){await checkpoint();await wait(100)}
+          if(frame.contentWindow.location.hash!=='#/dashboard')throw Error('Sign-in navigation did not finish')
+        }
         await acquire({q:'.user-chip',text:step.value})
       } else if (step.kind==='click') {
         await click(step.target)
@@ -127,7 +131,7 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
           if((await acquire(step.target,true)).checked!==original) throw new Error('Permission was not restored')
         } else if (step.kind==='file') {
           const w=el.ownerDocument.defaultView, transfer=new w.DataTransfer()
-          transfer.items.add(new w.File(['Synthetic audit walkthrough sample. No real records.'],step.value,{type:'text/plain'}))
+          transfer.items.add(new w.File([step.content || 'Synthetic audit walkthrough sample. No real records.'],step.value,{type:step.mime || 'text/plain'}))
           el.files=transfer.files
           el.dispatchEvent(new w.Event('change',{bubbles:true}))
         } else if (step.kind!=='observe') throw new Error('Unknown demo action: '+step.kind)
