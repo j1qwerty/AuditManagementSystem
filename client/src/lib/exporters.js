@@ -52,7 +52,7 @@ function crc32(u8) {
 }
 
 // files: [{ name, data: Uint8Array }] -> Blob (uncompressed ZIP)
-function zipStore(files) {
+export function zipStore(files) {
   const enc = new TextEncoder()
   const parts = []
   const central = []

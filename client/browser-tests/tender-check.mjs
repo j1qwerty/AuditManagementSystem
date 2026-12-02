@@ -13,7 +13,7 @@ try {
  const context=await browser.newContext({acceptDownloads:true,geolocation:{latitude:26.85,longitude:80.95,accuracy:25},permissions:['geolocation']})
  await context.route('https://www.openstreetmap.org/**',route=>route.fulfill({contentType:'text/html',body:'<p>Map test stub</p>'}))
  const errors=[]
- const login=async role=>{const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('.role-chip').filter({hasText:role}).click();await page.waitForURL('**/#/dashboard');return page}
+ const login=async role=>{const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('.role-chip').filter({hasText:role}).click();await page.waitForURL('**/#/dashboard');await page.getByText(/^Signed in as /).waitFor();return page}
  const admin=await login('System Administrator')
  const senior=await login('Senior Audit Officer')
  const route=async(page,path)=>{await page.goto(url+'/#'+path);await page.locator('.page-content').waitFor()}
@@ -178,7 +178,15 @@ try {
  await modal(admin).getByRole('button',{name:/Download/}).click()
  const downloadPromise=admin.waitForEvent('download')
  await admin.getByRole('menuitem',{name:'Excel (.xlsx)'}).click()
- assert.match((await downloadPromise).suggestedFilename(),/\.xlsx$/)
+ const workbook=await downloadPromise
+ assert.match(workbook.suggestedFilename(),/\.xlsx$/)
+ const workbookPath=await workbook.path()
+ const workbookBytes=readFileSync(workbookPath).toString('utf8')
+ assert.match(workbookBytes,/<sheet name="Summary"/)
+ assert.match(workbookBytes,/<sheet name="Checklist"/)
+ assert.match(workbookBytes,/<sheet name="Workflow History"/)
+ assert.match(workbookBytes,/<autoFilter ref="A4:/)
+ assert.ok(!workbookBytes.includes('Report content'))
  await admin.reload()
  await admin.locator('.page-content').waitFor()
  const report=(await all(admin,'reports')).find(r=>r.title==='Tender test revised report')
