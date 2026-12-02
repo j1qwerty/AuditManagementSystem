@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {evidenceVersions,evidenceFileIds,reuploadEvidence} from '../src/lib/evidenceFiles.js'
+import {evidenceVersions,evidenceFileIds,reuploadEvidence,evidenceAttachments,makeEvidenceAttachment,changeEvidenceAttachment,appendEvidenceAttachments,attachmentFileIds} from '../src/lib/evidenceFiles.js'
 import {fileReferenced} from '../src/lib/documentRules.js'
 const initial={id:'ev1',name:'Voucher',fileId:'original',size:12,type:'text/plain',uploadedBy:'Auditor',uploadedAt:'2026-01-01',description:'Original notes',location:{latitude:26,longitude:80}}
 const actor={id:'u1',name:'Officer'}
@@ -38,4 +38,23 @@ test('note-only evidence gets its first version when attaching a document',()=>{
  assert.deepEqual(evidenceVersions(note),[])
  const result=reuploadEvidence(note,note,file,actor,'one','Added supporting file',[],now)
  assert.equal(result.versions[0].v,1)
+})
+
+test('legacy attachment migrates on edit and additional documents retain independent histories',()=>{
+ const old=evidenceAttachments(initial)[0]
+ const extra=makeEvidenceAttachment(file,actor,'att2','file2',null,now)
+ const group=appendEvidenceAttachments(initial,[extra])
+ assert.equal(group.attachments.length,2)
+ assert.equal(group.attachments[0].id,old.id)
+ assert.equal(group.fileId,undefined)
+ assert.deepEqual(evidenceFileIds(group),['original','file2'])
+ const replaced=changeEvidenceAttachment(group,old,a=>reuploadEvidence(a,old,file,actor,'file3','New copy',['original','file2'],now))
+ assert.deepEqual(attachmentFileIds(replaced.attachments[0]),['file3','original'])
+ assert.deepEqual(replaced.attachments[1],extra)
+ assert.throws(()=>changeEvidenceAttachment(replaced,old,()=>null),/changed/)
+ const removed=changeEvidenceAttachment(replaced,extra,()=>null)
+ assert.deepEqual(evidenceFileIds(removed),['file3','original'])
+ assert.ok(fileReferenced('original',[],[{evidence:[removed]}]))
+ assert.ok(!fileReferenced('file2',[],[{evidence:[removed]}]))
+ assert.equal(removed.description,initial.description)
 })

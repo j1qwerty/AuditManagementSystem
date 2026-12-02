@@ -67,7 +67,7 @@ export const DEMOS = {
     select('.check-status-btn','Completed',{q:'.check-item',text:'Demo verification of supporting vouchers',scope:main}),
     select('.check-status-btn','In Progress',main), tab('Overview'), tab('Evidence'), b('+ Upload Evidence',main),
     file('demo-evidence.txt'), f('textarea','Sample verification of vouchers for the current period.'), b('Upload to Evidence Store'),
-    c('button','Preview',{q:'.demo-evidence-row',text:'demo-evidence.txt',scope:main}), b('Download'), close(), tab('Work Papers'), tab('Discussion'), tab('Overview')
+    c('button[title="Preview"]',null,{q:'.evidence-file-row',text:'demo-evidence.txt',scope:main}), b('Download'), close(), tab('Work Papers'), tab('Discussion'), tab('Overview')
   ],
   'finding-compliance': () => [
     role(senior), ...audit(), tab('Findings'), b('+ Raise Finding',main),

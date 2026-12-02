@@ -38,7 +38,7 @@ The engagement registry: search, filter by status/type/department, sort any colu
 
 ### Audit Workspace (core)
 
-Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (real attachments, description, optional consent-based browser location, opt-in OpenStreetMap preview (coordinates are sent to the provider), direct download, expandable preview, missing-file warning, versioned re-upload with remarks and version history), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen.
+Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (multiple attachments per record, individual file rows with preview, download, version history, replacement, delete and consent-based map location; add more files to an existing record; expand inside preview; missing-file warnings and replacement remarks), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen.
 
 ### Findings Registry
 
@@ -157,7 +157,7 @@ Before you start: Sign in as Priya Yadav (Senior Audit Officer) — lead on the 
 1. Sign in as an assigned senior auditor and open the in-progress Health & Family Welfare audit.
 2. Open Overview, then Checklist. Apply a standard financial checklist or suggested pre/post-audit checklist.
 3. Add a verification item, choose the assigned auditor and save. Change status to Completed or In Progress; N/A requires notes.
-4. Open Evidence. Attach a sample file and give a descriptive name and description; optionally capture browser location only with consent.
+4. Open Evidence. Select one or more files, give the evidence a descriptive name and description, and optionally capture browser location with consent. Each attachment has its own preview, download, map, replacement and version history.
 5. Preview and download the attachment. Check the Work Papers, Discussion and Overview tabs.
 6. Before submitting for review, complete every checklist item or give an N/A reason, attach evidence, and ensure all work papers are Reviewed or Approved.
 
