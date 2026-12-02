@@ -99,6 +99,19 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
           if(frame.contentWindow.location.hash!=='#/dashboard')throw Error('Sign-in navigation did not finish')
         }
         await acquire({q:'.user-chip',text:step.value})
+      } else if (step.kind==='completeChecklist') {
+        for(let n=0;n<100;n++){
+          await checkpoint()
+          const el=locate(doc(),step.target)
+          if(!el)break
+          const item=el.closest('.check-item')?.textContent || 'verification item'
+          update({index:i+1,total:steps.length,message:'Complete after verification: '+item.slice(0,150),flow:step.flow})
+          await highlight(el);setValue(el,'Completed')
+          for(let k=0;k<100 && el.isConnected && !el.classList.contains('done');k++){await checkpoint();await wait(100)}
+          if(el.isConnected&&!el.classList.contains('done'))throw Error('Checklist status was not saved')
+          await delay(500)
+        }
+        if(locate(doc(),step.target))throw Error('Some verification items are incomplete')
       } else if (step.kind==='click') {
         await click(step.target)
       } else {
