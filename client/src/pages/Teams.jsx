@@ -2,7 +2,7 @@
 // management via the people picker.
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
-import { Badge, DataTable, PageHead, Modal, ConfirmDialog, StatCard, UserPicker, Avatar, AvatarStack } from '../components/ui'
+import { Badge, DataTable, PageHead, Modal, ConfirmDialog, StatCard, UserPicker, Avatar, AvatarStack, KV } from '../components/ui'
 import { uid, fmtDate } from '../lib/utils'
 
 const SPECIALISATIONS = ['Financial', 'Performance', 'Compliance', 'IT', 'Forensic', 'General']
@@ -10,6 +10,7 @@ const SPECIALISATIONS = ['Financial', 'Performance', 'Compliance', 'IT', 'Forens
 export default function Teams() {
   const { data, save, remove, currentUser, notify, toast, can } = useData()
   const [editing, setEditing] = useState(null)   // team or {new:true}
+  const [viewing, setViewing] = useState(null)   // team being viewed (read-only)
   const [confirmDel, setConfirmDel] = useState(null)
   const [statusF, setStatusF] = useState('all')
   const [leadF, setLeadF] = useState('all')
@@ -101,6 +102,7 @@ export default function Teams() {
           {
             key: '__actions', label: '', render: (t) => (
               <div className="row-actions">
+                <button className="btn-icon" title="View team" onClick={() => setViewing(t)}>👁</button>
                 {can('team.manage') && <button className="btn-icon" title={t.status === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(t)}>{t.status === 'Active' ? '⏸' : '▶'}</button>}
                 {can('team.manage') && <button className="btn-icon" title="Edit team" onClick={() => setEditing(t)}>✎</button>}
                 {can('team.manage') && <button className="btn-icon danger" title="Delete team" onClick={() => setConfirmDel(t)}>🗑</button>}
@@ -114,10 +116,21 @@ export default function Teams() {
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }] },
           { value: leadF, onChange: setLeadF, options: [{ value: 'all', label: 'All leads' }, ...Array.from(new Set(data.teams.map((t) => t.leadId))).map((id) => ({ value: id, label: userName(id) }))] }
         ]}
+        rowClick={(t) => setViewing(t)}
         csvName="teams"
         emptyTitle="No teams yet"
         emptySub="Create a team to reuse member combinations across audits."
       />
+
+      {viewing && (
+        <TeamViewModal
+          team={viewing}
+          data={data}
+          canEdit={can('team.manage')}
+          onClose={() => setViewing(null)}
+          onEdit={() => { setEditing(viewing); setViewing(null) }}
+        />
+      )}
 
       {editing && (
         <TeamModal
@@ -218,6 +231,53 @@ function TeamModal({ team, data, onClose, onSave }) {
         title="Add team members"
         onDone={(ids) => set('memberIds', ids)}
       />
+    </Modal>
+  )
+}
+
+/* ------------------------------------------------------------------ view */
+// TeamViewModal - read-only view of a team; editing stays in TeamModal.
+function TeamViewModal({ team, data, canEdit, onClose, onEdit }) {
+  const userOf = (id) => data.users.find((u) => u.id === id)
+  const lead = userOf(team.leadId)
+  const members = (team.memberIds || []).map((id) => userOf(id)).filter(Boolean).filter((u) => u.id !== team.leadId)
+  const everyone = [lead, ...members].filter(Boolean)
+
+  return (
+    <Modal
+      open onClose={onClose}
+      title={team.name}
+      sub={`${team.specialisation || 'General'} team · ${everyone.length} member${everyone.length === 1 ? '' : 's'}`}
+      size="md"
+      footer={
+        <>
+          <button className="btn btn-secondary" onClick={onClose}>Close</button>
+          {canEdit && <button className="btn btn-primary" onClick={onEdit}>Edit team</button>}
+        </>
+      }
+    >
+      <KV rows={[
+        ['Status', <Badge kind={team.status}>{team.status}</Badge>],
+        ['Specialisation', team.specialisation || 'General'],
+        ['Team lead', lead ? `${lead.name}${lead.designation ? ' · ' + lead.designation : ''}` : (team.leadName || 'Not assigned')],
+        ['Members', everyone.length],
+        ['Created', team.createdAt ? fmtDate(team.createdAt) : '-']
+      ]} />
+      {team.description && <p className="muted small mt-2">{team.description}</p>}
+
+      <h4 className="mt-3" style={{ fontSize: 14 }}>Team members</h4>
+      <div className="picker-list">
+        {everyone.length === 0 && <p className="muted small">No members on this team.</p>}
+        {everyone.map((u, i) => (
+          <div key={u.id || i} className="picker-row" style={{ cursor: 'default' }}>
+            <Avatar name={u.name} color={u.avatarColor} />
+            <div style={{ minWidth: 0 }}>
+              <div className="pr-name ellipsis">{u.name}{u.id === team.leadId ? ' · Lead' : ''}</div>
+              <div className="pr-meta ellipsis">{[u.designation || u.role, u.deptName, u.status && u.status !== 'Active' ? u.status : null].filter(Boolean).join(' · ')}</div>
+            </div>
+          </div>
+        ))}
+      </div>
     </Modal>
   )
 }

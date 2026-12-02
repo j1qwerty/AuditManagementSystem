@@ -233,7 +233,7 @@ export default function Documents() {
       {versionDoc && <VersionModal doc={versionDoc} onClose={() => setVersionDoc(null)} onSave={uploadVersion} busy={busy} />}
 
       {/* share */}
-      {shareDoc && <ShareModal doc={shareDoc} users={data.users} onClose={()=>setShareDoc(null)} onSave={share} busy={busy}/>}
+      {shareDoc && <ShareModal doc={shareDoc} users={data.users} teams={data.teams||[]} onClose={()=>setShareDoc(null)} onSave={share} busy={busy}/>}
 
 
       {/* edit details */}
@@ -397,4 +397,64 @@ function EditModal({ doc, data, onClose, onSave }) {
   )
 }
 
-function ShareModal({doc,users,onClose,onSave,busy}){const [grants,setGrants]=useState(()=>Object.fromEntries(doc.sharedWith.map(s=>[s.userId,s.permission])));const [q,setQ]=useState('');return <Modal open title={'Share '+doc.name} onClose={onClose} footer={<><button className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy} onClick={()=>onSave(grants)}>Save access</button></>}><p className="muted small">View permits reading and downloading. Edit also permits revisions and details if the role allows upload. Remove access by choosing None.</p><input className="input" placeholder="Search users" value={q} onChange={e=>setQ(e.target.value)}/>{users.filter(u=>u.id!==doc.ownerId&&(u.status==='Active'||grants[u.id])&&u.name.toLowerCase().includes(q.toLowerCase())).map(u=><div className="flex-between mt-2" key={u.id}><span>{u.name} {u.status!=='Active'?'(Inactive)':''}</span><select aria-label={'Access for '+u.name} className="select" style={{width:130}} value={grants[u.id]||''} onChange={e=>setGrants(g=>({...g,[u.id]:e.target.value}))}><option value="">None</option>{u.status==='Active'&&<><option>View</option><option>Edit</option></>}</select></div>)}</Modal>}
+/* ------------------------------------------------------------------ share */
+// ShareModal - pick members with the same browseable picker used for
+// "Add team members" (search + role/team/department filters), then set
+// per-member access. Only picked members are shared; removing a member
+// revokes their access (None).
+function ShareModal({doc,users,teams,onClose,onSave,busy}){
+  const [grants,setGrants]=useState(()=>Object.fromEntries((doc.sharedWith||[]).filter(s=>['View','Edit'].includes(s.permission)).map(s=>[s.userId,s.permission])));
+  const [showPicker,setShowPicker]=useState(false);
+  const userById=(id)=>users.find(u=>u.id===id);
+  const isActive=(id)=>{const u=userById(id);return !!u&&u.status==='Active';};
+  const owner=doc.ownerId;
+  const memberIds=Object.keys(grants);
+  const setPerm=(id,perm)=>setGrants(g=>({...g,[id]:perm}));
+  const removeMember=(id)=>setGrants(g=>{const n={...g};delete n[id];return n;});
+  const onPicked=(ids)=>{
+    setGrants(g=>{
+      const next={};
+      for(const id of ids){
+        if(id===owner)continue;
+        next[id]=g[id]||'View';
+      }
+      return next;
+    });
+  };
+  const save=()=>{
+    // only active users can receive access; anyone dropped counts as None
+    const clean=Object.fromEntries(Object.entries(grants).filter(([id,p])=>id!==owner&&isActive(id)&&['View','Edit'].includes(p)));
+    onSave(clean);
+  };
+  return <Modal open title={'Share '+doc.name} onClose={onClose} size="md" footer={<><button className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy} onClick={save}>Save access</button></>}>
+    <p className="muted small">View permits reading and downloading. Edit also permits revisions and details if the role allows upload. Members you don't add have no access; removing a member revokes access.</p>
+    <div className="flex-between mb-2">
+      <span className="small"><strong>{memberIds.length}</strong> member{memberIds.length===1?'':'s'} selected</span>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setShowPicker(true)}>+ Add members</button>
+    </div>
+    {memberIds.length===0
+      ? <p className="muted small">No members selected — only you will have access. Use <strong>+ Add members</strong> to pick people, browsing by role, team, department or search.</p>
+      : memberIds.map(id=>{
+        const u=userById(id);
+        return <div className="flex-between mt-2" key={id}>
+          <span><Avatar name={u?u.name:id} color={u&&u.avatarColor} sm/> {u?u.name:id} {u&&u.status!=='Active'?'(Inactive)':''}</span>
+          <span className="flex" style={{gap:6}}>
+            <select aria-label={'Access for '+(u?u.name:id)} className="select" style={{width:130}} value={grants[id]||'View'} onChange={e=>setPerm(id,e.target.value)}>
+              <option value="View">View</option>
+              <option value="Edit">Edit</option>
+            </select>
+            <button type="button" className="btn-icon danger" title="Remove access" onClick={()=>removeMember(id)}>✕</button>
+          </span>
+        </div>;
+      })}
+    <UserPicker
+      open={showPicker} onClose={()=>setShowPicker(false)}
+      users={users.filter(u=>u.id!==owner)}
+      teams={teams||[]}
+      multi initialSelected={memberIds}
+      title="Add members"
+      noteTo="Browse by role, team or department, or search. Picked members get access; unpicked members have none."
+      onDone={onPicked}
+    />
+  </Modal>
+}

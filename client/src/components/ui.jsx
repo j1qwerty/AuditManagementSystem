@@ -549,19 +549,20 @@ export function SectionTitle({ children, hint, right }) {
 }
 
 // ==========================================================================
-// UserPicker - select one or many users with search + role/department filters
+// UserPicker - select one or many users with search + role/team/department filters
 // ==========================================================================
-export function UserPicker({ open, onClose, users, onDone, multi = true, title = 'Select people', initialSelected = [], excludeIds = [], noteTo }) {
+export function UserPicker({ open, onClose, users, onDone, multi = true, title = 'Select people', initialSelected = [], excludeIds = [], noteTo, teams = [] }) {
   const [q, setQ] = useState('')
   const [roleF, setRoleF] = useState('all')
   const [deptF, setDeptF] = useState('all')
+  const [teamF, setTeamF] = useState('all')
   const [picked, setPicked] = useState([])
   const searchRef = useRef(null)
 
   useEffect(() => {
     if (open) {
       setPicked(initialSelected || [])
-      setQ(''); setRoleF('all'); setDeptF('all')
+      setQ(''); setRoleF('all'); setDeptF('all'); setTeamF('all')
       setTimeout(() => searchRef.current && searchRef.current.focus(), 50)
     }
   }, [open])
@@ -573,6 +574,12 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
     return u && u.deptName ? u.deptName : id
   }
 
+  const inTeam = (teamId, userId) => {
+    const t = (teams || []).find((x) => x.id === teamId)
+    if (!t) return false
+    return t.leadId === userId || (t.memberIds || []).includes(userId)
+  }
+
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
     return users
@@ -580,8 +587,9 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
       .filter((u) => !excludeIds.includes(u.id))
       .filter((u) => roleF === 'all' || u.role === roleF)
       .filter((u) => deptF === 'all' || u.departmentId === deptF)
+      .filter((u) => teamF === 'all' || inTeam(teamF, u.id))
       .filter((u) => !s || u.name.toLowerCase().includes(s) || u.email.toLowerCase().includes(s) || (u.designation || '').toLowerCase().includes(s))
-  }, [users, q, roleF, deptF, excludeIds])
+  }, [users, q, roleF, deptF, teamF, excludeIds, teams])
 
   const toggle = (id) => {
     if (!multi) { onDone([id]); onClose(); return }
@@ -624,6 +632,12 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
           <option value="all">All departments</option>
           {depts.map((d) => <option key={d} value={d}>{deptName(d)}</option>)}
         </select>
+        {teams.length > 0 && (
+          <select className="select" style={{ width: 'auto' }} value={teamF} onChange={(e) => setTeamF(e.target.value)}>
+            <option value="all">All teams</option>
+            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
       </div>
       <div className="picker-list">
         {list.length === 0 && <Empty icon="👥" title="No people match" sub="Adjust the search or filters." />}
