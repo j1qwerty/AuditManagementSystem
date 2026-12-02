@@ -63,7 +63,7 @@ export const PAGES = [
       },
       {
         "name": "Reports",
-        "desc": "Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word, CSV and Excel (.xlsx). Close an approved audit by selecting its matching issued report."
+        "desc": "Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word and a structured Excel (.xlsx) workbook with Summary, applicable audit data sheets and Workflow History. Excel uses typed currency and date cells, filters and frozen headers; issued reports use their frozen snapshot. Registry CSV export remains separate. Close an approved audit by selecting its matching issued report."
       }
     ]
   },
@@ -525,7 +525,7 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as Word, Excel, CSV or print/PDF."
+        "text": "Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as Word, structured multi-sheet Excel or print/PDF."
       },
       {
         "t": "action",

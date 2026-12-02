@@ -56,7 +56,7 @@ Overview, Trends & Projection, Risk Matrix, Flagged Payments. Review rule-based 
 
 ### Reports
 
-Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word, CSV and Excel (.xlsx). Close an approved audit by selecting its matching issued report.
+Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word and a structured Excel (.xlsx) workbook with Summary, applicable audit data sheets and Workflow History. Excel uses typed currency and date cells, filters and frozen headers; issued reports use their frozen snapshot. Registry CSV export remains separate. Close an approved audit by selecting its matching issued report.
 
 ## Workspace
 
@@ -263,7 +263,7 @@ Before you start: Sign in as Chief Audit Officer.
 
 1. As CAO, open Reports → Templates. Edit the detailed template, reorder sections, choose accent and contents page.
 2. Open Reports → Generate Report. Choose an audit and template; enter title and summary.
-3. Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as Word, Excel, CSV or print/PDF.
+3. Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as Word, structured multi-sheet Excel or print/PDF.
 4. Send for review. Switch to an independent reviewer (e.g. administrator). Approve with remarks, or return for correction and revise/resubmit.
 5. Switch to Director, who must differ from the approver. Mark Final with remarks. The issued snapshot and transition history are retained.
 
