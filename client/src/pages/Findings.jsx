@@ -158,7 +158,7 @@ export default function Findings() {
             )
           }
         ]}
-        searchKeys={['title', 'category', 'auditCode', 'severity', 'status', (f) => deptName(f.departmentId)]}
+        searchKeys={['title', 'category','paraReference','ruleReference', 'auditCode', 'severity', 'status', (f) => deptName(f.departmentId)]}
         searchPlaceholder="Search findings…"
         filters={[
           { value: sevF, onChange: setSevF, options: [{ value: 'all', label: 'All severities' }, ...['Critical', 'High', 'Medium', 'Low'].map((s) => ({ value: s, label: s }))] },
@@ -189,6 +189,7 @@ export default function Findings() {
               <div><span className="muted tiny">LINKED OBSERVATION</span><div className="small bold">{(() => { const o = data.observations.find((x) => x.findingId === view.id); return o ? <EscalationBadge level={o.escalationLevel} /> : '—' })()}</div></div>
               <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</div></div>
             </div>
+            {(view.paraReference||view.ruleReference||view.recommendation)&&<div className="card-pad"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
             <RecoveryPanel key={view.id} id={view.id}/>
             <SectionTitle>Responses & History</SectionTitle>
             <div className="timeline">

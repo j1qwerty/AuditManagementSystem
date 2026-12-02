@@ -26,3 +26,47 @@ export function recordMetadata(form) {
   if (retentionUntil && (!/^\d{4}-\d{2}-\d{2}$/.test(retentionUntil) || !Number.isFinite(Date.parse(retentionUntil)) || new Date(retentionUntil).toISOString().slice(0,10) !== retentionUntil)) throw new Error('Enter a valid retention date.')
   return {physicalReference, recordReference, retentionUntil, permanentRetention: form.permanentRetention === true}
 }
+
+export function planningContext(form,department,previous) {
+  const unitId=form.unitId||'',studyId=form.studyId||''
+  const unit=(department.units||[]).find(u=>u.id===unitId)
+  if(unitId&&(!unit||((unit.status||'Active')!=='Active'&&previous?.unitId!==unitId)))throw new Error('Select an active unit in the selected department.')
+  const study=(department.systemStudies||[]).find(s=>s.id===studyId)
+  if(studyId&&(!study||study.status!=='Approved'||(study.unitId&&study.unitId!==unitId)))throw new Error('Select an approved study for the selected department and unit.')
+  return {unitId,unitName:unit?.name||'',studyId,studyProcess:study?.process||''}
+}
+const preChecks=[
+ ['Bills & Vouchers','Check the payment claim, supporting vouchers and competent sanction before payment.'],
+ ['Payroll & Benefits','Verify applicable pay fixation, ACP, pension, GPF or retirement benefit calculations.'],
+ ['Procurement','Check procurement records and applicable approval requirements.'],
+ ['Tax Deductions','Check applicable deductions and supporting calculation.']
+]
+const postChecks=[
+ ['Cash & Bank','Check cash book closing, signatures, bank reconciliation and unexplained differences.'],
+ ['Bills & Vouchers','Reconcile vouchers, bills, competent approvals and possible duplicate payments.'],
+ ['Advances','Review outstanding advances and adjustment evidence.'],
+ ['Procurement','Review tenders, quotations, applicable GeM records and possible purchase splitting.'],
+ ['Stock & Inventory','Check stock entries and physical verification records.'],
+ ['Payroll & Benefits','Review pay fixation, increments, benefits and excess payments.'],
+ ['Tax Deductions','Verify applicable TDS and GST-TDS deductions and deposits.'],
+ ['Construction Works','Check measurement book, certification, payment progress and supporting photographs.']
+]
+export function methodChecklist(mode){
+  if(!AUDIT_MODES.includes(mode))return null
+  return {id:'method-checklist-'+mode, name:mode+' — suggested verification checklist',type:mode,description:'Illustrative checks. Apply the department-approved rules and limits; no legal conclusion is automated.',system:true,items:(mode==='Pre-audit'?preChecks:postChecks).map(([category,item])=>({category,item}))}
+}
+export function paraMetadata(form){
+  return {paraReference:String(form.paraReference||'').trim(),ruleReference:String(form.ruleReference||'').trim(),recommendation:String(form.recommendation||'').trim()}
+}
+export function observationSource(form){
+  const source=form.source||'Internal audit', externalReference=String(form.externalReference||'').trim()
+  if(!['Internal audit','CAG / AG reference','Other external reference'].includes(source))throw new Error('Select a valid observation source.')
+  if(source!=='Internal audit'&&!externalReference)throw new Error('Enter the external observation reference.')
+  return {source,externalReference}
+}
+export function retentionProtected(doc,today=new Date().toISOString().slice(0,10)){
+  return !!doc.permanentRetention||!!doc.retentionUntil&&doc.retentionUntil>=today
+}
+export function validateRetentionChange(old,next,actor){
+  if(actor.role!=='admin'&&(old.permanentRetention&&!next.permanentRetention||old.retentionUntil&&(!next.retentionUntil||next.retentionUntil<old.retentionUntil)))throw new Error('Only an administrator may shorten or remove a retention designation.')
+}

@@ -1,4 +1,4 @@
-import { auditMode } from './tenderRules.js'
+import { auditMode, planningContext } from './tenderRules.js'
 import {canDefault} from './permissions.js'
 export function requireAction(rows,actorId,action){
  const actor=rows.users.find(u=>u.id===actorId&&u.status==='Active')
@@ -18,7 +18,7 @@ export function validateMembers(users,leadId,memberIds,required=false){
  if(members.some(u=>!u))throw new Error('Remove inactive or invalid team members before saving.')
  return {lead,members}
 }
-export function planFields(form,rows){
+export function planFields(form,rows,previous){
  if(!form.title?.trim())throw new Error('Enter the audit title.')
  const dept=rows.departments.find(d=>d.id===form.departmentId&&(d.status||'Active')==='Active')
  if(!dept)throw new Error('Select an active department.')
@@ -28,7 +28,7 @@ export function planFields(form,rows){
  if(!Number.isFinite(budget)||budget<0||!Number.isSafeInteger(Math.round(budget*100000)))throw new Error('Enter a valid non-negative budget.')
  if(form.riskScore===''||!Number.isFinite(risk)||risk<0||risk>100)throw new Error('Enter a risk score between 0 and 100.')
  const {lead,members}=validateMembers(rows.users,form.leadAuditorId,form.teamIds||[])
- return {title:form.title.trim(),type:form.type,auditMode:auditMode(form.auditMode),departmentId:dept.id,departmentName:dept.name,priority:form.priority,startDate:start.toISOString(),endDate:new Date(start.getTime()+duration*86400000).toISOString(),auditPeriod:form.auditPeriod?.trim()||'As per audit programme',leadAuditorId:lead?.id||null,leadAuditorName:lead?.name||null,team:members.map((u,i)=>({userId:u.id,name:u.name,role:i===0?'Co-lead':'Auditor'})),allocatedBudget:Math.round(budget*100000),estimatedDays:duration,riskScore:risk,objectives:form.objectives||'',scope:form.scope||''}
+ return {title:form.title.trim(),type:form.type,auditMode:auditMode(form.auditMode),...planningContext(form,dept,previous),departmentId:dept.id,departmentName:dept.name,priority:form.priority,startDate:start.toISOString(),endDate:new Date(start.getTime()+duration*86400000).toISOString(),auditPeriod:form.auditPeriod?.trim()||'As per audit programme',leadAuditorId:lead?.id||null,leadAuditorName:lead?.name||null,team:members.map((u,i)=>({userId:u.id,name:u.name,role:i===0?'Co-lead':'Auditor'})),allocatedBudget:Math.round(budget*100000),estimatedDays:duration,riskScore:risk,objectives:form.objectives||'',scope:form.scope||''}
 }
 export function nextAuditSequence(audits,meta,prefix,year){
  const stem=prefix+'-'+year+'-',id='audit-sequence:'+stem

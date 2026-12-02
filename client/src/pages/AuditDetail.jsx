@@ -1,6 +1,6 @@
 import { RecoveryPanel, ComplianceResponsePanel, ResolutionForm } from '../components/ParaFollowup'
 import { resolveCompliance } from '../lib/paraRules.js'
-import { FINDING_CATEGORIES, PARA_EXAMPLES } from '../lib/tenderRules.js'
+import { FINDING_CATEGORIES, PARA_EXAMPLES, methodChecklist, paraMetadata, observationSource } from '../lib/tenderRules.js'
 // Audit detail - the core workspace of the platform.
 // Tabs: Overview, Checklist, Evidence, Findings, Observations, Work Papers,
 // Review, Discussion. Every action is tracked in the audit timeline, the
@@ -274,6 +274,8 @@ function Overview({ audit, progress, dept, data, onGoto, canManage, mutate, toas
               ['Department', dept ? dept.name : '—'],
               ['Audit period', audit.auditPeriod],
               ['Audit method', audit.auditMode || 'Not specified'],
+              ['Office / unit',audit.unitName||'Department-wide'],
+              ['Approved study',audit.studyId?<button className="btn btn-secondary btn-sm" onClick={()=>navigate('/department/'+audit.departmentId+'/study')}>{audit.studyProcess||'Open study'}</button>:'Not linked'],
               ['Start date', fmtDate(audit.startDate)],
               ['End date', fmtDate(audit.endDate)],
               ['Risk score', <span className="bold num">{audit.riskScore}<span className="muted">/100</span></span>],
@@ -385,7 +387,8 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
     .filter((c) => catFilter === 'all' || c.category === catFilter)
     .filter((c) => statusF === 'all' || c.status === statusF)
   const categories = Array.from(new Set((audit.checklist || []).map((c) => c.category)))
-  const templates = data.checklistTemplates || []
+  const methodTemplate=methodChecklist(audit.auditMode)
+  const templates = [...(methodTemplate?[methodTemplate]:[]),...(data.checklistTemplates||[])]
 
   const applyTemplate=async(tpl,replace)=>{
     const newItems=tpl.items.map(it=>({id:uid('cl'),category:it.category,item:it.item,status:'Pending',notes:'',completedBy:null,completedAt:null}))
@@ -747,7 +750,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
   const createFinding = async (f) => {
     const rec = {
       id: uid('f'), auditId: audit.id, auditCode: audit.code, departmentId: audit.departmentId,
-      title: f.title, category: f.category, severity: f.severity, status: 'Open',
+      title: f.title, category: f.category, severity: f.severity, status: 'Open', ...paraMetadata(f),
       amountInvolved: lakhToRupees(f.amount),
       description: f.description, raisedBy: currentUser.id, raisedByName: currentUser.name,
       raisedDate: new Date().toISOString(), dueDate: f.dueDate, responses: []
@@ -860,6 +863,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div><span className="muted tiny">RESPONSE DUE</span><div className="small bold">{fmtDate(viewF.dueDate)}</div></div>
               <div><span className="muted tiny">DEPARTMENT</span><div className="small bold">{(data.departments.find((d) => d.id === viewF.departmentId) || {}).name || '—'}</div></div>
             </div>
+            {(viewF.paraReference||viewF.ruleReference||viewF.recommendation)&&<KV rows={ [['Para reference',viewF.paraReference||'—'],['Rule / evidence',viewF.ruleReference||'—'],['Recommendation',viewF.recommendation||'—']] }/>}
             <RecoveryPanel key={viewF.id} id={viewF.id}/>
             <SectionTitle>Department Responses & Action History</SectionTitle>
             {(viewF.responses || []).length === 0 && <div className="muted small">No responses yet.</div>}
@@ -960,6 +964,10 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
           <input className="input" type="date" value={String(f.dueDate).slice(0, 10)} onChange={(e) => set('dueDate', e.target.value)} />
         </div>
         <div className="field span-all">
+          <label>Audit para / objection reference (optional)</label><input className="input" value={f.paraReference||''} onChange={e=>set('paraReference',e.target.value)} />
+        </div><div className="field span-all"><label>Applicable rule / evidence reference</label><input className="input" value={f.ruleReference||''} onChange={e=>set('ruleReference',e.target.value)} />
+        </div><div className="field span-all"><label>Recommendation / corrective action</label><textarea className="textarea" rows={2} value={f.recommendation||''} onChange={e=>set('recommendation',e.target.value)} />
+        </div><div className="field span-all">
           <label>Description</label>
           <textarea className="textarea wide" style={{ minHeight: 130 }} value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="Condition, criteria, cause and effect — with reference to evidence items…" />
         </div>
@@ -984,7 +992,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
   const createObs = async (o) => {
     const rec = {
       id: uid('o'), findingId: o.findingId || null, auditId: audit.id, title: o.title, requirement: o.requirement,
-      departmentId: audit.departmentId, complianceStatus: o.complianceStatus, status: 'Open',
+      departmentId: audit.departmentId, ...observationSource(o), complianceStatus: o.complianceStatus, status: 'Open',
       dueDate: o.dueDate, followUpDate: null, escalationLevel: 0, escalatedTo: null, escalatedAt: null,
       escalationRemarks: '', remindersSent: 0, resolvedAt: null, resolutionNote: '',
       history: [{ date: new Date().toISOString(), event: `Observation raised on ${audit.code} by ${currentUser.name}` }]
@@ -1086,6 +1094,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
             <div className="mb-3">
               <CommsHistory logs={obsLogs(viewO)} users={data.users} />
             </div>
+            <p className="small muted">Source: {viewO.source||'Internal audit'} {viewO.externalReference&&' · '+viewO.externalReference}</p>
             <ComplianceResponsePanel key={viewO.id} id={viewO.id}/>
             <SectionTitle>Follow-up History</SectionTitle>
             <div className="timeline">
@@ -1159,7 +1168,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
 function ObsModal({ open, onClose, onSave, findings }) {
   const [o, setO] = useState(null)
   useEffect(() => {
-    if (open) setO({ title: '', requirement: '', complianceStatus: 'Non-Compliant', dueDate: new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10), findingId: '' })
+    if (open) setO({ title: '', requirement: '', source:'Internal audit',externalReference:'',complianceStatus: 'Non-Compliant', dueDate: new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10), findingId: '' })
   }, [open])
   if (!open || !o) return null
   const set = (k, v) => setO((x) => ({ ...x, [k]: v }))
@@ -1169,7 +1178,7 @@ function ObsModal({ open, onClose, onSave, findings }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!o.title.trim() || !o.requirement.trim()} onClick={() => onSave(o)}>Raise Observation</button>
+          <button className="btn btn-primary" disabled={!o.title.trim() || !o.requirement.trim() || (o.source!=='Internal audit'&&!o.externalReference.trim())} onClick={() => onSave(o)}>Raise Observation</button>
         </>
       }
     >
@@ -1183,6 +1192,9 @@ function ObsModal({ open, onClose, onSave, findings }) {
           <input className="input" value={o.requirement} onChange={(e) => set('requirement', e.target.value)} placeholder="e.g. Financial Rules 2017 Rule 149" />
         </div>
         <div className="field">
+          <label>Observation source</label><select className="select" value={o.source} onChange={e=>set('source',e.target.value)}>{['Internal audit','CAG / AG reference','Other external reference'].map(v=><option key={v}>{v}</option>)}</select>
+        </div><div className="field"><label>External para / report reference</label><input className="input" value={o.externalReference} onChange={e=>set('externalReference',e.target.value)}/>
+        </div><div className="field">
           <label>Compliance status</label>
           <select className="select" value={o.complianceStatus} onChange={(e) => set('complianceStatus', e.target.value)}>
             {['Compliant', 'Partially Compliant', 'Non-Compliant', 'Pending'].map((s) => <option key={s} value={s}>{s}</option>)}

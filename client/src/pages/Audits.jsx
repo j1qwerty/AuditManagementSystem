@@ -52,7 +52,7 @@ export default function Audits() {
     { key: 'type', label: 'Type', sortable: true, render: (a) => <><TypeBadge t={a.type} /><div className="cell-sub">{a.auditMode || 'Not specified'}</div></> },
     {
       key: 'department', label: 'Department', sortable: true, sort: (a) => deptName(a.departmentId),
-      render: (a) => <span style={{ color: 'var(--text-2)' }}>{deptName(a.departmentId)}</span>
+      render: (a) => <span style={{ color: 'var(--text-2)' }}>{deptName(a.departmentId)}{a.unitName&&<div className="cell-sub">{a.unitName}</div>}</span>
     },
     { key: 'leadAuditorName', label: 'Lead', sortable: true, render: (a) => a.leadAuditorName || <span className="muted">Unassigned</span> },
     {
@@ -103,7 +103,7 @@ export default function Audits() {
       <DataTable
         rows={rows}
         columns={columns}
-        searchKeys={['code', 'title', 'leadAuditorName', (a) => deptName(a.departmentId)]}
+        searchKeys={['code', 'title', 'leadAuditorName','unitName','studyProcess', (a) => deptName(a.departmentId)]}
         searchPlaceholder="Search audits by code, title, lead or department…"
         filters={[
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, ...['Planned', 'Scheduled', 'In Progress', 'Under Review', 'Completed', 'Closed'].map((s) => ({ value: s, label: s })), { value: 'Upcoming', label: 'Upcoming (planned & scheduled)' }, { value: 'Completed+Closed', label: 'Completed or Closed' }] },

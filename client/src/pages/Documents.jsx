@@ -1,4 +1,4 @@
-import { recordMetadata } from '../lib/tenderRules.js'
+import { recordMetadata, retentionProtected, validateRetentionChange } from '../lib/tenderRules.js'
 // Document Repository - central store with version control, preview, sharing
 // and full-text search. Supports PDF, images, text, Word and Excel/CSV files.
 import { useMemo, useState } from 'react'
@@ -28,6 +28,7 @@ export default function Documents() {
   const [catF, setCatF] = useState('all')
   const [kindF, setKindF] = useState('all')
   const [deptF, setDeptF] = useState('all')
+  const [archiveF,setArchiveF]=useState('active')
   const [preview, setPreview] = useState(null)
   const [history,setHistory]=useState(null)
   const [busy,setBusy]=useState(false)
@@ -49,8 +50,9 @@ export default function Documents() {
       visible
         .filter((d) => catF === 'all' || d.category === catF)
         .filter((d) => kindF === 'all' || kindOf(d) === kindF)
-        .filter((d) => deptF === 'all' || d.departmentId === deptF),
-    [visible, catF, kindF, deptF]
+        .filter((d) => deptF === 'all' || d.departmentId === deptF)
+        .filter(d=>archiveF==='all'||(archiveF==='archived')===!!d.archivedAt),
+    [visible, catF, kindF, deptF,archiveF]
   )
 
   const stores=['users','rolePermissions','files','audits']
@@ -106,7 +108,7 @@ export default function Documents() {
   const deleteDoc=()=>run(async()=>{
     await guardedRecord('documents',confirmDel.id,stores,(old,rows,write)=>{
       authorize(rows,old,'delete','document.delete')
-      if(old.permanentRetention || (old.retentionUntil && old.retentionUntil >= new Date().toISOString().slice(0,10))) throw new Error('This document has an active retention designation. Review the approved records policy before deletion.')
+      if(retentionProtected(old)) throw new Error('This document has an active retention designation. Review the approved records policy before deletion.')
       for(const id of fileIds(old))if(!fileReferenced(id,rows.documents.filter(d=>d.id!==old.id),rows.audits))write('files',id,'delete')
       return null
     },{logAction:'Deleted document',logDetail:confirmDel.name})
@@ -116,10 +118,12 @@ export default function Documents() {
     await guardedRecord('documents',editDoc.id,['users','rolePermissions'],(old,rows)=>{
       const actor=authorize(rows,old,'edit','document.upload')
       if(actor.role==='coordinator'&&form.departmentId&&form.departmentId!==actor.departmentId)throw new Error('Choose your own department.')
-      return {...old,...recordMetadata(form),name:form.name.trim(),category:form.category,departmentId:form.departmentId||null,description:form.description,tags:form.tags.split(',').map(t=>t.trim()).filter(Boolean)}
+      const metadata=recordMetadata(form);validateRetentionChange(old,metadata,actor)
+      return {...old,...metadata,name:form.name.trim(),category:form.category,departmentId:form.departmentId||null,description:form.description,tags:form.tags.split(',').map(t=>t.trim()).filter(Boolean)}
     },{logAction:'Updated document',logDetail:form.name})
     setEditDoc(null);toast('Document details updated')
   })
+  const setArchived=d=>run(async()=>{await guardedRecord('documents',d.id,['users','rolePermissions'],(old,rows)=>{const actor=authorize(rows,old,'delete','document.delete');return {...old,archivedAt:old.archivedAt?null:new Date().toISOString(),archivedBy:old.archivedAt?null:actor.id}},{logAction:d.archivedAt?'Restored archived document':'Archived document',logDetail:d.name});toast(d.archivedAt?'Document restored to active records':'Document archived; file and versions retained')})
   const openPreview=d=>setPreview({id:d.id,fileId:d.fileId,name:d.versions?.find(v=>v.fileId===d.fileId)?.name||d.name})
 
   return (
@@ -155,7 +159,7 @@ export default function Documents() {
                   <span className="tag" style={{ background: KIND_META[k].soft, color: KIND_META[k].color, borderColor: 'transparent', fontWeight: 800 }}>{KIND_META[k].label}</span>
                   <div style={{ minWidth: 0 }}>
                     <div className="cell-strong ellipsis" style={{ maxWidth: 280 }} title={d.name}>{d.name}</div>
-                    <div className="cell-sub">{d.category}{d.recordReference ? ' · '+d.recordReference : ''}{d.tags.length ? ` · ${d.tags.slice(0, 3).join(', ')}` : ''}</div>
+                    <div className="cell-sub">{d.category}{d.recordReference ? ' · '+d.recordReference : ''}{d.tags.length ? ` · ${d.tags.slice(0, 3).join(', ')}` : ''}</div>{d.physicalReference&&<div className="cell-sub">Location: {d.physicalReference}</div>}{(d.permanentRetention||d.retentionUntil)&&<div className="cell-sub">Retain: {d.permanentRetention?'Permanent':d.retentionUntil}</div>}{d.archivedAt&&<span className="tag">Archived</span>}
                   </div>
                 </div>
               )
@@ -196,7 +200,8 @@ export default function Documents() {
                 <button className="btn-icon" title="Preview" onClick={() => openPreview(d)}>👁</button>
                 {allowed(d,'share') && <button className="btn-icon" title="Share" onClick={() => setShareDoc(d)}>↗</button>}
                 {allowed(d,'edit') && <button className="btn-icon" title="Edit details" onClick={() => setEditDoc(d)}>✎</button>}
-                {allowed(d,'delete') && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(d)}>🗑</button>}
+                {allowed(d,'delete')&&<button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>setArchived(d)}>{d.archivedAt?'Restore':'Archive'}</button>}
+                {allowed(d,'delete') && !retentionProtected(d) && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(d)}>🗑</button>}
               </div>
             )
           }
@@ -206,6 +211,7 @@ export default function Documents() {
         filters={[
           { value: catF, onChange: setCatF, options: [{ value: 'all', label: 'All categories' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))] },
           { value: kindF, onChange: setKindF, options: [{ value: 'all', label: 'All file types' }, ...KINDS.map((k) => ({ value: k, label: KIND_META[k].label }))] },
+          {value:archiveF,onChange:setArchiveF,options:[{value:'active',label:'Active records'},{value:'archived',label:'Archived records'},{value:'all',label:'All records'}]},
           { value: deptF, onChange: setDeptF, options: [{ value: 'all', label: 'All departments' }, ...data.departments.map((d) => ({ value: d.id, label: d.name }))] }
         ]}
         rowClick={openPreview}

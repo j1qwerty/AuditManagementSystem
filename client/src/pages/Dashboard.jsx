@@ -24,11 +24,12 @@ export default function Dashboard() {
     const critical = openFindings.filter((f) => f.severity === 'Critical').length
     const overdueObs = data.observations.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0)
     const resolvedObs = data.observations.filter((o) => o.status === 'Resolved')
-    const complianceRate = data.observations.length ? Math.round((resolvedObs.length / data.observations.length) * 100) : 0
+    const verifiedObs=resolvedObs.filter(o=>o.complianceStatus==='Compliant')
+    const complianceRate = data.observations.length ? Math.round((verifiedObs.length / data.observations.length) * 100) : 0
     const pendingReview = data.audits.filter((a) => a.status === 'Under Review')
     const reportsInReview = data.reports.filter((r) => ['In Review', 'Approved'].includes(r.status))
-    const flagged = detectAnomalies(data.transactions).filter((f) => f.score >= 20 && (f.txn.anomalyReview || {}).status === 'Pending review')
-    return { active, openFindings, critical, overdueObs, resolvedObs, complianceRate, pendingReview, reportsInReview, flagged }
+    const flagged = detectAnomalies(data.transactions).filter((f) => f.score >= 20 && (f.txn.anomalyReview?.status || 'Pending review') === 'Pending review')
+    return { active, openFindings, critical, overdueObs, resolvedObs, verifiedObs, complianceRate, pendingReview, reportsInReview, flagged }
   }, [data])
 
   // ---------------- my scope ----------------
@@ -70,6 +71,7 @@ export default function Dashboard() {
     const months = []
     for (let i = 5; i >= 0; i--) {
       const d = new Date()
+      d.setDate(1)
       d.setMonth(d.getMonth() - i)
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
       const label = d.toLocaleString('en', { month: 'short' })
@@ -133,8 +135,8 @@ export default function Dashboard() {
         <StatCard label="Overdue Compliance" value={m.overdueObs.length} icon={{ glyph: '⏰', color: '#c21f38', soft: '#ffe9ed' }} strip="#e0364f"
           foot={`${data.observations.filter((o) => o.status !== 'Resolved').length - m.overdueObs.length} on track`}
           onClick={() => navigate('/compliance')} />
-        <StatCard label="Compliance Rate" value={`${m.complianceRate}%`} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
-          foot={`${m.resolvedObs.length} of ${data.observations.length} observations resolved`}
+        <StatCard label="Verified Compliance" value={`${m.complianceRate}%`} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
+          foot={`${m.verifiedObs.length} of ${data.observations.length} verified compliant`}
           onClick={() => navigate('/compliance')} />
         <StatCard label="Flagged Payments" value={m.flagged.length} icon={{ glyph: '⚠', color: '#b45f06', soft: '#fdf3e3' }} strip="#d97706"
           foot="Awaiting anomaly review"

@@ -172,7 +172,7 @@ export default function Compliance() {
               )
             }
           ]}
-          searchKeys={['title', 'requirement', 'complianceStatus', 'status', (o) => deptName(o.departmentId)]}
+          searchKeys={['title', 'requirement','source','externalReference', 'complianceStatus', 'status', (o) => deptName(o.departmentId)]}
           searchPlaceholder="Search observations…"
           filters={[
             { value: deptF, onChange: setDeptF, options: [{ value: 'all', label: 'All departments' }, ...data.departments.map((d) => ({ value: d.id, label: d.name }))] },
@@ -213,6 +213,7 @@ export default function Compliance() {
             <div className="mb-3">
               <CommsHistory logs={obsLogs(view)} users={data.users} />
             </div>
+            <p className="small muted">Source: {view.source||'Internal audit'} {view.externalReference&&' · '+view.externalReference}</p>
             <ComplianceResponsePanel key={view.id} id={view.id}/>
             <SectionTitle>Follow-up History</SectionTitle>
             <div className="timeline">
