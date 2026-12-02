@@ -187,6 +187,7 @@ try {
  // payload with an ephemeral OpenSSL key (no hardware or production CA).
  const openReport=async page=>{
   await route(page,'/reports')
+  await page.getByPlaceholder('Search reports…',{exact:true}).fill('Tender test revised report')
   const row=page.locator('tr').filter({hasText:'Tender test revised report'})
   await row.getByTitle('Open report',{exact:true}).click()
   await modal(page).getByRole('heading',{name:'Tender test revised report'}).waitFor()
