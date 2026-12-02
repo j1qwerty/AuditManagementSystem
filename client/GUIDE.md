@@ -38,7 +38,7 @@ The engagement registry: search, filter by status/type/department, sort any colu
 
 ### Audit Workspace (core)
 
-Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (real attachments, description, optional consent-based browser location, preview/download), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen.
+Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (real attachments, description, optional consent-based browser location, opt-in OpenStreetMap preview (coordinates are sent to the provider), preview/download), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen.
 
 ### Findings Registry
 
@@ -56,7 +56,7 @@ Overview, Trends & Projection, Risk Matrix, Flagged Payments. Review rule-based 
 
 ### Reports
 
-Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. Exports include print/PDF, Word, CSV and Excel (.xlsx). Close an approved audit by selecting its matching issued report.
+Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word, CSV and Excel (.xlsx). Close an approved audit by selecting its matching issued report.
 
 ## Workspace
 

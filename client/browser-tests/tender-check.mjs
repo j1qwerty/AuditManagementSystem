@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 const url='http://127.0.0.1:4176'
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4176','--strictPort'],{stdio:'inherit'})
-let browser
+let browser, signingDir
 try {
  for(let i=0;;i++){try{if((await fetch(url)).ok)break}catch{}if(i>=100)throw Error('Vite failed to start');await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch({headless:true})
  const context=await browser.newContext({acceptDownloads:true,geolocation:{latitude:26.85,longitude:80.95,accuracy:25},permissions:['geolocation']})
+ await context.route('https://www.openstreetmap.org/**',route=>route.fulfill({contentType:'text/html',body:'<p>Map test stub</p>'}))
  const errors=[]
  const login=async role=>{const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('.role-chip').filter({hasText:role}).click();await page.waitForURL('**/#/dashboard');return page}
  const admin=await login('System Administrator')
@@ -83,11 +87,17 @@ try {
  await button(admin,'+ Upload Evidence').click()
  await button(admin,'Capture current location').click()
  await modal(admin).getByText('26.85000, 80.95000',{exact:false}).waitFor()
+ assert.equal(await modal(admin).locator('iframe[title="Evidence location on OpenStreetMap"]').count(),0)
+ await modal(admin).getByRole('button',{name:'View location map'}).click()
+ assert.match(await modal(admin).locator('iframe[title="Evidence location on OpenStreetMap"]').getAttribute('src'),/marker=26.85%2C80.95/)
+ await modal(admin).getByRole('button',{name:'Hide location map'}).click()
  await field(admin,'Evidence name').fill('Tender test evidence')
  await modal(admin).locator('input[type=file]').setInputFiles({name:'evidence.txt',mimeType:'text/plain',buffer:Buffer.from('Tender evidence')})
  await button(admin,'Upload to Evidence Store').click()
  await admin.getByText('Tender test evidence',{exact:true}).waitFor()
  assert.equal((await get(admin,'audits',audit.id)).evidence[0].location.latitude,26.85)
+ await admin.locator('.demo-evidence-row').filter({hasText:'Tender test evidence'}).getByRole('button',{name:'View location map'}).click()
+ assert.match(await admin.locator('iframe[title="Evidence location on OpenStreetMap"]').getAttribute('src'),/marker=26.85%2C80.95/)
  await route(admin,'/documents')
  await button(admin,'+ Upload Document').click()
  await modal(admin).locator('input[type=file]').setInputFiles({name:'tender-test-document.txt',mimeType:'text/plain',buffer:Buffer.from('Tender document')})
@@ -133,6 +143,52 @@ try {
  await admin.locator('.page-content').waitFor()
  const report=(await all(admin,'reports')).find(r=>r.title==='Tender test revised report')
  assert.equal(report.version,2)
+ // Exercise the actual review and issuance controls, then sign the downloaded
+ // payload with an ephemeral OpenSSL key (no hardware or production CA).
+ const openReport=async page=>{
+  await route(page,'/reports')
+  const row=page.locator('tr').filter({hasText:'Tender test revised report'})
+  await row.getByTitle('Open report',{exact:true}).click()
+  await modal(page).getByRole('heading',{name:'Tender test revised report'}).waitFor()
+ }
+ await openReport(admin)
+ await modal(admin).getByRole('button',{name:/Send for Review/}).click()
+ await button(admin,'Confirm').click()
+ await admin.getByText('Report marked In Review',{exact:true}).waitFor()
+ const director=await login('Audit Director')
+ await openReport(director)
+ await modal(director).getByRole('button',{name:/Approve$/}).click()
+ await modal(director).locator('textarea').fill('Independent test approval')
+ await button(director,'Confirm').click()
+ await director.getByText('Report marked Approved',{exact:true}).waitFor()
+ await openReport(admin)
+ await modal(admin).getByRole('button',{name:/Mark Final & Issue/}).click()
+ await modal(admin).locator('textarea').fill('Test issue')
+ await button(admin,'Confirm').click()
+ await admin.getByText('Report marked Final',{exact:true}).waitFor()
+ await openReport(admin)
+ await button(admin,'Download signing payload').waitFor()
+ signingDir=mkdtempSync(join(tmpdir(),'ams-browser-sign-'))
+ const payloadDownload=admin.waitForEvent('download')
+ await button(admin,'Download signing payload').click()
+ await (await payloadDownload).saveAs(join(signingDir,'payload.json'))
+ const openssl=(...args)=>execFileSync('openssl',args,{cwd:signingDir,stdio:'ignore'})
+ openssl('req','-x509','-newkey','rsa:2048','-nodes','-keyout','key.pem','-out','cert.pem','-subj','/CN=Browser test only','-days','1')
+ openssl('dgst','-sha256','-sign','key.pem','-out','report.sig','payload.json')
+ await admin.getByLabel('Public X.509 certificate (PEM or DER)',{exact:true}).setInputFiles(join(signingDir,'cert.pem'))
+ const bad=readFileSync(join(signingDir,'report.sig'));bad[0]^=1
+ await admin.getByLabel('Raw signature (.sig)',{exact:true}).setInputFiles({name:'bad.sig',mimeType:'application/octet-stream',buffer:bad})
+ await button(admin,'Verify and attach signature').click()
+ await admin.getByText('Signature does not match this report and certificate. Nothing was saved.',{exact:true}).waitFor()
+ assert.equal((await get(admin,'reports',report.id)).digitalSignature,undefined)
+ await admin.getByLabel('Raw signature (.sig)',{exact:true}).setInputFiles(join(signingDir,'report.sig'))
+ await button(admin,'Verify and attach signature').click()
+ await admin.getByText('Signature attached',{exact:true}).waitFor()
+ assert.ok((await get(admin,'reports',report.id)).digitalSignature.fingerprint)
+ await admin.reload()
+ await openReport(admin)
+ await button(admin,'Verify signature').click()
+ await admin.getByText('Cryptographic signature matches · certificate trust not verified.',{exact:true}).waitFor()
  assert.deepEqual(errors,[])
  console.log('Tender UI checks passed: unit, multi-officer study lifecycle, planning, checklist assignment, location evidence, retention/archive, draft revision and XLSX download.')
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();server.kill();if(signingDir)rmSync(signingDir,{recursive:true,force:true})}
