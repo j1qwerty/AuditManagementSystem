@@ -1,3 +1,4 @@
+import ReportSignature from '../components/ReportSignature.jsx'
 import { requireAction } from '../lib/planningRules.js'
 import { assertScope } from '../lib/scopeRules.js'
 // Reports - report registry with draft → review → approve → final workflow,
@@ -220,6 +221,7 @@ export default function Reports() {
               <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${viewReport.auditId}`)}>open audit ↗</div></div>
             </div>
             {viewReport.status==='Final' && <p className="small muted">{viewReport.snapshot ? 'Issued by '+viewReport.issuedBy+' · '+fmtDateTime(viewReport.issuedAt)+' · frozen issue v'+viewReport.version : 'Legacy final: original issued contents were not retained. Downloads use current records.'}</p>}
+            {viewReport.status==='Final'&&<ReportSignature key={viewReport.id} report={data.reports.find(r=>r.id===viewReport.id)||viewReport} currentUser={currentUser} can={can} guardedRecord={guardedRecord} onSaved={setViewReport} toast={toast}/>}
             <SectionTitle>Workflow History</SectionTitle>
             <div className="timeline">
               {(viewReport.history || []).map((h, i) => (

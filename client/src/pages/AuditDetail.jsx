@@ -1,3 +1,4 @@
+import EvidenceLocationMap from '../components/EvidenceLocationMap.jsx'
 import { RecoveryPanel, ComplianceResponsePanel, ResolutionForm } from '../components/ParaFollowup'
 import { resolveCompliance } from '../lib/paraRules.js'
 import { FINDING_CATEGORIES, PARA_EXAMPLES, methodChecklist, paraMetadata, observationSource, fieldAssignment, evidenceLocation } from '../lib/tenderRules.js'
@@ -664,6 +665,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
                 </div>
                 <p className="small" style={{ color: 'var(--text-2)', margin: '8px 0 10px', minHeight: 34 }}>{ev.description || <span className="muted">No description</span>}</p>
                 {ev.location&&<p className="small muted">Device location: {ev.location.latitude.toFixed(5)}, {ev.location.longitude.toFixed(5)} · accuracy ±{Math.round(ev.location.accuracy)} m · {fmtDateTime(ev.location.capturedAt)}</p>}
+                {ev.location&&<EvidenceLocationMap location={ev.location}/>}
                 <div className="flex" style={{ gap: 6 }}>
                   {ev.fileId && <button className="btn btn-secondary btn-sm" onClick={() => onPreview(ev)}>👁 Preview</button>}
                   {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditEv(ev)}>✎ Edit</button>}
@@ -737,7 +739,7 @@ function EvidenceModal({ open, onClose, onSave }) {
           {file && <span className="help">{file.name} · {fmtBytes(file.size)}</span>}
         </div>
         <div className="field span-all">
-          <label>Field location (optional)</label><p className="help">Capture only with consent. The browser location is saved with this evidence locally; it is not independently verified.</p><div className="flex" style={{gap:8,flexWrap:'wrap'}}><button className="btn btn-secondary" disabled={locBusy} onClick={capture}>{locBusy?'Capturing…':'Capture current location'}</button>{location&&<button className="btn btn-secondary" onClick={()=>setLocation(null)}>Remove location</button>}</div>{location&&<p className="small">{location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · ±{Math.round(location.accuracy)} m</p>}{locError&&<p className="small" role="status">{locError}</p>}
+          <label>Field location (optional)</label><p className="help">Capture only with consent. The browser location is saved with this evidence locally; it is not independently verified.</p><div className="flex" style={{gap:8,flexWrap:'wrap'}}><button className="btn btn-secondary" disabled={locBusy} onClick={capture}>{locBusy?'Capturing…':'Capture current location'}</button>{location&&<button className="btn btn-secondary" onClick={()=>setLocation(null)}>Remove location</button>}</div>{location&&<p className="small">{location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · ±{Math.round(location.accuracy)} m</p>}{location&&<EvidenceLocationMap key={location.capturedAt} location={location}/>} {locError&&<p className="small" role="status">{locError}</p>}
         </div><div className="field span-all">
           <label>Evidence name <span className="req">*</span></label>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasury reconciliation Q2 — Sitapur" />
