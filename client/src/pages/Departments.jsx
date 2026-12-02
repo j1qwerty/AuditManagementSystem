@@ -1,3 +1,4 @@
+import DepartmentUnits from '../components/DepartmentUnits'
 // Departments - registry with full management (add / edit / deactivate /
 // delete) and a detail profile with units, audits, findings and documents.
 import { useMemo, useState } from 'react'
@@ -42,7 +43,7 @@ export default function Departments() {
     try{const updated=await guardedRecord('departments',d.id,stores,(old,rows)=>{requireAction(rows,currentUser.id,'department.manage');if(!old)throw new Error('Department no longer exists.');return {...old,status:(old.status||'Active')==='Active'?'Inactive':'Active'}},{logAction:'Changed department status',logDetail:d.name});toast(d.name+' marked '+updated.status)}catch(error){toast(error.message,'error')}
   }
   const deleteDept=async()=>{
-    try{await guardedRecord('departments',confirmDel.id,stores,(old,rows)=>{requireAction(rows,currentUser.id,'department.manage');if(!old)throw new Error('Department no longer exists.');const refs=references(rows,'departmentId',old.id);if(refs.length||old.units?.length)throw new Error('Department has linked records or units; deactivate instead. '+refs.map(([name,n])=>name+' ('+n+')').join(', '));return null},{logAction:'Deleted department',logDetail:confirmDel.name});setConfirmDel(null);toast('Department deleted')}catch(error){toast(error.message,'error');setConfirmDel(null)}
+    try{await guardedRecord('departments',confirmDel.id,stores,(old,rows)=>{requireAction(rows,currentUser.id,'department.manage');if(!old)throw new Error('Department no longer exists.');const refs=references(rows,'departmentId',old.id);if(refs.length||old.units?.length||old.systemStudies?.length)throw new Error('Department has linked records or units; deactivate instead. '+refs.map(([name,n])=>name+' ('+n+')').join(', '));return null},{logAction:'Deleted department',logDetail:confirmDel.name});setConfirmDel(null);toast('Department deleted')}catch(error){toast(error.message,'error');setConfirmDel(null)}
   }
 
   return (
@@ -264,19 +265,8 @@ export function DepartmentDetail({ id }) {
             </div>
           </div>
 
-          <div className="card">
-            <div className="card-head"><h3>Units / Sub-organisations</h3><span className="hint">{(dept.units || []).length} units</span></div>
-            <div className="table-scroll">
-              <table className="table">
-                <thead><tr><th>Unit</th><th>Head</th><th className="num">Staff</th></tr></thead>
-                <tbody>
-                  {(dept.units || []).map((u) => (
-                    <tr key={u.id}><td className="cell-strong">{u.name}</td><td>{u.head}</td><td className="num">{u.staffCount.toLocaleString('en-IN')}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <DepartmentUnits key={dept.id} dept={dept}/>
+          <div className="card"><div className="card-head"><h3>System study & analysis</h3></div><div className="card-pad"><p className="small muted">{(dept.systemStudies||[]).length} process studies · {(dept.systemStudies||[]).filter(s=>s.status==='Approved').length} approved</p><button className="btn btn-secondary" onClick={()=>navigate('/department/'+dept.id+'/study')}>Open system studies</button></div></div>
         </div>
 
         <div className="flex-col" style={{ gap: 16 }}>
