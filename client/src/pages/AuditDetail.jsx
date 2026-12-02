@@ -1,3 +1,5 @@
+import idb from '../lib/db'
+import {evidenceVersions,evidenceFileIds,reuploadEvidence,downloadEvidence} from '../lib/evidenceFiles.js'
 import EvidenceLocationMap from '../components/EvidenceLocationMap.jsx'
 import { RecoveryPanel, ComplianceResponsePanel, ResolutionForm } from '../components/ParaFollowup'
 import { resolveCompliance } from '../lib/paraRules.js'
@@ -70,7 +72,7 @@ export default function AuditDetail({ id }) {
       if (typeof patch !== 'function' && Object.keys(changes).some(key => JSON.stringify(latest[key]) !== JSON.stringify(audit[key]))) throw new Error('This audit changed in another tab. Refresh the form before saving.')
       if(fileOps)fileOps(latest,changes,rows,write)
       return {...latest,...changes,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:currentUser.name,userId:currentUser.id}]}
-    }, { logAction: action, logDetail: `${audit.code} — ${event}` })
+    }, { logAction: action, logDetail: `${audit.code} — ${event}`, logRemarks:extraNotify?.remarks })
     if (extraNotify) await notifyTeam(`${audit.code}: ${event}`, extraNotify.body || event, extraNotify.remarks, extraNotify.to || [])
     return updated
   }
@@ -165,7 +167,7 @@ export default function AuditDetail({ id }) {
         />
       )}
 
-      {previewFile && <FilePreviewModal open onClose={() => setPreviewFile(null)} fileId={previewFile.fileId} name={previewFile.name} />}
+      {previewFile && <FilePreviewModal open onClose={() => setPreviewFile(null)} fileId={previewFile.fileId} name={previewFile.name} initialExpanded={previewFile.expanded} />}
       {confirm && <ConfirmDialog {...confirm} onClose={() => setConfirm(null)} />}
     </div>
   )
@@ -605,6 +607,14 @@ function SaveTemplateModal({ open, onClose, onSave, audit }) {
 function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview, toast, confirm }) {
   const [showAdd, setShowAdd] = useState(false)
   const [editEv, setEditEv] = useState(null)
+  const [replacement,setReplacement]=useState(null)
+  const [history,setHistory]=useState(null)
+  const [availability,setAvailability]=useState({})
+  const [refresh,setRefresh]=useState(0)
+  const [busy,setBusy]=useState(false)
+  useEffect(()=>{let active=true;const ids=[...new Set((audit.evidence||[]).flatMap(evidenceFileIds))];const check=async()=>{const pairs=await Promise.all(ids.map(async id=>{try{const record=await idb.get('files',id);return [id,record?.blob instanceof Blob?'present':'missing']}catch{return [id,'error']}}));if(active)setAvailability(Object.fromEntries(pairs))};check();window.addEventListener('focus',check);return()=>{active=false;window.removeEventListener('focus',check)}},[audit.evidence,refresh])
+  const download=async(fileId,name)=>{try{await downloadEvidence(await idb.get('files',fileId),name)}catch(e){toast(e.message,'error');setRefresh(v=>v+1)}}
+  const replace=async()=>{if(busy||!replacement?.file)return;setBusy(true);try{const {evidence, file, remark}=replacement;validateAttachment(file,config.maxUploadMb);const id=uid('evf'),now=new Date().toISOString();await mutate((latest,rows)=>{const old=latest.evidence.find(e=>e.id===evidence.id);const updated=reuploadEvidence(old,evidence,file,currentUser,id,remark,rows.files,now);return {evidence:latest.evidence.map(e=>e.id===evidence.id?updated:e)}}, 'Evidence re-uploaded: '+evidence.name, 'Re-uploaded evidence',{body:'New evidence version for '+evidence.name,remarks:remark.trim()},(_latest,_changes,_rows,write)=>write('files',{id,name:file.name,blob:file}));setReplacement(null);toast('Evidence version uploaded')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
 
   const addEvidence = async ({ name, description, blob, location }) => {
     const fileId = uid('evf')
@@ -613,7 +623,8 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
       id: uid('ev'), name, type: blob ? blob.type : 'text/plain',
       size: blob ? blob.size : 0,
       uploadedBy: currentUser.name, uploadedAt: new Date().toISOString(),
-      description, location, fileId: blob ? fileId : null
+      description, location, fileId: blob ? fileId : null, fileName: blob?.name||null,
+      versions:blob?[{v:1,fileId,name:blob.name||name,type:blob.type,size:blob.size,by:currentUser.name,userId:currentUser.id,uploadedAt:new Date().toISOString(),note:''}]:[]
     }
     try{await mutate(latest=>({evidence:[...(latest.evidence||[]),ev]}), `Evidence uploaded — ${name}`, 'Uploaded evidence', { body: `New evidence "${name}" added to ${audit.code}.` },blob?(_latest,_changes,_rows,write)=>write('files',{id:fileId,name:blob.name||name,blob}):null)}catch(e){toast(e.message||'Upload failed. Retry.','error');return}
     setShowAdd(false)
@@ -633,7 +644,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
       message: `Remove "${ev.name}" from the evidence store? This is recorded in the audit trail.`,
       confirmLabel: 'Delete', danger: true,
       onConfirm: async () => {
-        try{await mutate(latest=>({evidence:latest.evidence.filter(e=>e.id!==ev.id)}), `Evidence removed — ${ev.name}`, 'Deleted evidence',null,(latest,changes,rows,write)=>{if(ev.fileId&&!fileReferenced(ev.fileId,rows.documents,rows.audits.filter(a=>a.id!==latest.id).concat({...latest,...changes})))write('files',ev.fileId,'delete')})}catch(e){toast(e.message,'error');return}
+        try{await mutate(latest=>({evidence:latest.evidence.filter(e=>e.id!==ev.id)}), `Evidence removed — ${ev.name}`, 'Deleted evidence',null,(latest,changes,rows,write)=>{for(const fileId of evidenceFileIds(latest.evidence.find(e=>e.id===ev.id)||ev))if(!fileReferenced(fileId,rows.documents,rows.audits.filter(a=>a.id!==latest.id).concat({...latest,...changes})))write('files',fileId,'delete')})}catch(e){toast(e.message,'error');return}
         toast('Evidence removed')
       }
     })
@@ -651,7 +662,9 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
       ) : (
         <div className="grid grid-2">
           {audit.evidence.map((ev) => {
-            const kind = fileKind(ev.name)
+            const kind = fileKind(ev.fileName||ev.name)
+            const versions=evidenceVersions(ev),version=versions.at(-1),state=ev.fileId?availability[ev.fileId]:ev.size>0?'missing':'none'
+            const fileReady=state==='present'
             return (
               <div key={ev.id} className="card card-pad card-hover demo-evidence-row" style={{ cursor: 'default' }}>
                 <div className="flex-between mb-1">
@@ -666,8 +679,17 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
                 <p className="small" style={{ color: 'var(--text-2)', margin: '8px 0 10px', minHeight: 34 }}>{ev.description || <span className="muted">No description</span>}</p>
                 {ev.location&&<p className="small muted">Device location: {ev.location.latitude.toFixed(5)}, {ev.location.longitude.toFixed(5)} · accuracy ±{Math.round(ev.location.accuracy)} m · {fmtDateTime(ev.location.capturedAt)}</p>}
                 {ev.location&&<EvidenceLocationMap location={ev.location}/>}
-                <div className="flex" style={{ gap: 6 }}>
-                  {ev.fileId && <button className="btn btn-secondary btn-sm" onClick={() => onPreview(ev)}>👁 Preview</button>}
+                {version&&<p className="small muted">Version {version.v} · {version.name} · {version.by} · {fmtDateTime(version.uploadedAt)}</p>}
+                {version?.note&&<p className="small" style={{overflowWrap:'anywhere',whiteSpace:'pre-wrap'}}><b>Re-upload remark:</b> {version.note}</p>}
+                {state==='missing'&&<p className="small" style={{color:'var(--danger-strong)'}} role="status">Document missing from local storage.</p>}
+                {state==='none'&&<p className="small muted">No document attached.</p>}
+                {state==='error'&&<p className="small" style={{color:'var(--danger-strong)'}}>Could not check document. <button className="btn btn-secondary btn-sm" onClick={()=>setRefresh(v=>v+1)}>Retry</button></p>}
+                {ev.fileId&&!state&&<p className="small muted">Checking document…</p>}
+                {state==='missing'&&!canEdit&&<p className="small muted">Re-upload requires editable fieldwork and upload permission.</p>}
+                <div className="flex" style={{ gap: 6,flexWrap:'wrap' }}>
+                  {fileReady&&<><button className="btn btn-secondary btn-sm" onClick={()=>onPreview({...ev,name:ev.fileName||ev.name})}>👁 Preview</button><button className="btn btn-secondary btn-sm" onClick={()=>onPreview({...ev,name:ev.fileName||ev.name,expanded:true})}>Expand preview</button><button className="btn btn-secondary btn-sm" onClick={()=>download(ev.fileId,ev.fileName||ev.name)}>Download</button></>}
+                  {canEdit&&<button className="btn btn-secondary btn-sm" onClick={()=>setReplacement({evidence:ev,file:null,remark:''})}>{state==='none'?'Attach document':'Re-upload document'}</button>}
+                  {versions.length>0&&<button className="btn btn-secondary btn-sm" onClick={()=>setHistory(ev.id)}>Version history ({versions.length})</button>}
                   {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditEv(ev)}>✎ Edit</button>}
                   {canEdit && <button className="btn btn-danger btn-sm" onClick={() => deleteEvidence(ev)}>Delete</button>}
                 </div>
@@ -677,6 +699,16 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
         </div>
       )}
 
+      {replacement&&<Modal open title="Re-upload evidence document" sub={replacement.evidence.name} onClose={()=>!busy&&setReplacement(null)} footer={<><button className="btn btn-secondary" disabled={busy} onClick={()=>setReplacement(null)}>Cancel</button><button className="btn btn-primary" disabled={busy||!replacement.file||!replacement.remark.trim()} onClick={replace}>{busy?'Uploading…':'Save new version'}</button></>}>
+        <p className="small muted">This creates a new version. Previous available files and missing-file history are preserved.</p>
+        <div className="field"><label htmlFor="evidence-replacement">Replacement document (max {config.maxUploadMb} MiB)</label><input id="evidence-replacement" type="file" className="input" disabled={busy} onChange={e=>setReplacement(v=>({...v,file:e.target.files[0]||null}))}/></div>
+        <div className="field"><label htmlFor="evidence-replacement-remark">Re-upload remark <span className="req">*</span></label><textarea id="evidence-replacement-remark" className="textarea" rows={4} disabled={busy} value={replacement.remark} onChange={e=>setReplacement(v=>({...v,remark:e.target.value}))}/></div>
+      </Modal>}
+      {history&&<Modal open title="Evidence version history" size="lg" onClose={()=>setHistory(null)}>{evidenceVersions(audit.evidence.find(e=>e.id===history)||{}).slice().reverse().map(v=><div key={v.v} className="card card-pad mb-2">
+        <div className="bold small">Version {v.v} · {v.name}</div><p className="small muted">{v.by} · {fmtDateTime(v.uploadedAt)} · {fmtBytes(v.size)}</p>
+        {v.note&&<p className="small" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}><b>Remark:</b> {v.note}</p>}
+        {v.missing||!v.fileId||availability[v.fileId]==='missing'?<p className="small" style={{color:'var(--danger-strong)'}}>Document missing from local storage.</p>:availability[v.fileId]==='present'?<div className="flex wrap" style={{gap:6}}><button className="btn btn-secondary btn-sm" onClick={()=>{setHistory(null);onPreview({fileId:v.fileId,name:v.name,expanded:true})}}>Preview</button><button className="btn btn-secondary btn-sm" onClick={()=>download(v.fileId,v.name)}>Download</button></div>:<p className="small muted">{availability[v.fileId]==='error'?'Could not check document.':'Checking document…'}</p>}
+      </div>)}</Modal>}
       <EvidenceModal open={showAdd} onClose={() => setShowAdd(false)} onSave={addEvidence} />
 
       <Modal
