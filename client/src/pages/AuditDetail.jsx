@@ -170,7 +170,7 @@ export default function AuditDetail({ id }) {
       )}
 
       {previewFile && <FilePreviewModal open onClose={() => setPreviewFile(null)} fileId={previewFile.fileId} name={previewFile.name} initialExpanded={previewFile.expanded} />}
-      {confirm && <ConfirmDialog {...confirm} onClose={() => setConfirm(null)} />}
+      {confirm && <ConfirmDialog {...confirm} open onConfirm={async remarks=>{await confirm.onConfirm(remarks);setConfirm(null)}} onClose={() => setConfirm(null)} />}
     </div>
   )
 }
@@ -722,7 +722,7 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
                 <td>{att.location?<><div className="small">{att.location.latitude.toFixed(5)}, {att.location.longitude.toFixed(5)}</div><div className="muted tiny">{Number.isFinite(att.location.accuracy)?'±'+Math.round(att.location.accuracy)+' m':''}</div><button className="btn btn-secondary btn-sm" title="Opening the map sends coordinates to OpenStreetMap" onClick={()=>setMap({name,location:att.location})}>Open on map</button><div className="muted tiny">{att.location.capturedAt?fmtDateTime(att.location.capturedAt):""}</div><div className="muted tiny">Shares coordinates with OpenStreetMap</div></>:<span className="muted small">Not recorded</span>}</td>
                 <td><div className="flex wrap" style={{gap:6}}>
                   {state==='present'&&<><button className="btn-icon" title="Preview" aria-label="Preview" onClick={()=>preview(att)}><EyeIcon size={16}/></button><button className="btn-icon" title="Download" aria-label="Download" onClick={()=>download(att.fileId,name)}><DownloadIcon size={16}/></button></>}
-                  {canEdit&&<><button className="btn btn-secondary btn-sm" onClick={()=>setReplacement({evidenceId:ev.id,attachment:att,file:null,remark:''})}>Re-upload document</button><button className="btn btn-danger btn-sm" onClick={()=>deleteAttachment(ev,att)}>Delete attachment</button></>}
+                  {canEdit&&<><button className="btn-icon" title="Re-upload document" aria-label="Re-upload document" onClick={()=>setReplacement({evidenceId:ev.id,attachment:att,file:null,remark:''})}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></svg></button><button className="btn-icon danger" title="Delete attachment" aria-label="Delete attachment" onClick={()=>deleteAttachment(ev,att)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg></button></>}
                   {!canEdit&&state==='missing'&&<span className="muted tiny">Re-upload requires editable fieldwork.</span>}
                 </div></td>
               </tr>

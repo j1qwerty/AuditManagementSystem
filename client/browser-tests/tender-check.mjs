@@ -115,6 +115,11 @@ try {
  assert.equal((await downloadEvidencePromise).suggestedFilename(),'evidence.txt')
  assert.equal(await evidenceCard.getByRole('button',{name:'Expand preview',exact:true}).count(),0)
  assert.equal(await first.getByRole('button',{name:'Download',exact:true}).locator('svg').count(),1)
+ for(const label of ['Re-upload document','Delete attachment']){
+  const control=first.getByRole('button',{name:label,exact:true})
+  assert.equal(await control.locator('svg').count(),1)
+  assert.equal((await control.textContent()).trim(),'')
+ }
  await first.getByRole('button',{name:'Preview',exact:true}).click()
  await modal(admin).getByRole('button',{name:'Expand preview',exact:true}).click()
  await admin.locator('.modal.preview-expanded').waitFor()
