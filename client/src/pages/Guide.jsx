@@ -3,6 +3,8 @@
 // steps (navigate / perform / watch / switch role) with tips, and can be
 // printed or downloaded as a standalone document.
 import { useMemo, useState } from 'react'
+import WorkflowDemo, { DemoButton } from '../components/WorkflowDemo'
+import { DEMOS, DEMO_ORDER } from '../lib/demoSteps'
 import { PageHead, Tabs, MenuButton } from '../components/ui'
 import { navigate, useTabMemory } from '../lib/router'
 import { exportWord } from '../lib/exporters'
@@ -428,6 +430,7 @@ const FLOWS = [
 export default function Guide() {
   const [tab, setTab] = useTabMemory('pages')
   const [openFlow, setOpenFlow] = useState(null)
+  const [demoIds, setDemoIds] = useState(null)
   const [flowQuery, setFlowQuery] = useState('')
   const [flowRole, setFlowRole] = useState('all')
 
@@ -498,6 +501,7 @@ export default function Guide() {
                 {ROLE_ORDER.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}
               </select>
               <div style={{ flex: 1 }} />
+              <DemoButton all onClick={() => setDemoIds(DEMO_ORDER)} />
               <span className="muted small">
                 {visibleFlows.length} of {FLOWS.length} workflow{FLOWS.length === 1 ? '' : 's'}
               </span>
@@ -524,7 +528,7 @@ export default function Guide() {
 
           <div className="grid grid-2">
           {visibleFlows.map((f) => (
-            <div key={f.id} className="flow-card">
+            <div key={f.id} className="flow-card" data-workflow-id={f.id}>
               <div className="card-head" style={{ borderTopLeftRadius: 12, borderTopRightRadius: 12 }}>
                 <h3>{f.icon} {f.title}</h3>
                 <span className="hint">{f.steps.length} steps · {f.duration}</span>
@@ -539,6 +543,7 @@ export default function Guide() {
                   ))}
                 </div>
                 <div className="flex mt-2" style={{ gap: 6 }}>
+                  {DEMOS[f.id] && <DemoButton workflowId={f.id} onClick={() => setDemoIds([f.id])} />}
                   <button className="btn btn-secondary btn-sm" onClick={() => { setOpenFlow(f); window.scrollTo(0, 0) }}>
                     Open workflow document →
                   </button>
@@ -558,8 +563,10 @@ export default function Guide() {
       )}
 
       {tab === 'flows' && openFlow && (
-        <WorkflowDocument flow={openFlow} onBack={() => setOpenFlow(null)} />
+        <WorkflowDocument flow={openFlow} onBack={() => setOpenFlow(null)} onDemo={DEMOS[openFlow.id] ? () => setDemoIds([openFlow.id]) : null} />
       )}
+
+      {demoIds && <WorkflowDemo ids={demoIds} flows={FLOWS} onClose={() => setDemoIds(null)} />}
 
       {tab === 'roles' && (
         <div className="grid grid-3">
@@ -582,7 +589,7 @@ export default function Guide() {
 }
 
 /* ------------------------------------------------------------------ workflow document */
-function WorkflowDocument({ flow, onBack }) {
+function WorkflowDocument({ flow, onBack, onDemo }) {
   return (
     <div className="card" style={{ maxWidth: 900, margin: '0 auto' }}>
       <div className="card-head" style={{ alignItems: 'flex-start', gap: 12 }}>
@@ -591,6 +598,7 @@ function WorkflowDocument({ flow, onBack }) {
           <div className="muted small" style={{ marginTop: 3, lineHeight: 1.5 }}>{flow.intro}</div>
         </div>
         <div className="flex no-print" style={{ gap: 6, flexShrink: 0 }}>
+          {onDemo && <DemoButton onClick={onDemo} />}
           <button className="btn btn-secondary btn-sm" onClick={onBack}>← All workflows</button>
           <button className="btn btn-secondary btn-sm" onClick={() => window.print()} title="Print this workflow — choose “Save as PDF” in the print dialog">🖨 Print / PDF</button>
           <button
