@@ -1,0 +1,737 @@
+ // Shared source for the in-app guide and the checked-in Word guide.
+export const PAGES = [
+  {
+    "group": "Getting Started",
+    "items": [
+      {
+        "name": "Sign In",
+        "desc": "Demo email/password and one-click role cards. Office SSO is simulated; sessions, sign-in history and role access are stored in the browser, not authenticated against a production identity provider."
+      },
+      {
+        "name": "Dashboard",
+        "desc": "Role-aware landing page: KPI cards (active audits, open findings, overdue compliance, compliance rate, flagged payments), clickable charts (audit status, findings severity, workspace activity, department risk) and tables (my assignments, deadlines, pending approvals, recent activity). Every card and chart navigates to its module with filters applied."
+      },
+      {
+        "name": "Global Back Button",
+        "desc": "The arrow at the left of the topbar walks back through your real visit order across the whole app — page to page, not just within one feature. Repeated clicks keep stepping back; the tooltip always shows where the next click will take you."
+      },
+      {
+        "name": "My Profile",
+        "desc": "Personal details, avatar colour, password change, your recent activity and sign-in history."
+      },
+      {
+        "name": "Project Guide and demos",
+        "desc": "Open Workflows, select Demo or Demo all workflows. A separate sample workspace plays real controls, highlights each step and supports Pause, Resume and Stop. Sign-in orientation is manual. The sample database, session and broadcast channel are separate from the live browser workspace. Use the written workflow and exported guide for manual practice."
+      },
+      {
+        "name": "Prototype and offline use",
+        "desc": "This is a frontend-only prototype. Data and attachments are stored in this browser profile. After a successful online production load, the cached app shell can open offline; data is not shared across devices. Use backups before reset. External identity, email, financial systems, digital signatures and production records rules require separate implementation and approval."
+      }
+    ]
+  },
+  {
+    "group": "Auditing",
+    "items": [
+      {
+        "name": "Audit Planning",
+        "desc": "Annual Plan: create/edit/remove eligible audits, choose pre-audit or post-audit, department, optional unit and approved system study, assign lead/team, period and budget. Calendar: month and year views with audit links; Risk Assessment: factor scores and recalculation; Resources: workload, coverage and budget."
+      },
+      {
+        "name": "Audits",
+        "desc": "The engagement registry: search, filter by status/type/department, sort any column, CSV export. Click any row to open the audit workspace."
+      },
+      {
+        "name": "Audit Workspace (core)",
+        "desc": "Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (real attachments, description, optional consent-based browser location, preview/download), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen."
+      },
+      {
+        "name": "Findings Registry",
+        "desc": "Scoped findings with severity, category, due date, para and reference, departmental responses, status remarks, and recoveries recorded against a receipt/treasury reference. Reminders are logged. Record recovery before resolution or closure."
+      },
+      {
+        "name": "Compliance Tracking",
+        "desc": "Open, Escalated, Resolved, All and Communication Log. Department coordinators submit action-taken responses and optional evidence references. A different authorised officer records a verified compliant, partially compliant or non-compliant position with remarks and optional decision reference. Administrative closure is not automatically compliance. Reminder and escalation recipients and history are recorded locally."
+      }
+    ]
+  },
+  {
+    "group": "Insights",
+    "items": [
+      {
+        "name": "Analytics & Risk",
+        "desc": "Overview, Trends & Projection, Risk Matrix, Flagged Payments. Review rule-based anomaly alerts with remarks; they are not proof of irregularity. Verified compliance metrics use recorded outcomes, not closure alone. Imported transactions remain local."
+      },
+      {
+        "name": "Reports",
+        "desc": "Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. Exports include print/PDF, Word, CSV and Excel (.xlsx). Close an approved audit by selecting its matching issued report."
+      }
+    ]
+  },
+  {
+    "group": "Workspace",
+    "items": [
+      {
+        "name": "Departments",
+        "desc": "Audit universe: administrator manages departments and units, including active/inactive status; users view permitted profiles and audit history. System study & analysis records as-is/to-be process, control gaps, risk, recommendations and integration references. Draft, submit, return, revise and independently approve studies for planning."
+      },
+      {
+        "name": "Teams",
+        "desc": "Create, edit, deactivate and delete reusable audit teams. Leads and members are picked with the people picker (search + role filters); active teams can be loaded directly when planning an audit."
+      },
+      {
+        "name": "Documents",
+        "desc": "Scoped record repository with actual file attachments, preview/download, version history, and per-person View/Edit access. Record/file reference, physical location, retain-until or permanent retention support approved records policy. Archive/restore preserves versions; protected records cannot be deleted. Back up browser data in Settings."
+      },
+      {
+        "name": "Messages",
+        "desc": "Internal messaging with Direct and Group conversations. Tabs: All / Direct / Groups. The header shows exactly who you are talking to (with roles), groups are marked with stacked avatars. New conversations use the people picker with search and role/department filters."
+      }
+    ]
+  },
+  {
+    "group": "Administration",
+    "items": [
+      {
+        "name": "Users & Roles",
+        "desc": "Users tab: add, edit, deactivate and delete accounts, reset passwords, filter by role/status/department. Roles & Permissions tab: pick any role and grant or revoke each fine-grained permission with a switch — changes apply instantly across the app (including who may send reminders or escalate)."
+      },
+      {
+        "name": "Activity Log",
+        "desc": "Every tracked action with quick filter chips (audits, findings, documents, messages, users, system), user and date filters, and grouped-by-day display. The Reminders & Escalations tab is the full communication log — every manual and automatic reminder and escalation, with sender, recipients, remark and click-through to the audit or compliance page. The Login History & Sessions tab lists sign-ins with result, method, IP address, browser, OS and device."
+      },
+      {
+        "name": "Settings",
+        "desc": "General, Notifications, Data (backup including attachments, restore validation and reset), Developer (simulated SSO/email, environment and local JSON transaction feed import). Transaction import validates department, reference, vendor, amount and date; no live PFMS, eOffice, Kosh or DDO connection."
+      }
+    ]
+  }
+]
+
+export const FLOWS = [
+  {
+    "id": "orient",
+    "icon": "🧭",
+    "title": "Sign in and orient",
+    "intro": "Find your way around after sign-in: dashboard KPIs, clickable charts, colour-coded notifications and the app-wide back button.",
+    "about": "This walkthrough orients a new user with the landing experience. It shows how every KPI card and chart is a shortcut into the underlying module, how notifications deep-link to their source, and how the topbar back button retraces your steps across the whole app.",
+    "roles": [
+      "admin",
+      "director",
+      "cao",
+      "senior",
+      "junior",
+      "coordinator"
+    ],
+    "duration": "3 min",
+    "prereq": "Any account. Quick access cards on the sign-in page sign you in with one click.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "On the sign-in page, use a quick access card (e.g. Rajesh Kumar Singh — Chief Audit Officer) or the Office SSO button."
+      },
+      {
+        "t": "observe",
+        "text": "Note the dashboard KPI cards: active audits, open findings, overdue compliance, compliance rate and flagged payments — each one is clickable.",
+        "tip": "Hover a card to see the \"Click to view details\" cue, then click \"Open Findings\" to jump into the findings registry pre-filtered."
+      },
+      {
+        "t": "action",
+        "text": "Use the ← back button at the left of the topbar to return to the dashboard.",
+        "tip": "The tooltip shows where the next click takes you. The back stack is app-wide: dashboard → findings → an audit → compliance all retrace in order."
+      },
+      {
+        "t": "action",
+        "text": "Hover any chart segment (audit status, findings severity) to see its details; click it to jump to the relevant page with filters applied."
+      },
+      {
+        "t": "observe",
+        "text": "Open the notifications bell — entries are colour-coded by type (review, findings, reminders, escalations, deadlines) and clicking one navigates straight to its page."
+      },
+      {
+        "t": "observe",
+        "text": "Try the topbar search: type an audit code, department or person name and click a result to navigate there."
+      }
+    ]
+  },
+  {
+    "id": "system-study",
+    "title": "Register units and approve a system study",
+    "icon": "",
+    "intro": "Register a sub-office, document its process and control gaps, independently approve the study and link it to a pre-audit.",
+    "about": "Register a sub-office, document its process and control gaps, independently approve the study and link it to a pre-audit.",
+    "roles": [
+      "admin",
+      "senior",
+      "cao"
+    ],
+    "duration": "5–8 min",
+    "prereq": "Use the seeded Health & Family Welfare department and authorised sample accounts.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As administrator, open Departments → Health & Family Welfare profile → Add unit. Enter Demo District Office, district and staff count. Save."
+      },
+      {
+        "t": "action",
+        "text": "Switch to Priya Yadav. Open the profile → Open system studies → New process study. Select the unit and enter process, owner, current and target state, gap, risks, controls, recommendation, integration and reference."
+      },
+      {
+        "t": "action",
+        "text": "Choose a control assessment, save draft and submit for review."
+      },
+      {
+        "t": "action",
+        "text": "Switch to administrator. Return for correction with remarks."
+      },
+      {
+        "t": "action",
+        "text": "Switch to Priya Yadav, edit the process owner, save and resubmit."
+      },
+      {
+        "t": "action",
+        "text": "Switch to administrator, approve with remarks; creator, submitter and last editor cannot approve their own study."
+      },
+      {
+        "t": "action",
+        "text": "Open Planning → Plan New Audit. Select Pre-audit, HFW, Demo District Office, the approved study and lead. Save and verify the plan."
+      }
+    ]
+  },
+  {
+    "id": "plan-audit",
+    "icon": "🗓",
+    "title": "Plan a new audit",
+    "intro": "Add an engagement to the annual plan, load a saved team, and see it appear on the calendar and in resource loading.",
+    "about": "Covers the planning stage: creating a planned audit, assigning a lead and team (manually or from a saved team), and verifying the engagement across the Calendar, Risk Assessment and Resources tabs of Audit Planning.",
+    "roles": [
+      "admin",
+      "cao"
+    ],
+    "duration": "4 min",
+    "prereq": "Sign in as Rajesh Kumar Singh (Chief Audit Officer) or System Administrator.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "Open Audit Planning → Annual Plan."
+      },
+      {
+        "t": "action",
+        "text": "Click + Plan New Audit. Enter title, Financial type, Post-audit method, department, priority, start date, duration and budget."
+      },
+      {
+        "t": "action",
+        "text": "Optionally select an active office/unit and matching approved study; enter the period, objectives and scope."
+      },
+      {
+        "t": "action",
+        "text": "Load Financial Audit Team A, or choose the lead and members manually. Click Add to Plan."
+      },
+      {
+        "t": "action",
+        "text": "Find the new planned audit. Open Calendar and switch Year/Month; select an audit or month to navigate."
+      },
+      {
+        "t": "action",
+        "text": "Open Risk Assessment, recalculate scores if authorised, and check Resources. Start fieldwork from the audit Review tab when ready."
+      }
+    ]
+  },
+  {
+    "id": "execute-audit",
+    "icon": "📋",
+    "title": "Execute an audit — checklist, evidence and tabs",
+    "intro": "Work through the audit workspace: apply a checklist template, track item status, upload evidence with descriptions, and watch progress update live.",
+    "about": "The core execution workflow inside an audit workspace. It visits every working tab (Checklist, Evidence, Overview), performs real actions (template apply, add item, status change, file upload with description, inline preview) and shows how the progress bar and action history react to each change.",
+    "roles": [
+      "admin",
+      "cao",
+      "senior",
+      "junior"
+    ],
+    "duration": "6 min",
+    "prereq": "Sign in as Priya Yadav (Senior Audit Officer) — lead on the Health & Family Welfare financial audit.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "Sign in as an assigned senior auditor and open the in-progress Health & Family Welfare audit."
+      },
+      {
+        "t": "action",
+        "text": "Open Overview, then Checklist. Apply a standard financial checklist or suggested pre/post-audit checklist."
+      },
+      {
+        "t": "action",
+        "text": "Add a verification item, choose the assigned auditor and save. Change status to Completed or In Progress; N/A requires notes."
+      },
+      {
+        "t": "action",
+        "text": "Open Evidence. Attach a sample file and give a descriptive name and description; optionally capture browser location only with consent."
+      },
+      {
+        "t": "action",
+        "text": "Preview and download the attachment. Check the Work Papers, Discussion and Overview tabs."
+      },
+      {
+        "t": "action",
+        "text": "Before submitting for review, complete every checklist item or give an N/A reason, attach evidence, and ensure all work papers are Reviewed or Approved."
+      }
+    ]
+  },
+  {
+    "id": "finding-compliance",
+    "icon": "⚠",
+    "title": "Raise a finding and track compliance",
+    "intro": "Raise a finding on an audit, let the department respond, move it through review — then raise a compliance observation linked to it.",
+    "about": "Follows a finding end-to-end: raising it in the audit workspace, the coordinator’s response from the Findings Registry, the reviewer’s status transitions with remarks, and finally linking a time-bound compliance observation that feeds Compliance Tracking.",
+    "roles": [
+      "admin",
+      "cao",
+      "senior",
+      "coordinator"
+    ],
+    "duration": "7 min",
+    "prereq": "Two accounts: Priya Yadav (Senior Audit Officer) and Sunita Devi (Department Coordinator).",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As Priya Yadav, open the in-progress HFW audit → Findings → Raise Finding."
+      },
+      {
+        "t": "action",
+        "text": "Enter title, category, severity, amount in lakh, due date, para/reference, applicable rule, recommendation and description. Save."
+      },
+      {
+        "t": "action",
+        "text": "Switch to Sunita Devi, open Findings Registry, and submit a department response."
+      },
+      {
+        "t": "action",
+        "text": "Switch to Priya Yadav and mark the finding Under Review with remarks."
+      },
+      {
+        "t": "action",
+        "text": "Open the audit Observations tab, raise an observation with due date and link to the finding."
+      },
+      {
+        "t": "action",
+        "text": "Open Compliance Tracking to confirm the observation. For recovery and independent verification, use the separate follow-up workflow."
+      }
+    ]
+  },
+  {
+    "id": "para-followup",
+    "title": "Record recovery and verify compliance",
+    "icon": "",
+    "intro": "Record actual recovery separately from the finding amount, obtain a departmental response and independently assess compliance.",
+    "about": "Record actual recovery separately from the finding amount, obtain a departmental response and independently assess compliance.",
+    "roles": [
+      "admin",
+      "senior",
+      "cao",
+      "coordinator"
+    ],
+    "duration": "5–8 min",
+    "prereq": "Use the seeded HFW finding and medicine quality observation.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As Priya Yadav, open Findings Registry and the unspent balance finding. Choose Record recovery, enter ₹25,000, receipt reference and remarks; record."
+      },
+      {
+        "t": "action",
+        "text": "Switch to Sunita Devi. Open Compliance Tracking, locate the medicine quality observation and View details. Submit compliance response with action taken and evidence reference."
+      },
+      {
+        "t": "action",
+        "text": "Switch to CAO. Open the same observation and Resolve. Select Partially Compliant, enter independent verification remarks and committee/evidence reference; Confirm resolution."
+      },
+      {
+        "t": "action",
+        "text": "Check the Resolved tab and recorded compliance assessment. Do not mark all resolved observations compliant."
+      }
+    ]
+  },
+  {
+    "id": "reminders-escalations",
+    "icon": "🔔",
+    "title": "Reminders, escalations and the communication log",
+    "intro": "The full follow-up loop: send a reminder with a mandatory remark to selected recipients, escalate with a level, and watch everything land in the communication log and notifications.",
+    "about": "This is the follow-up engine of the platform. Every reminder and escalation — manual or automatic — requires a remark, lets the sender choose recipients (audit team, department coordinator, roles above / same level / below), is recorded in the communication log with sender, recipients, remark and time, and triggers a colour-coded notification that deep-links to the right page. Visibility of log entries follows role and audit-team membership.",
+    "roles": [
+      "admin",
+      "director",
+      "cao",
+      "senior"
+    ],
+    "duration": "8 min",
+    "prereq": "Sign in as Rajesh Kumar Singh (Chief Audit Officer). By default admin, director, CAO and senior officers may send reminders; the admin can change this in Users & Roles → Roles & Permissions.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "Open Compliance Tracking from the sidebar."
+      },
+      {
+        "t": "observe",
+        "text": "The stat cards show overdue and escalated counts. Pick an overdue observation (red \"late\" badge)."
+      },
+      {
+        "t": "action",
+        "text": "Click the 🔔 icon on its row (or open the observation and use \"Send Reminder\")."
+      },
+      {
+        "t": "observe",
+        "text": "The reminder dialog shows the context (audit, due date) and recipient groups built from your role: the audit team, the department coordinator, roles above your level, same-level roles and roles below.",
+        "tip": "The groups differ per role — a Senior Audit Officer sees the CAO / Director above them, other seniors at the same level, and juniors / coordinators below."
+      },
+      {
+        "t": "action",
+        "text": "Select recipients (e.g. the coordinator + a junior officer on the team) and type the mandatory remark — the send button stays disabled until both are provided."
+      },
+      {
+        "t": "action",
+        "text": "Send. A toast confirms the recipient count."
+      },
+      {
+        "t": "observe",
+        "text": "Open the notifications bell (as one of the recipients, in a second tab): the notification is colour-coded, quotes your remark and links to the audit workspace."
+      },
+      {
+        "t": "navigate",
+        "text": "In Compliance Tracking, switch to the Communication Log tab."
+      },
+      {
+        "t": "observe",
+        "text": "Your reminder is listed: type (Reminder, manual), about, from, recipients with avatars, and the remark. Filter by type or manual/automatic, or search remarks and names."
+      },
+      {
+        "t": "action",
+        "text": "Now escalate: open an overdue observation and click ↑ Escalate. Choose a level (1 Department Director → 4 Executive Board) — suggested recipients switch with the level. Add a parallel notice to another department if needed, type the remark, confirm."
+      },
+      {
+        "t": "observe",
+        "text": "The observation moves to Escalated, the escalation badge shows the level, and the entry appears in the communication log and in the Activity Log → Reminders & Escalations tab."
+      },
+      {
+        "t": "observe",
+        "text": "Automatic actions: overdue observations receive system reminders (3-day cooling period) and 14+ day overdue open observations are auto-escalated to Level 1 — these appear in the log tagged \"auto\", with the system as sender."
+      },
+      {
+        "t": "info",
+        "text": "Who sees what: admin / director / CAO see the whole log; everyone else sees entries they sent, entries addressed to them, and everything on audits they are assigned to. Coordinators additionally see communication about their own department’s audits."
+      }
+    ]
+  },
+  {
+    "id": "coordinator",
+    "icon": "🏤",
+    "title": "Department coordinator workflow",
+    "intro": "See the platform from the department side: respond to findings, read received reminders, and track your department’s observations.",
+    "about": "The coordinator is the department’s point of contact. This walkthrough shows where reminders addressed to the coordinator arrive, how to respond to findings, and how the Communication Log keeps the department’s follow-up picture transparent.",
+    "roles": [
+      "coordinator"
+    ],
+    "duration": "4 min",
+    "prereq": "Sign in as Sunita Devi (Department Coordinator, Health & Family Welfare).",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "Sign in as Sunita Devi. Review your own department dashboard and notifications."
+      },
+      {
+        "t": "action",
+        "text": "Open Findings Registry and submit the department response to a medicine supplier finding."
+      },
+      {
+        "t": "action",
+        "text": "Open Compliance Tracking, view an outstanding observation and its history."
+      },
+      {
+        "t": "action",
+        "text": "For an open observation, Submit compliance response, provide action taken and optional evidence or recovery receipt reference."
+      },
+      {
+        "t": "action",
+        "text": "Open Communication Log. An authorised different officer verifies the response and resolves the observation."
+      }
+    ]
+  },
+  {
+    "id": "review-approve",
+    "icon": "✅",
+    "title": "Review and approve an audit",
+    "intro": "Return an audit for correction, review supporting work papers, approve, issue a separate report and close against it.",
+    "about": "Fieldwork locks once submitted. The audit cannot be closed until a matching report is independently approved and issued.",
+    "roles": [
+      "admin",
+      "director",
+      "cao",
+      "senior"
+    ],
+    "duration": "6 min",
+    "prereq": "Use the seeded Irrigation compliance audit under review; switch between CAO, senior, administrator and director.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As CAO, open the Irrigation audit → Review → Request Changes. Record the reason."
+      },
+      {
+        "t": "action",
+        "text": "Switch to Priya Yadav. Add a work paper, save Draft, then Submit for review. Upload an evidence attachment. Send a review reminder with recipients and remarks."
+      },
+      {
+        "t": "action",
+        "text": "Switch to CAO. In Work Papers, select Review on the submitted paper, then Approve with remarks."
+      },
+      {
+        "t": "action",
+        "text": "Switch to the senior auditor, check readiness and Submit for Review. All checklist items must be completed or N/A with reasons; evidence and reviewed papers are required."
+      },
+      {
+        "t": "action",
+        "text": "Switch to CAO. Approve Audit; the audit becomes Completed."
+      },
+      {
+        "t": "action",
+        "text": "Generate a report for this audit and send it for review. Switch to administrator to independently approve. Switch to Director to Mark Final."
+      },
+      {
+        "t": "action",
+        "text": "As Director return to the audit Review tab, select the matching issued report in Finalise & Issue, add remarks and confirm. Check the Closed status and issued report version."
+      }
+    ]
+  },
+  {
+    "id": "reports",
+    "icon": "📄",
+    "title": "Generate and issue a report",
+    "intro": "Create and revise a report, then use separate author, reviewer and issuer roles.",
+    "about": "Report revision history preserves the same record. Final reports retain their issued snapshot.",
+    "roles": [
+      "admin",
+      "director",
+      "cao",
+      "senior"
+    ],
+    "duration": "5 min",
+    "prereq": "Sign in as Chief Audit Officer.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As CAO, open Reports → Templates. Edit the detailed template, reorder sections, choose accent and contents page."
+      },
+      {
+        "t": "action",
+        "text": "Open Reports → Generate Report. Choose an audit and template; enter title and summary."
+      },
+      {
+        "t": "action",
+        "text": "Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as Word, Excel, CSV or print/PDF."
+      },
+      {
+        "t": "action",
+        "text": "Send for review. Switch to an independent reviewer (e.g. administrator). Approve with remarks, or return for correction and revise/resubmit."
+      },
+      {
+        "t": "action",
+        "text": "Switch to Director, who must differ from the approver. Mark Final with remarks. The issued snapshot and transition history are retained."
+      }
+    ]
+  },
+  {
+    "id": "flagged-payments",
+    "icon": "🔍",
+    "title": "Review flagged payments (analytics)",
+    "intro": "Work the anomaly screening queue: inspect why a payment was flagged, confirm or clear it with remarks, and explore the risk matrix.",
+    "about": "Analytics & Risk screens transactions against rules (duplicates, round figures, split purchases, weekend transfers, vendor concentration). Each decision is recorded with remarks and visible in the review history.",
+    "roles": [
+      "admin",
+      "director",
+      "cao",
+      "senior"
+    ],
+    "duration": "4 min",
+    "prereq": "Sign in as Chief Audit Officer or Senior Audit Officer.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "Open Analytics & Risk → Flagged Payments tab."
+      },
+      {
+        "t": "action",
+        "text": "Open a flagged transaction with the view icon — the modal explains exactly which rules fired."
+      },
+      {
+        "t": "action",
+        "text": "Click \"Confirm Anomaly\" or \"False Positive\" with remarks — the decision is recorded and visible in the review history."
+      },
+      {
+        "t": "navigate",
+        "text": "Switch to the Trends tab to show monthly trends and the 3-month compliance projection."
+      },
+      {
+        "t": "observe",
+        "text": "Open the Risk Matrix tab: hover a heat cell for details, click it to jump to the underlying audits."
+      }
+    ]
+  },
+  {
+    "id": "transaction-import",
+    "title": "Import and screen local transactions",
+    "icon": "",
+    "intro": "Validate a JSON payment feed before using the local anomaly screening module.",
+    "about": "Validate a JSON payment feed before using the local anomaly screening module.",
+    "roles": [
+      "admin"
+    ],
+    "duration": "5–8 min",
+    "prereq": "Use only synthetic data. No external finance connection is active.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As administrator, open Settings → Developer → Import transaction JSON."
+      },
+      {
+        "t": "action",
+        "text": "Use the sample JSON schema: departmentCode or departmentId, refNo, vendor, amount and date (optional description and mode). Limit 2 MiB/2,000 rows."
+      },
+      {
+        "t": "action",
+        "text": "Select the synthetic JSON file, Validate and import. Invalid or duplicate records are rejected without a partial import."
+      },
+      {
+        "t": "action",
+        "text": "Open Analytics & Risk → Flagged Payments and review screening results. A flag is not a confirmed finding."
+      }
+    ]
+  },
+  {
+    "id": "teams-departments",
+    "icon": "👥",
+    "title": "Manage teams and departments",
+    "intro": "Build a reusable audit team, deactivate old ones, and maintain the department universe with profiles.",
+    "about": "Teams are reusable staff groupings loaded at planning time; departments form the audit universe. Both support full CRUD, active/inactive status and filters.",
+    "roles": [
+      "admin",
+      "cao"
+    ],
+    "duration": "4 min",
+    "prereq": "Sign in as Chief Audit Officer.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As CAO, open Teams and create a reusable team with lead and members."
+      },
+      {
+        "t": "action",
+        "text": "Deactivate the sample team; historical assignments remain."
+      },
+      {
+        "t": "action",
+        "text": "Switch to System Administrator. Open Departments; add a department, edit its head and budget, deactivate it and open the profile."
+      },
+      {
+        "t": "action",
+        "text": "Use the separate System study workflow to manage units and studies. Return with the back button."
+      }
+    ]
+  },
+  {
+    "id": "users-permissions",
+    "icon": "🛡",
+    "title": "Users, permissions and the activity trail",
+    "intro": "Administer accounts, tune what each role may do (including who can send reminders), and audit everything via the activity and communication logs.",
+    "about": "The administration surface: user lifecycle, the editable permission matrix that drives every action button in the app, the complete activity trail, the reminders & escalations log, and login history with IP / browser / device.",
+    "roles": [
+      "admin"
+    ],
+    "duration": "6 min",
+    "prereq": "Sign in as Arjun Verma (System Administrator).",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As administrator, open Users & Roles. Add a user, reset password, deactivate and reactivate. The last administrator and current account have safety guards."
+      },
+      {
+        "t": "action",
+        "text": "Open Roles & Permissions, select Junior Audit Officer, toggle Send reminders and restore the original value."
+      },
+      {
+        "t": "action",
+        "text": "Open Activity Log, filter/search, inspect a record, then open Reminders & Escalations and Login History & Sessions."
+      },
+      {
+        "t": "action",
+        "text": "Open Settings → Data for backup and validated restore; use Developer for simulated SSO/email and transaction feed import. Never reset a real workspace merely to try a demo."
+      }
+    ]
+  },
+  {
+    "id": "documents-messages",
+    "icon": "🗂",
+    "title": "Documents and messaging",
+    "intro": "Version documents with notes, share them with notifications, and run direct + group conversations with the people picker.",
+    "about": "The collaboration layer: a versioned document repository with inline preview (PDF, images, Word, CSV, text) and an internal messaging module with direct and group threads that sync live across tabs.",
+    "roles": [
+      "admin",
+      "cao"
+    ],
+    "duration": "5 min",
+    "prereq": "Any account.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "As CAO, open Documents, filter PDF and preview the National Audit Manual."
+      },
+      {
+        "t": "action",
+        "text": "Upload a new version with a note, then open Share. Set View for Sunita Devi and Save access. View permits reading/download, Edit permits revisions when role allows."
+      },
+      {
+        "t": "action",
+        "text": "As administrator, upload a document with record reference, physical location and permanent retention. Archive, filter Archived records, then Restore. Protected files cannot be deleted."
+      },
+      {
+        "t": "action",
+        "text": "Switch to CAO. Open Messages from the topbar and create a group with Priya Yadav and Sunita Devi. Send a message and verify the conversation."
+      }
+    ]
+  },
+  {
+    "id": "discussion",
+    "icon": "💬",
+    "title": "Team discussion inside an audit",
+    "intro": "Keep the conversation with the work: post to the audit team chat and watch every workspace action feed the action history.",
+    "about": "The Discussion tab is the audit’s own chat. Combined with the Overview action history, it gives a complete picture of who did what and what was said, in one place.",
+    "roles": [
+      "admin",
+      "cao",
+      "senior",
+      "junior"
+    ],
+    "duration": "2 min",
+    "prereq": "Sign in as a member of an audit team (e.g. Priya Yadav).",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "Open any active audit and switch to the Discussion tab."
+      },
+      {
+        "t": "action",
+        "text": "Post a message to the team — the chat shows sender names and roles, with your own messages aligned right."
+      },
+      {
+        "t": "observe",
+        "text": "Open the Overview tab: every checklist update, evidence upload, finding and review action also lands in the action history — nothing in the app is untracked."
+      }
+    ]
+  }
+]
+
+export const GUIDE_ROLES = {
+  "admin": "System Administrator",
+  "director": "Audit Director",
+  "cao": "Chief Audit Officer",
+  "senior": "Senior Audit Officer",
+  "junior": "Junior Audit Officer",
+  "coordinator": "Department Coordinator"
+}

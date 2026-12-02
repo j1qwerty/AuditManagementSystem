@@ -1,166 +1,358 @@
-# Audit Management System — Workflow Guide
+# Audit Management System: project guide
 
-**A practical manual for everyone who uses the platform.**
+## Getting Started
 
-This guide tells you how real work gets done here: how an audit is planned, executed, reviewed, reported and followed up — and who does what at each step. It is written for working use, not for reading cover to cover. Find your role in Section 3, go to the workflow you need, and follow the steps.
+### Sign In
 
-Everything described here can be done in the app as shipped. The same thirteen workflow documents are also available inside the application under **Project Guide → Workflows**, where you can open each one, print it, or download the whole set as PDF or Word.
+Demo email/password and one-click role cards. Office SSO is simulated; sessions, sign-in history and role access are stored in the browser, not authenticated against a production identity provider.
 
----
+### Dashboard
 
-## Contents
+Role-aware landing page: KPI cards (active audits, open findings, overdue compliance, compliance rate, flagged payments), clickable charts (audit status, findings severity, workspace activity, department risk) and tables (my assignments, deadlines, pending approvals, recent activity). Every card and chart navigates to its module with filters applied.
 
-1. [How this guide works](#1-how-this-guide-works)
-2. [The audit lifecycle at a glance](#2-the-audit-lifecycle-at-a-glance)
-3. [Roles and what they own](#3-roles-and-what-they-own)
-4. [Everyday workflows](#4-everyday-workflows)
-5. [Reminders, escalations and the communication log](#5-reminders-escalations-and-the-communication-log)
-6. [Exports, printing and downloads](#6-exports-printing-and-downloads)
-7. [Good to know — small things that save time](#7-good-to-know--small-things-that-save-time)
+### Global Back Button
 
----
+The arrow at the left of the topbar walks back through your real visit order across the whole app — page to page, not just within one feature. Repeated clicks keep stepping back; the tooltip always shows where the next click will take you.
 
-## 1. How this guide works
+### My Profile
 
-Each workflow in Section 4 is a numbered procedure. You do the steps in order; most take a minute or two. Every step is tagged so you know what kind of step it is before you take it:
+Personal details, avatar colour, password change, your recent activity and sign-in history.
 
-| Tag | Meaning |
-|---|---|
-| **Navigate** | Go to a page or open a tab. |
-| **Perform** | Do something — click, fill, save. |
-| **Watch / Check** | Look at what the system did in response. These steps are how you confirm the workflow is working. |
-| **Switch role** | Sign out and continue as a different account. |
-| **Good to know** | Background that explains why a step exists. |
+### Project Guide and demos
 
-Steps marked **Tip** are shortcuts worth knowing but safe to skip.
+Open Workflows, select Demo or Demo all workflows. A separate sample workspace plays real controls, highlights each step and supports Pause, Resume and Stop. Sign-in orientation is manual. The sample database, session and broadcast channel are separate from the live browser workspace. Use the written workflow and exported guide for manual practice.
 
-Whenever a procedure says "sign in as …" it refers to the ready-made accounts on the sign-in page. All of them use the same password, which you can change any time under My Profile.
+### Prototype and offline use
 
-## 2. The audit lifecycle at a glance
+This is a frontend-only prototype. Data and attachments are stored in this browser profile. After a successful online production load, the cached app shell can open offline; data is not shared across devices. Use backups before reset. External identity, email, financial systems, digital signatures and production records rules require separate implementation and approval.
 
-Every engagement in the platform moves through the same five stages. The names matter — statuses, permissions and notifications all key off them.
+## Auditing
 
-```
-PLANNING → EXECUTION → REVIEW → REPORTING → COMPLIANCE FOLLOW-UP
-```
+### Audit Planning
 
-- **Planning.** The annual plan is built in Audit Planning: engagements are created, a lead and a team are assigned (or a saved team is loaded), and the calendar, risk scores and resource load update as you go.
-- **Execution.** The audit workspace is where fieldwork happens — checklist, evidence, findings, observations, work papers and team discussion, all under one roof with a full action history.
-- **Review.** Work papers are approved, the audit is submitted for review, approved, and finalised. Reviewers can be nudged with a reminder if a review sits idle.
-- **Reporting.** A report is generated from a template, moves through Draft → In Review → Approved → Final, and is exported as PDF, Word, CSV or Excel.
-- **Compliance follow-up.** Observations carry due dates. Departments respond; the platform reminds, escalates and records every single action until the observation is resolved.
+Annual Plan: create/edit/remove eligible audits, choose pre-audit or post-audit, department, optional unit and approved system study, assign lead/team, period and budget. Calendar: month and year views with audit links; Risk Assessment: factor scores and recalculation; Resources: workload, coverage and budget.
 
-Nothing in between is lost: every action — every checklist tick, upload, remark, reminder and approval — is recorded in the audit's timeline and in the central activity trail.
+### Audits
 
-## 3. Roles and what they own
+The engagement registry: search, filter by status/type/department, sort any column, CSV export. Click any row to open the audit workspace.
 
-Six roles cover the whole function. The platform shows each person only what their role needs, so two people rarely see the same app.
+### Audit Workspace (core)
 
-| Role | Owns in practice | Used in workflows |
-|---|---|---|
-| **System Administrator** | Accounts, permissions, settings, data backups, integrations | Everything (full access) |
-| **Audit Director** | Final approvals, finalising audits, portfolio oversight | Reviews, reports, teams & departments |
-| **Chief Audit Officer** | The audit plan, quality review, escalation decisions, reminders | The core loop (W1–W10) |
-| **Senior Audit Officer** | Leads engagements: checklists, evidence, findings, reminders | Execution, findings, review nudge |
-| **Junior Audit Officer** | Checklist items, evidence uploads, discussion | Execution, discussion |
-| **Department Coordinator** | The department's side: responses to findings, compliance follow-up | Findings response, observation follow-up |
+Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (real attachments, description, optional consent-based browser location, preview/download), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen.
 
-If a button is missing for you, it is usually because your role does not need it — or because an administrator switched that permission off (Users & Roles → Roles & Permissions). Permissions are live: the moment one changes, the buttons appear or disappear for everyone in that role.
+### Findings Registry
 
-## 4. Everyday workflows
+Scoped findings with severity, category, due date, para and reference, departmental responses, status remarks, and recoveries recorded against a receipt/treasury reference. Reminders are logged. Record recovery before resolution or closure.
 
-The thirteen procedures below cover the platform end to end. Grouped by stage, in the order a real engagement would touch them.
+### Compliance Tracking
 
-### Getting started
+Open, Escalated, Resolved, All and Communication Log. Department coordinators submit action-taken responses and optional evidence references. A different authorised officer records a verified compliant, partially compliant or non-compliant position with remarks and optional decision reference. Administrative closure is not automatically compliance. Reminder and escalation recipients and history are recorded locally.
 
-**W1 — Sign in and orient (3 min, every role).**
-Use a quick-access card or the SSO button on the sign-in page. On the dashboard, note that every KPI card and every chart segment is clickable — they take you straight into the underlying list, pre-filtered. Hover a chart segment first to see its details. The arrow at the left of the topbar is the back button: it retraces your steps across the whole app, page by page, and its tooltip tells you where the next click lands. Open the notifications bell — entries are colour-coded by type and clicking one takes you to the exact page it came from. Finally, try the topbar search: type an audit code, a department or a person's name.
+## Insights
 
-### Planning
+### Analytics & Risk
 
-**W2 — Plan a new audit (4 min, CAO / Director / Admin).**
-Open Audit Planning. The Annual Plan tab lists every engagement — sort any column or search. Click **+ Plan New Audit** and fill in title, type, department, priority, start date, duration and budget. Under *Load from team*, pick a saved team and the lead and members fill in automatically (you can still swap individuals with the people picker). Save — the audit enters the plan with status *Planned* and the team is notified. Check the Calendar tab to see it placed, the Risk Assessment tab to see the department's score with its factor breakdown, and the Resources tab to see workload and budget update.
+Overview, Trends & Projection, Risk Matrix, Flagged Payments. Review rule-based anomaly alerts with remarks; they are not proof of irregularity. Verified compliance metrics use recorded outcomes, not closure alone. Imported transactions remain local.
 
-### Execution
+### Reports
 
-**W3 — Execute an audit: checklist, evidence and tabs (6 min, Senior / Junior / CAO / Admin).**
-Open Audits and click into an engagement. On the Overview tab, note the progress bar, objectives, scope and the action history — every change you make from here on lands in that timeline. Switch to the Checklist tab, click **Apply Template** and append the standard checklist, then add a custom item of your own. Set a few items to *Completed* or *In Progress* — each change records who made it. Return to Overview: the progress percentage has recalculated. Now the Evidence tab: upload a file **with a description of what it proves and the period it covers** — the description is what makes evidence useful months later. Preview it inline, download it if needed. Finish with a quick look at Work Papers and Discussion, then re-open Overview and read the complete, timestamped history of everything you just did.
+Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. Exports include print/PDF, Word, CSV and Excel (.xlsx). Close an approved audit by selecting its matching issued report.
 
-**W4 — Raise a finding and track compliance (7 min, Senior + Coordinator).**
-As the audit lead, open the audit workspace → Findings tab → **+ Raise Finding**. Title, category, severity, amount and response due date. Save — the department coordinator is notified automatically. Switch to the coordinator account: in the Findings Registry, open the finding and use **Submit Department Response** to record the action taken. Switch back to the lead: mark the finding *Under Review* (a remark is captured on every transition). Back in the audit workspace → Observations tab → **+ Raise Observation**, link it to the finding, state the rule violated and set a due date. The observation now appears in Compliance Tracking for time-bound follow-up — confirm it is listed with its due date and status.
+## Workspace
 
-**W13 — Team discussion inside an audit (2 min, audit team).**
-Open any active audit → Discussion tab. Post a message — sender names and roles are shown, your own messages align right. Everything the team does in the workspace also lands in the Overview action history; nothing goes untracked.
+### Departments
 
-### Review
+Audit universe: administrator manages departments and units, including active/inactive status; users view permitted profiles and audit history. System study & analysis records as-is/to-be process, control gaps, risk, recommendations and integration references. Draft, submit, return, revise and independently approve studies for planning.
 
-**W7 — Review and approve an audit (6 min, Senior + CAO + Director).**
-As the audit lead, open an audit that is ready for review. In the Work Papers tab, approve a submitted work paper with remarks. Open the Review tab — it shows the review history and the next step available to your role. If the reviewer is slow, use **Send Review Reminder**: pick recipients (the role above you), type the remark, send — it lands in their notifications and in the communication log. Switch to the reviewer: their dashboard lists audits pending approval. Approve with remarks (status → *Completed*). Finally the Director uses **Finalise & Issue** and the audit closes with the full review history on record.
+### Teams
 
-### Reporting
+Create, edit, deactivate and delete reusable audit teams. Leads and members are picked with the people picker (search + role filters); active teams can be loaded directly when planning an audit.
 
-**W8 — Generate and issue a report (5 min, CAO / Senior / Director / Admin).**
-Open Reports → Templates and edit a template: reorder sections, change the accent colour, toggle the cover and contents pages. Back in the Reports tab, click **+ Generate Report**, pick the audit and your template. View the draft — summary, findings, workflow history — and use the download button to export it as PDF (print dialog) or Word. Advance the workflow: Send for Review → Approve (remarks required) → Mark Final & Issue. Each transition is recorded with user, time and remarks, and stakeholders are notified.
+### Documents
 
-### Compliance follow-up
+Scoped record repository with actual file attachments, preview/download, version history, and per-person View/Edit access. Record/file reference, physical location, retain-until or permanent retention support approved records policy. Archive/restore preserves versions; protected records cannot be deleted. Back up browser data in Settings.
 
-**W5 — Reminders, escalations and the communication log (8 min, Admin / Director / CAO / Senior).**
-Open Compliance Tracking. The stat cards show overdue and escalated counts — pick an overdue observation (red "late" badge). Click the reminder bell on its row. The dialog shows the context (audit, due date) and recipient groups built from *your* role: the audit team, the department coordinator, roles above your level, same-level roles and roles below. Select recipients and type the mandatory remark — the send button stays disabled until both are provided. Send, and a toast confirms the recipient count. Open the notifications bell as one of the recipients (a second tab makes this easy): the notification is colour-coded, quotes your remark and links to the audit workspace. Now switch to the Communication Log tab: your reminder is listed with type, sender, recipients with avatars and the remark. To escalate, open an overdue observation and click Escalate — choose a level (1 Department Director → 4 Executive Board; suggested recipients switch with the level), optionally add a parallel notice to another department, type the remark and confirm. The observation moves to Escalated, the badge shows the level, and the entry lands in the communication log and the Activity Log. Section 5 below explains the rules behind all of this.
+### Messages
 
-**W6 — Department coordinator workflow (4 min, Coordinator).**
-Sign in as the department coordinator. The dashboard shows your department's findings awaiting response and its audits. Open the notifications bell — reminders addressed to you quote the remark and link to the audit workspace. In the Findings Registry, filter to your department, open a finding and submit the department response with action-taken details. In Compliance Tracking, your department's observations are listed with due dates, reminder counts and escalation levels — use the view icon to read the full follow-up history before responding. The Communication Log tab shows every reminder and escalation that concerns you or your department.
+Internal messaging with Direct and Group conversations. Tabs: All / Direct / Groups. The header shows exactly who you are talking to (with roles), groups are marked with stacked avatars. New conversations use the people picker with search and role/department filters.
 
-### Analytics
+## Administration
 
-**W9 — Review flagged payments (4 min, CAO / Senior / Director / Admin).**
-Open Analytics & Risk → Flagged Payments. Open a flagged transaction: the modal explains exactly which rules fired (duplicates, round figures, split purchases, weekend transfers, vendor concentration). Confirm the anomaly or mark it a false positive — with remarks; the decision is recorded in the review history. Then visit the Trends tab for monthly trends and the three-month compliance projection, and the Risk Matrix tab: hover a heat cell for details, click it to jump to the underlying audits.
+### Users & Roles
 
-### Administration and collaboration
+Users tab: add, edit, deactivate and delete accounts, reset passwords, filter by role/status/department. Roles & Permissions tab: pick any role and grant or revoke each fine-grained permission with a switch — changes apply instantly across the app (including who may send reminders or escalate).
 
-**W10 — Manage teams and departments (4 min, CAO / Director / Admin).**
-Teams: create one with the people picker (search + role filters), deactivate old ones — inactive teams cannot be assigned but keep their history. Departments: add, edit heads and budgets, deactivate; click into a profile for audit history, units, coordinators and compliance posture.
+### Activity Log
 
-**W11 — Users, permissions and the activity trail (6 min, Admin).**
-In Users & Roles, manage accounts and reset passwords. Switch to Roles & Permissions and try toggling a permission — e.g. switch *Send reminders* off for Junior Audit Officers and the reminder buttons disappear across the app immediately; switch it back. The Activity Log gives you the full trail with filters; the Reminders & Escalations tab shows the complete communication log; Login History & Sessions lists sign-ins with IP, browser and device.
+Every tracked action with quick filter chips (audits, findings, documents, messages, users, system), user and date filters, and grouped-by-day display. The Reminders & Escalations tab is the full communication log — every manual and automatic reminder and escalation, with sender, recipients, remark and click-through to the audit or compliance page. The Login History & Sessions tab lists sign-ins with result, method, IP address, browser, OS and device.
 
-**W12 — Documents and messaging (5 min, every role).**
-Documents: filter by type or category, preview inline, upload new versions with a note (version history keeps every note), share with specific people — they get notified. Messages: Direct and Group threads with role and department context; open a second browser tab as another user and watch messages and notifications sync live.
+### Settings
 
-## 5. Reminders, escalations and the communication log
+General, Notifications, Data (backup including attachments, restore validation and reset), Developer (simulated SSO/email, environment and local JSON transaction feed import). Transaction import validates department, reference, vendor, amount and date; no live PFMS, eOffice, Kosh or DDO connection.
 
-Follow-up is where audits usually fail, so the platform is strict about it. Four rules govern everything in this section:
+## Workflows
 
-1. **A remark is always required.** No reminder, escalation or status decision leaves the building without a written reason. The send button stays disabled until you write one.
-2. **You choose the recipients.** When you send a reminder, the dialog offers recipient groups built from *your* role: the audit team, the department coordinator, roles above your level, same-level roles and roles below. A Senior Audit Officer sees the CAO and Director above them; the CAO sees the Director above and the officers below.
-3. **Everything is logged.** Every reminder and escalation — manual or automatic — is recorded in the Communication Log (Compliance Tracking → Communication Log tab, also in Activity Log → Reminders & Escalations) with sender, recipients, remark and time, and triggers a colour-coded notification that links straight to the audit.
-4. **The system does its share.** Overdue observations get automatic reminders (at most every three days), and observations still open 14 days past due are auto-escalated to Level 1. These appear in the log tagged *auto* with the system as sender.
+### Sign in and orient
 
-Escalation levels run from 1 to 4 — Department Director → Head of Department → Audit Director → Executive Board — and suggested recipients change with the level. You can add a parallel notice to another department when the issue crosses a boundary.
+Find your way around after sign-in: dashboard KPIs, clickable charts, colour-coded notifications and the app-wide back button.
 
-**Who may send reminders:** by default the admin, director, CAO and senior officers. An administrator can widen or narrow this in Users & Roles → Roles & Permissions — the change is immediate.
+This walkthrough orients a new user with the landing experience. It shows how every KPI card and chart is a shortcut into the underlying module, how notifications deep-link to their source, and how the topbar back button retraces your steps across the whole app.
 
-**Who sees the log:** the admin, director and CAO see everything. Everyone else sees what they sent, what was addressed to them, and everything concerning audits they are assigned to. Coordinators also see communication about their own department's audits.
+Roles: System Administrator, Audit Director, Chief Audit Officer, Senior Audit Officer, Junior Audit Officer, Department Coordinator
 
-## 6. Exports, printing and downloads
+Before you start: Any account. Quick access cards on the sign-in page sign you in with one click.
 
-Every list and result set in the platform can leave it, in the format you actually need:
+1. On the sign-in page, use a quick access card (e.g. Rajesh Kumar Singh — Chief Audit Officer) or the Office SSO button.
+2. Note the dashboard KPI cards: active audits, open findings, overdue compliance, compliance rate and flagged payments — each one is clickable. (Tip: Hover a card to see the "Click to view details" cue, then click "Open Findings" to jump into the findings registry pre-filtered.)
+3. Use the ← back button at the left of the topbar to return to the dashboard. (Tip: The tooltip shows where the next click takes you. The back stack is app-wide: dashboard → findings → an audit → compliance all retrace in order.)
+4. Hover any chart segment (audit status, findings severity) to see its details; click it to jump to the relevant page with filters applied.
+5. Open the notifications bell — entries are colour-coded by type (review, findings, reminders, escalations, deadlines) and clicking one navigates straight to its page.
+6. Try the topbar search: type an audit code, department or person name and click a result to navigate there.
 
-- **Tables** (audits, findings, compliance, communication log, activity, users, teams, documents, reports, risk scores): the **Export** button next to the table offers **CSV (.csv)** and **Excel (.xlsx)**. Excel files come with a styled header row, frozen first row and filters ready to use.
-- **Reports**: the download button on a report offers **PDF (print / save)** and **Word (.doc)**.
-- **Workflow documents**: in Project Guide → Workflows, use **Print all · PDF** to open a print window containing every workflow document in the app's colours (choose *Save as PDF* in the dialog), or **Word (.doc)** to download the whole set as a Word file. Each individual workflow can also be printed or downloaded on its own.
-- **Pages with charts and results** (Dashboard, Analytics & Risk, Planning, Findings, Audits, Compliance): the **Print** button in the page header prints the current view — the sidebar, toolbars and buttons are left out of the print automatically.
+### Register units and approve a system study
 
-Backups of the whole workspace (JSON) live under Settings → Data.
+Register a sub-office, document its process and control gaps, independently approve the study and link it to a pre-audit.
 
-## 7. Good to know — small things that save time
+Register a sub-office, document its process and control gaps, independently approve the study and link it to a pre-audit.
 
-- **The back button remembers your tab.** If you were on Analytics & Risk → Risk Matrix, clicked into an audit and press back, you return to the Risk Matrix tab — not the Overview tab. Scroll position is remembered too.
-- **Two tabs are better than one.** Open the app in two browser tabs as two different users and watch messages, notifications and comments sync live — the easiest way to demo reminders.
-- **Notifications are clickable.** Every notification takes you to the exact page — usually the exact audit — that raised it. The bell shows unread counts by colour.
-- **Charts are clickable.** Hover any chart segment for its details; click to jump to the underlying list, filtered.
-- **Your session is safe after an update.** If the workspace is ever reset, you are returned to the sign-in page with a notice instead of an error — your data re-seeds automatically on the next load.
-- **Everything has a history.** Findings, observations, work papers, reports, documents and reminders each keep a complete history with who, when and remarks. When in doubt, open the history before you act.
+Roles: System Administrator, Senior Audit Officer, Chief Audit Officer
 
----
+Before you start: Use the seeded Health & Family Welfare department and authorised sample accounts.
 
-*Audit Management System · Audit & Compliance Wing · This guide mirrors the in-app Project Guide — the app is always the more current of the two.*
+1. As administrator, open Departments → Health & Family Welfare profile → Add unit. Enter Demo District Office, district and staff count. Save.
+2. Switch to Priya Yadav. Open the profile → Open system studies → New process study. Select the unit and enter process, owner, current and target state, gap, risks, controls, recommendation, integration and reference.
+3. Choose a control assessment, save draft and submit for review.
+4. Switch to administrator. Return for correction with remarks.
+5. Switch to Priya Yadav, edit the process owner, save and resubmit.
+6. Switch to administrator, approve with remarks; creator, submitter and last editor cannot approve their own study.
+7. Open Planning → Plan New Audit. Select Pre-audit, HFW, Demo District Office, the approved study and lead. Save and verify the plan.
+
+### Plan a new audit
+
+Add an engagement to the annual plan, load a saved team, and see it appear on the calendar and in resource loading.
+
+Covers the planning stage: creating a planned audit, assigning a lead and team (manually or from a saved team), and verifying the engagement across the Calendar, Risk Assessment and Resources tabs of Audit Planning.
+
+Roles: System Administrator, Chief Audit Officer
+
+Before you start: Sign in as Rajesh Kumar Singh (Chief Audit Officer) or System Administrator.
+
+1. Open Audit Planning → Annual Plan.
+2. Click + Plan New Audit. Enter title, Financial type, Post-audit method, department, priority, start date, duration and budget.
+3. Optionally select an active office/unit and matching approved study; enter the period, objectives and scope.
+4. Load Financial Audit Team A, or choose the lead and members manually. Click Add to Plan.
+5. Find the new planned audit. Open Calendar and switch Year/Month; select an audit or month to navigate.
+6. Open Risk Assessment, recalculate scores if authorised, and check Resources. Start fieldwork from the audit Review tab when ready.
+
+### Execute an audit — checklist, evidence and tabs
+
+Work through the audit workspace: apply a checklist template, track item status, upload evidence with descriptions, and watch progress update live.
+
+The core execution workflow inside an audit workspace. It visits every working tab (Checklist, Evidence, Overview), performs real actions (template apply, add item, status change, file upload with description, inline preview) and shows how the progress bar and action history react to each change.
+
+Roles: System Administrator, Chief Audit Officer, Senior Audit Officer, Junior Audit Officer
+
+Before you start: Sign in as Priya Yadav (Senior Audit Officer) — lead on the Health & Family Welfare financial audit.
+
+1. Sign in as an assigned senior auditor and open the in-progress Health & Family Welfare audit.
+2. Open Overview, then Checklist. Apply a standard financial checklist or suggested pre/post-audit checklist.
+3. Add a verification item, choose the assigned auditor and save. Change status to Completed or In Progress; N/A requires notes.
+4. Open Evidence. Attach a sample file and give a descriptive name and description; optionally capture browser location only with consent.
+5. Preview and download the attachment. Check the Work Papers, Discussion and Overview tabs.
+6. Before submitting for review, complete every checklist item or give an N/A reason, attach evidence, and ensure all work papers are Reviewed or Approved.
+
+### Raise a finding and track compliance
+
+Raise a finding on an audit, let the department respond, move it through review — then raise a compliance observation linked to it.
+
+Follows a finding end-to-end: raising it in the audit workspace, the coordinator’s response from the Findings Registry, the reviewer’s status transitions with remarks, and finally linking a time-bound compliance observation that feeds Compliance Tracking.
+
+Roles: System Administrator, Chief Audit Officer, Senior Audit Officer, Department Coordinator
+
+Before you start: Two accounts: Priya Yadav (Senior Audit Officer) and Sunita Devi (Department Coordinator).
+
+1. As Priya Yadav, open the in-progress HFW audit → Findings → Raise Finding.
+2. Enter title, category, severity, amount in lakh, due date, para/reference, applicable rule, recommendation and description. Save.
+3. Switch to Sunita Devi, open Findings Registry, and submit a department response.
+4. Switch to Priya Yadav and mark the finding Under Review with remarks.
+5. Open the audit Observations tab, raise an observation with due date and link to the finding.
+6. Open Compliance Tracking to confirm the observation. For recovery and independent verification, use the separate follow-up workflow.
+
+### Record recovery and verify compliance
+
+Record actual recovery separately from the finding amount, obtain a departmental response and independently assess compliance.
+
+Record actual recovery separately from the finding amount, obtain a departmental response and independently assess compliance.
+
+Roles: System Administrator, Senior Audit Officer, Chief Audit Officer, Department Coordinator
+
+Before you start: Use the seeded HFW finding and medicine quality observation.
+
+1. As Priya Yadav, open Findings Registry and the unspent balance finding. Choose Record recovery, enter ₹25,000, receipt reference and remarks; record.
+2. Switch to Sunita Devi. Open Compliance Tracking, locate the medicine quality observation and View details. Submit compliance response with action taken and evidence reference.
+3. Switch to CAO. Open the same observation and Resolve. Select Partially Compliant, enter independent verification remarks and committee/evidence reference; Confirm resolution.
+4. Check the Resolved tab and recorded compliance assessment. Do not mark all resolved observations compliant.
+
+### Reminders, escalations and the communication log
+
+The full follow-up loop: send a reminder with a mandatory remark to selected recipients, escalate with a level, and watch everything land in the communication log and notifications.
+
+This is the follow-up engine of the platform. Every reminder and escalation — manual or automatic — requires a remark, lets the sender choose recipients (audit team, department coordinator, roles above / same level / below), is recorded in the communication log with sender, recipients, remark and time, and triggers a colour-coded notification that deep-links to the right page. Visibility of log entries follows role and audit-team membership.
+
+Roles: System Administrator, Audit Director, Chief Audit Officer, Senior Audit Officer
+
+Before you start: Sign in as Rajesh Kumar Singh (Chief Audit Officer). By default admin, director, CAO and senior officers may send reminders; the admin can change this in Users & Roles → Roles & Permissions.
+
+1. Open Compliance Tracking from the sidebar.
+2. The stat cards show overdue and escalated counts. Pick an overdue observation (red "late" badge).
+3. Click the 🔔 icon on its row (or open the observation and use "Send Reminder").
+4. The reminder dialog shows the context (audit, due date) and recipient groups built from your role: the audit team, the department coordinator, roles above your level, same-level roles and roles below. (Tip: The groups differ per role — a Senior Audit Officer sees the CAO / Director above them, other seniors at the same level, and juniors / coordinators below.)
+5. Select recipients (e.g. the coordinator + a junior officer on the team) and type the mandatory remark — the send button stays disabled until both are provided.
+6. Send. A toast confirms the recipient count.
+7. Open the notifications bell (as one of the recipients, in a second tab): the notification is colour-coded, quotes your remark and links to the audit workspace.
+8. In Compliance Tracking, switch to the Communication Log tab.
+9. Your reminder is listed: type (Reminder, manual), about, from, recipients with avatars, and the remark. Filter by type or manual/automatic, or search remarks and names.
+10. Now escalate: open an overdue observation and click ↑ Escalate. Choose a level (1 Department Director → 4 Executive Board) — suggested recipients switch with the level. Add a parallel notice to another department if needed, type the remark, confirm.
+11. The observation moves to Escalated, the escalation badge shows the level, and the entry appears in the communication log and in the Activity Log → Reminders & Escalations tab.
+12. Automatic actions: overdue observations receive system reminders (3-day cooling period) and 14+ day overdue open observations are auto-escalated to Level 1 — these appear in the log tagged "auto", with the system as sender.
+13. Who sees what: admin / director / CAO see the whole log; everyone else sees entries they sent, entries addressed to them, and everything on audits they are assigned to. Coordinators additionally see communication about their own department’s audits.
+
+### Department coordinator workflow
+
+See the platform from the department side: respond to findings, read received reminders, and track your department’s observations.
+
+The coordinator is the department’s point of contact. This walkthrough shows where reminders addressed to the coordinator arrive, how to respond to findings, and how the Communication Log keeps the department’s follow-up picture transparent.
+
+Roles: Department Coordinator
+
+Before you start: Sign in as Sunita Devi (Department Coordinator, Health & Family Welfare).
+
+1. Sign in as Sunita Devi. Review your own department dashboard and notifications.
+2. Open Findings Registry and submit the department response to a medicine supplier finding.
+3. Open Compliance Tracking, view an outstanding observation and its history.
+4. For an open observation, Submit compliance response, provide action taken and optional evidence or recovery receipt reference.
+5. Open Communication Log. An authorised different officer verifies the response and resolves the observation.
+
+### Review and approve an audit
+
+Return an audit for correction, review supporting work papers, approve, issue a separate report and close against it.
+
+Fieldwork locks once submitted. The audit cannot be closed until a matching report is independently approved and issued.
+
+Roles: System Administrator, Audit Director, Chief Audit Officer, Senior Audit Officer
+
+Before you start: Use the seeded Irrigation compliance audit under review; switch between CAO, senior, administrator and director.
+
+1. As CAO, open the Irrigation audit → Review → Request Changes. Record the reason.
+2. Switch to Priya Yadav. Add a work paper, save Draft, then Submit for review. Upload an evidence attachment. Send a review reminder with recipients and remarks.
+3. Switch to CAO. In Work Papers, select Review on the submitted paper, then Approve with remarks.
+4. Switch to the senior auditor, check readiness and Submit for Review. All checklist items must be completed or N/A with reasons; evidence and reviewed papers are required.
+5. Switch to CAO. Approve Audit; the audit becomes Completed.
+6. Generate a report for this audit and send it for review. Switch to administrator to independently approve. Switch to Director to Mark Final.
+7. As Director return to the audit Review tab, select the matching issued report in Finalise & Issue, add remarks and confirm. Check the Closed status and issued report version.
+
+### Generate and issue a report
+
+Create and revise a report, then use separate author, reviewer and issuer roles.
+
+Report revision history preserves the same record. Final reports retain their issued snapshot.
+
+Roles: System Administrator, Audit Director, Chief Audit Officer, Senior Audit Officer
+
+Before you start: Sign in as Chief Audit Officer.
+
+1. As CAO, open Reports → Templates. Edit the detailed template, reorder sections, choose accent and contents page.
+2. Open Reports → Generate Report. Choose an audit and template; enter title and summary.
+3. Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as Word, Excel, CSV or print/PDF.
+4. Send for review. Switch to an independent reviewer (e.g. administrator). Approve with remarks, or return for correction and revise/resubmit.
+5. Switch to Director, who must differ from the approver. Mark Final with remarks. The issued snapshot and transition history are retained.
+
+### Review flagged payments (analytics)
+
+Work the anomaly screening queue: inspect why a payment was flagged, confirm or clear it with remarks, and explore the risk matrix.
+
+Analytics & Risk screens transactions against rules (duplicates, round figures, split purchases, weekend transfers, vendor concentration). Each decision is recorded with remarks and visible in the review history.
+
+Roles: System Administrator, Audit Director, Chief Audit Officer, Senior Audit Officer
+
+Before you start: Sign in as Chief Audit Officer or Senior Audit Officer.
+
+1. Open Analytics & Risk → Flagged Payments tab.
+2. Open a flagged transaction with the view icon — the modal explains exactly which rules fired.
+3. Click "Confirm Anomaly" or "False Positive" with remarks — the decision is recorded and visible in the review history.
+4. Switch to the Trends tab to show monthly trends and the 3-month compliance projection.
+5. Open the Risk Matrix tab: hover a heat cell for details, click it to jump to the underlying audits.
+
+### Import and screen local transactions
+
+Validate a JSON payment feed before using the local anomaly screening module.
+
+Validate a JSON payment feed before using the local anomaly screening module.
+
+Roles: System Administrator
+
+Before you start: Use only synthetic data. No external finance connection is active.
+
+1. As administrator, open Settings → Developer → Import transaction JSON.
+2. Use the sample JSON schema: departmentCode or departmentId, refNo, vendor, amount and date (optional description and mode). Limit 2 MiB/2,000 rows.
+3. Select the synthetic JSON file, Validate and import. Invalid or duplicate records are rejected without a partial import.
+4. Open Analytics & Risk → Flagged Payments and review screening results. A flag is not a confirmed finding.
+
+### Manage teams and departments
+
+Build a reusable audit team, deactivate old ones, and maintain the department universe with profiles.
+
+Teams are reusable staff groupings loaded at planning time; departments form the audit universe. Both support full CRUD, active/inactive status and filters.
+
+Roles: System Administrator, Chief Audit Officer
+
+Before you start: Sign in as Chief Audit Officer.
+
+1. As CAO, open Teams and create a reusable team with lead and members.
+2. Deactivate the sample team; historical assignments remain.
+3. Switch to System Administrator. Open Departments; add a department, edit its head and budget, deactivate it and open the profile.
+4. Use the separate System study workflow to manage units and studies. Return with the back button.
+
+### Users, permissions and the activity trail
+
+Administer accounts, tune what each role may do (including who can send reminders), and audit everything via the activity and communication logs.
+
+The administration surface: user lifecycle, the editable permission matrix that drives every action button in the app, the complete activity trail, the reminders & escalations log, and login history with IP / browser / device.
+
+Roles: System Administrator
+
+Before you start: Sign in as Arjun Verma (System Administrator).
+
+1. As administrator, open Users & Roles. Add a user, reset password, deactivate and reactivate. The last administrator and current account have safety guards.
+2. Open Roles & Permissions, select Junior Audit Officer, toggle Send reminders and restore the original value.
+3. Open Activity Log, filter/search, inspect a record, then open Reminders & Escalations and Login History & Sessions.
+4. Open Settings → Data for backup and validated restore; use Developer for simulated SSO/email and transaction feed import. Never reset a real workspace merely to try a demo.
+
+### Documents and messaging
+
+Version documents with notes, share them with notifications, and run direct + group conversations with the people picker.
+
+The collaboration layer: a versioned document repository with inline preview (PDF, images, Word, CSV, text) and an internal messaging module with direct and group threads that sync live across tabs.
+
+Roles: System Administrator, Chief Audit Officer
+
+Before you start: Any account.
+
+1. As CAO, open Documents, filter PDF and preview the National Audit Manual.
+2. Upload a new version with a note, then open Share. Set View for Sunita Devi and Save access. View permits reading/download, Edit permits revisions when role allows.
+3. As administrator, upload a document with record reference, physical location and permanent retention. Archive, filter Archived records, then Restore. Protected files cannot be deleted.
+4. Switch to CAO. Open Messages from the topbar and create a group with Priya Yadav and Sunita Devi. Send a message and verify the conversation.
+
+### Team discussion inside an audit
+
+Keep the conversation with the work: post to the audit team chat and watch every workspace action feed the action history.
+
+The Discussion tab is the audit’s own chat. Combined with the Overview action history, it gives a complete picture of who did what and what was said, in one place.
+
+Roles: System Administrator, Chief Audit Officer, Senior Audit Officer, Junior Audit Officer
+
+Before you start: Sign in as a member of an audit team (e.g. Priya Yadav).
+
+1. Open any active audit and switch to the Discussion tab.
+2. Post a message to the team — the chat shows sender names and roles, with your own messages aligned right.
+3. Open the Overview tab: every checklist update, evidence upload, finding and review action also lands in the action history — nothing in the app is untracked.
