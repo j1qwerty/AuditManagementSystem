@@ -29,3 +29,6 @@ jobs:
       - name: Verify tender workflows in browser
         working-directory: client
         run: node browser-tests/tender-check.mjs
+      - name: Verify offline production shell
+        working-directory: client
+        run: node browser-tests/offline-check.mjs

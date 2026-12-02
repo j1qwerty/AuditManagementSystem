@@ -1,6 +1,6 @@
 // App shell: sidebar (role-filtered navigation), topbar with global search,
 // notifications (color-coded, click-through) and user menu.
-import { useMemo, useState, useCallback } from 'react'
+import { useMemo, useState, useCallback, useEffect } from 'react'
 import { Link, navigate, useRoute, useNavHistory, goBack, routeTitle } from '../lib/router'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
@@ -87,6 +87,8 @@ export function AppLayout({ children }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [searchFocus, setSearchFocus] = useState(false)
+  const [online,setOnline]=useState(navigator.onLine)
+  useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)}},[])
 
   const notifRef = useClickOutside(() => setNotifOpen(false))
   const userRef = useClickOutside(() => setUserMenuOpen(false))
@@ -297,7 +299,7 @@ export function AppLayout({ children }) {
           </div>
         </header>
 
-        <main className="page-content">{children}</main>
+        <main className="page-content">{!online&&<div role="status" className="callout mb-3"><b>Offline workspace</b><div className="small">Changes are saved on this browser. No external synchronization is available.</div></div>}{children}</main>
       </div>
       <ToastStack toasts={toasts} />
     </div>

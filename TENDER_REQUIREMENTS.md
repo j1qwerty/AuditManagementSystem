@@ -16,13 +16,14 @@ Base: PR #2 (`gap-implementation`). This follow-up is a frontend-only prototype,
 | Collaboration | Existing participant messages, notifications, discussion, BroadcastChannel same-origin/tab updates, version history, task assignment and attributable activity. | No remote multi-device collaboration, live co-authoring, video calling, secure central sharing or background notification guarantees. |
 | Analytics | Existing deterministic risk scores, anomaly review and benchmark charts; corrected verified-compliance cohort metric and clearly illustrative projection. | No trained AI model, regulatory certification or claim of fraud. Policy thresholds and model validation required. |
 | Government integration | Existing simulated SSO/settings and example payment data; explicit connector readiness, validated atomic local JSON feed import, anomaly review, and integration requirements recorded in system studies. | Actual PFMS, e-Office, Kosh, DDO, identity provider, API gateway, external email/push, legacy migration and security require approved endpoints/contracts and backend. |
-| Browser-local/offline | IndexedDB persistence, local data and backups. | Offline app startup after network loss, service-worker caching, cross-device sync/conflict resolution and disaster recovery are separate acceptance tasks. |
+| Browser-local/offline | IndexedDB persistence, local data and backups; production static shell cache after first successful secure load; offline status and same-browser edits. | Cross-device sync/conflict resolution, native mobile packaging, security and disaster recovery are separate acceptance tasks. |
 | Efficiency claims | Not measured; no 75% reduction or cost saving asserted. | Conduct pilot and measure baseline vs actual. |
 
 ## Verification
 
-- Node tests: `client/test/tenderRules.test.js`, `studyRules.test.js`, `paraRules.test.js`, `tenderIntegration.test.js`, `fieldTender.test.js`.
+- Node tests: `client/test/tenderRules.test.js`, `studyRules.test.js`, `paraRules.test.js`, `tenderIntegration.test.js`, `fieldTender.test.js`, `transactionFeed.test.js`.
 - Browser: `client/browser-tests/tender-check.mjs` runs real UI against Vite, checks persistence in IndexedDB and multi-officer review using separate browser tabs.
+- `client/browser-tests/offline-check.mjs` checks a built application over localhost with the network disconnected; verifies only static assets are cached.
 - The workflow is triggered on PRs targeting `main` or `gap-implementation`.
 - Existing gap report remains unchanged; incomplete items in PR #2 are not silently treated as resolved.
 
