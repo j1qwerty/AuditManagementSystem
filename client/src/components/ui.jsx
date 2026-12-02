@@ -659,7 +659,8 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
 // ==========================================================================
 // FilePreview - preview a stored file (pdf / image / text / word / csv)
 // ==========================================================================
-export function FilePreviewModal({ open, onClose, fileId, name }) {
+export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded = false }) {
+  const [expanded,setExpanded]=useState(initialExpanded)
   // The active selection owns both its object URL and its content. A slow
   // read from a previous selection must never replace the current preview.
   const [loaded, setLoaded] = useState(null)
@@ -677,7 +678,7 @@ export function FilePreviewModal({ open, onClose, fileId, name }) {
           const content = await classifyPreview(record.blob, name)
           if (cancelled) return
           objectUrl = URL.createObjectURL(record.blob)
-          setLoaded({ fileId, name, blob: record.blob, url: objectUrl, ...content })
+          setLoaded({ fileId, name, downloadName:record.name||name, blob: record.blob, url: objectUrl, ...content })
         } catch {
           if (!cancelled) setLoaded({ fileId, name, error: true })
         }
@@ -690,7 +691,7 @@ export function FilePreviewModal({ open, onClose, fileId, name }) {
     if (!current?.url) return
     const a = document.createElement('a')
     a.href = current.url
-    a.download = name || 'file'
+    a.download = current.downloadName || name || 'file'
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -698,8 +699,9 @@ export function FilePreviewModal({ open, onClose, fileId, name }) {
 
   const csv = current?.kind === 'csv' ? parseCsv(current.text) : null
   return (
-    <Modal open={open} onClose={onClose} title={name || 'File preview'} size="lg"
+    <Modal open={open} onClose={onClose} title={name || 'File preview'} size={expanded?"preview-expanded":"lg"}
       footer={<>
+        <button className="btn btn-secondary" onClick={()=>setExpanded(v=>!v)}>{expanded?"Normal size":"Expand preview"}</button>
         <button className="btn btn-secondary" onClick={onClose}>Close</button>
         <button className="btn btn-primary" onClick={download} disabled={!current?.blob}>⇩ Download ({current?.blob ? fmtBytes(current.blob.size) : '-'})</button>
       </>}

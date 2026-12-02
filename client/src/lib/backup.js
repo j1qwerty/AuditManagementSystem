@@ -111,7 +111,7 @@ export function parseWorkspaceBackup(input, storeNames) {
       assertFile(document.fileId,document.id)
       for (const revision of document.versions || []) assertFile(revision.fileId,document.id)
     }
-    for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) assertFile(evidence.fileId,audit.id)
+    for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {assertFile(evidence.fileId,audit.id);for(const version of evidence.versions||[])assertFile(version.fileId,audit.id)}
     // Preserve historical identities and links even if an old workspace
     // already contains deleted records; don't manufacture missing entities.
     if (rows.users?.length && !rows.users.some(user=>user.role==='admin' && user.status==='Active')) throw new Error('The backup must contain an active administrator.')
