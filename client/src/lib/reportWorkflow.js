@@ -1,0 +1,24 @@
+export function reportTransitions(report, grants) {
+ if(report.status==='Draft'&&grants.create)return ['In Review']
+ if(report.status==='In Review'&&grants.approve)return ['Approved','Draft']
+ if(report.status==='Approved'&&grants.issue)return ['Final']
+ return []
+}
+export function transitionReport(report,next,actor,remarks,data,grants,now=new Date().toISOString()) {
+ if(!reportTransitions(report,grants).includes(next))throw new Error('This report action is no longer available.')
+ if(['Approved','Final','Draft'].includes(next)&&!remarks.trim())throw new Error('Remarks are required.')
+ if(next==='Approved'&&report.generatedBy===actor.id)throw new Error('A different reviewer must approve this report.')
+ const updated={...report,status:next,history:[...(report.history||[]),{action:next==='Draft'?'Returned for correction':'Marked '+next,by:actor.name,userId:actor.id,date:now,notes:remarks}]}
+ if(next==='Approved')Object.assign(updated,{approvedBy:actor.name,approvedById:actor.id,approvedAt:now})
+ if(next==='Draft')Object.assign(updated,{approvedBy:null,approvedById:null,approvedAt:null})
+ if(next==='Final'){
+  if(!report.approvedBy||!report.approvedAt)throw new Error('Approval attribution is missing. This report cannot be issued.')
+  if(report.approvedById===actor.id || (!report.approvedById&&report.approvedBy===actor.name))throw new Error('A different issuer must issue this report.')
+  if(!data.audits.some(a=>a.id===report.auditId)||!data.templates.some(t=>t.id===report.templateId))throw new Error('The audit or report template is missing.')
+  Object.assign(updated,{issuedBy:actor.name,issuedById:actor.id,issuedAt:now,snapshot:{version:1,renderedAt:now,inputs:JSON.parse(JSON.stringify(Object.fromEntries(['audits','departments','templates','findings','observations'].map(key=>[key,data[key]||[]]))))}})
+ }
+ return updated
+}
+export function eligibleIssuedReports(reports,auditId) {
+ return reports.filter(r=>r.auditId===auditId&&r.status==='Final'&&r.snapshot?.version===1&&r.issuedAt)
+}

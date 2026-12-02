@@ -1,0 +1,121 @@
+// Account records exported from the browser are metadata, never credentials.
+const USER_FIELDS = ['id','name','email','role','designation','departmentId','phone','status','avatarColor','joined','lastLogin']
+
+export function projectUser(user) {
+  return Object.fromEntries(USER_FIELDS.filter(key => Object.hasOwn(user,key) &&
+    (user[key] === null || ['string','number','boolean'].includes(typeof user[key]))).map(key => [key,user[key]]))
+}
+
+// Legacy imports cannot change an existing password or supply credentials
+// for a new account. New local demo accounts use the configured demo password.
+export function restoreUser(user, existing, demoPassword) {
+  return { ...projectUser(user), password: existing?.password ?? demoPassword }
+}
+
+export function workspaceDiagnostics(data) {
+  return { stores: Object.fromEntries(Object.entries(data).filter(([,rows])=>Array.isArray(rows)).map(([key,rows])=>[key,rows.length])) }
+}
+
+export const BACKUP_FORMAT = 'ams-workspace'
+export const BACKUP_VERSION = 1
+
+// Chunk the conversion so large evidence files do not exceed call-stack limits.
+export function bytesToBase64(bytes) {
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let i = 0; i < bytes.length; i += chunkSize) binary += String.fromCharCode(...bytes.subarray(i,i+chunkSize))
+  return btoa(binary)
+}
+
+export async function buildWorkspaceBackup(snapshot, appName) {
+  const stores = {}
+  for (const [store,rows] of Object.entries(snapshot)) {
+    if (!Array.isArray(rows)) throw new Error('Could not read backup collection: ' + store)
+    if (store === 'users') stores[store] = rows.map(projectUser)
+    else if (store === 'files') {
+      stores[store] = []
+      for (const file of rows) {
+        if (!(file.blob instanceof Blob)) throw new Error('Missing file contents for ' + file.id)
+        const bytes = new Uint8Array(await file.blob.arrayBuffer())
+        stores[store].push({ id:file.id,name:file.name,type:file.blob.type,size:bytes.length,encoding:'base64',bytes:bytesToBase64(bytes) })
+      }
+    } else stores[store] = rows
+  }
+  if (!Object.hasOwn(stores,'files')) throw new Error('File collection was not read')
+  return { format:BACKUP_FORMAT,version:BACKUP_VERSION,exportedAt:new Date().toISOString(),app:appName,preferences:'excluded',stores }
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+function requireId(row, label) {
+  if (!isRecord(row) || typeof row.id !== 'string' || !row.id.trim()) throw new Error(label + ' contains an invalid record ID.')
+}
+function decodeFile(file) {
+  if (typeof file.name !== 'string' || typeof file.type !== 'string' || file.encoding !== 'base64' ||
+      !Number.isSafeInteger(file.size) || file.size < 0 || typeof file.bytes !== 'string' ||
+      file.bytes.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(file.bytes)) {
+    throw new Error('Invalid file encoding for ' + file.id)
+  }
+  const binary = atob(file.bytes)
+  if (binary.length !== file.size) throw new Error('File size mismatch for ' + file.id)
+  const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0))
+  if (bytesToBase64(bytes) !== file.bytes) throw new Error('Non-canonical file encoding for ' + file.id)
+  return {id:file.id,name:file.name,blob:new Blob([bytes],{type:file.type})}
+}
+const ARRAY_FIELDS = {
+  audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
+  departments:['units'],documents:['versions','sharedWith','tags'],
+  findings:['responses'],observations:['history'],templates:['sections'],
+  teams:['memberIds'],messages:['to','readBy'],notifications:['readBy'],rolePermissions:['actions']
+}
+const REQUIRED_STRINGS = {
+  users:['name','email','role','status'],departments:['name','code'],audits:['code','title','status'],
+  documents:['name'],findings:['title'],observations:['title'],reports:['title','status'],templates:['name'],teams:['name']
+}
+
+export function parseWorkspaceBackup(input, storeNames) {
+  const raw = typeof input === 'string' ? JSON.parse(input) : input
+  if (!isRecord(raw)) throw new Error('Choose a valid workspace backup JSON object.')
+  const versioned = Object.hasOwn(raw,'format') || Object.hasOwn(raw,'version') || Object.hasOwn(raw,'stores')
+  if (versioned && (raw.format !== BACKUP_FORMAT || raw.version !== BACKUP_VERSION || !isRecord(raw.stores))) {
+    throw new Error('Unsupported backup format or version.')
+  }
+  const source = versioned ? raw.stores : raw
+  const rows = {}
+  const names = versioned ? storeNames : storeNames.filter(name => name !== 'files' && Object.hasOwn(source,name))
+  if (!names.length) throw new Error('No recognized workspace collections were found.')
+  for (const name of names) {
+    const records = source[name]
+    if (!Array.isArray(records)) throw new Error('Missing or invalid backup collection: ' + name)
+    const ids = new Set()
+    rows[name] = records.map(row => {
+      requireId(row,name)
+      if (ids.has(row.id)) throw new Error('Duplicate record ID in ' + name + ': ' + row.id)
+      ids.add(row.id)
+      for (const key of ARRAY_FIELDS[name] || []) {
+        if (row[key] != null && (!Array.isArray(row[key]) || row[key].some(value => value === null))) throw new Error('Invalid ' + name + '.' + key + ' in ' + row.id)
+      }
+      for (const key of REQUIRED_STRINGS[name] || []) {
+        if (typeof row[key] !== 'string' || !row[key].trim()) throw new Error('Invalid ' + name + '.' + key + ' in ' + row.id)
+      }
+      return name === 'files' ? decodeFile(row) : name === 'users' ? projectUser(row) : row
+    })
+  }
+  if (versioned) {
+    const fileIds = new Set(rows.files.map(file=>file.id))
+    const assertFile = (id, owner) => {
+      if (id != null && (typeof id !== 'string' || !fileIds.has(id))) throw new Error('Missing referenced file ' + id + ' in ' + owner)
+    }
+    for (const document of rows.documents || []) {
+      assertFile(document.fileId,document.id)
+      for (const revision of document.versions || []) assertFile(revision.fileId,document.id)
+    }
+    for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) assertFile(evidence.fileId,audit.id)
+    // Preserve historical identities and links even if an old workspace
+    // already contains deleted records; don't manufacture missing entities.
+    if (rows.users?.length && !rows.users.some(user=>user.role==='admin' && user.status==='Active')) throw new Error('The backup must contain an active administrator.')
+  }
+  const counts = Object.fromEntries(Object.entries(rows).map(([name,records])=>[name,records.length]))
+  return { mode:versioned?'replace':'merge',rows,counts,fileCount:versioned?counts.files:0,metadataOnly:!versioned }
+}

@@ -6,16 +6,19 @@
 // - BroadcastChannel keeps multiple tabs in sync (open two tabs as two users
 //   and watch messages / comments / notifications update live).
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import idb from '../lib/db'
+import idb, { STORES } from '../lib/db'
+import { buildWorkspaceBackup, parseWorkspaceBackup } from '../lib/backup'
 import ls from '../lib/storage'
 import config from '../lib/config'
+import {visibleWorkspace,mergeReader} from '../lib/scopeRules'
+import {validateAttachment} from '../lib/documentRules'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
 import { canDefault } from '../lib/permissions'
-import { dispatchComms } from '../lib/comms'
+import { autoEligibility,prepareDispatch,notificationAllowed } from '../lib/communicationRules'
 import { useAuth } from './AuthContext'
 
-const SEED_VERSION = '7' // bump to force a fresh seed on machines
+const SEED_VERSION = '7' // records the demo seed used on a new workspace
 const DATA_STORES = [
   'users', 'departments', 'audits', 'findings', 'observations', 'documents', 'messages',
   'notifications', 'activity', 'transactions', 'reports', 'templates', 'integrations',
@@ -26,9 +29,11 @@ const emptyData = Object.fromEntries(DATA_STORES.map((s) => [s, []]))
 const DataContext = createContext(null)
 
 export function DataProvider({ children }) {
-  const { session } = useAuth()
+  const { session, invalidateSession } = useAuth()
   const [data, setData] = useState(emptyData)
   const [ready, setReady] = useState(false)
+  const [workspaceEmpty, setWorkspaceEmpty] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [toasts, setToasts] = useState([])
   const channelRef = useRef(null)
 
@@ -39,89 +44,37 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------------- boot: seed + load ----------------
-  // Fault tolerant: a single broken object store never aborts the whole boot,
-  // and if the workspace ends up without accounts (e.g. a database that had to
-  // be healed after an upgrade) the seed is retried once before giving up.
+  // A missing marker is not proof that the workspace is empty. Check all
+  // stores and initialize them atomically; only an explicit reset may clear
+  // existing data. Read failures are errors, not empty collections.
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        const loadAll = async () => {
-          const loaded = {}
-          await Promise.all(
-            DATA_STORES.map(async (s) => {
-              try {
-                loaded[s] = await idb.getAll(s)
-              } catch (e) {
-                console.warn(`Store "${s}" could not be read`, e)
-                loaded[s] = []
-              }
-            })
-          )
-          return loaded
-        }
-        const runSeed = async () => {
-          const seed = buildAllSeedData()
-          await idb.clearAll()
-          for (const store of Object.keys(seed)) {
-            try {
-              await idb.bulkPut(store, seed[store])
-            } catch (e) {
-              console.warn(`Store "${store}" could not be seeded`, e)
-            }
-          }
+        if (config.seedDemoData && await idb.seedIfEmpty(buildAllSeedData)) {
           ls.set('seeded_version', SEED_VERSION)
-          // Verify the seed actually landed before recording it as complete -
-          // a partial seed (schema was still being healed) is retried on the
-          // next boot instead of leaving the workspace half-populated.
-          let complete = true
-          for (const store of Object.keys(seed)) {
-            if (!seed[store].length) continue
-            try {
-              const rows = await idb.getAll(store)
-              if (!rows || rows.length < seed[store].length) { complete = false; break }
-            } catch (e) {
-              complete = false
-              break
-            }
-          }
-          if (complete) ls.set('seed_integrity', SEED_VERSION)
-          else ls.remove('seed_integrity')
-          return complete
+          ls.set('seed_integrity', SEED_VERSION)
         }
-
-        const seededVersion = ls.get('seeded_version')
-        const seedIncomplete = ls.get('seed_integrity') !== SEED_VERSION
-        const needsSeed =
-          config.seedDemoData &&
-          (seededVersion === null || seedIncomplete ||
-            (config.resetOnVersionChange && seededVersion !== SEED_VERSION))
-        let seededOk = true
-        if (needsSeed) seededOk = await runSeed()
-
-        let loaded = await loadAll()
-
-        // safety net: seeding is on but no accounts made it into the database
-        // (possible on a freshly healed schema) - retry the seed once.
-        if (config.seedDemoData && (loaded.users.length === 0 || !seededOk)) {
-          console.warn('Workspace seed incomplete - retrying the initial seed')
-          await runSeed()
-          loaded = await loadAll()
-        }
-
+        const loaded = await idb.snapshot()
         if (!cancelled) {
-          setData((d) => ({ ...d, ...loaded }))
+          setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
+          setWorkspaceEmpty(STORES.every(store => loaded[store].length === 0))
+          setLoadError(false)
           setReady(true)
         }
       } catch (e) {
         console.error('Failed to initialise local database', e)
-        setReady(true)
+        if (!cancelled) {
+          setLoadError(true)
+          toast('Could not load the local workspace. Reload to retry; your saved data has not been cleared.', 'error')
+          setReady(true)
+        }
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [toast])
 
   // ---------------- cross-tab live sync ----------------
   useEffect(() => {
@@ -130,20 +83,28 @@ export function DataProvider({ children }) {
     channelRef.current = ch
     ch.onmessage = async (ev) => {
       const { store } = ev.data || {}
-      if (store === '__all__') {
-        const loaded = {}
-        await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-        setData((d) => ({ ...d, ...loaded }))
-      } else if (DATA_STORES.includes(store)) {
-        const rows = await idb.getAll(store)
-        setData((d) => ({ ...d, [store]: rows }))
+      if (store === '__replaced__') invalidateSession('Workspace changed. Please sign in again.')
+      try {
+        if (store === '__all__' || store === '__replaced__') {
+          const loaded = await idb.snapshot()
+          setData(Object.fromEntries(DATA_STORES.map(name => [name,loaded[name]])))
+          setWorkspaceEmpty(STORES.every(name=>loaded[name].length===0))
+          setLoadError(false)
+        } else if (DATA_STORES.includes(store)) {
+          const rows = await idb.getAll(store)
+          setData((d) => ({ ...d, [store]: rows }))
+          if(rows.length) setWorkspaceEmpty(false)
+        }
+      } catch {
+        setLoadError(true)
+        toast('Could not refresh workspace changes. Reload to retry.', 'error')
       }
     }
     return () => {
       ch.close()
       channelRef.current = null
     }
-  }, [])
+  }, [invalidateSession, toast])
 
   const broadcast = useCallback((store) => {
     try {
@@ -152,7 +113,7 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------------- current user ----------------
-  const currentUser = data.users.find((u) => u.id === (session && session.userId)) || null
+  const currentUser = data.users.find((u) => u.id === (session && session.userId) && u.status==='Active') || null
 
   // users get a resolved deptName for pickers/filters
   const usersNamed = useMemo(
@@ -170,6 +131,7 @@ export function DataProvider({ children }) {
   const can = useCallback(
     (action) => {
       if (!currentUser) return false
+      if(currentUser.role==='admin')return canDefault(currentUser,action)
       const list = permByRole[currentUser.role]
       if (list) return list.includes(action)
       return canDefault(currentUser, action)
@@ -180,10 +142,11 @@ export function DataProvider({ children }) {
   const setRolePermissions = useCallback(
     async (role, actions) => {
       const rec = data.rolePermissions.find((p) => p.role === role) || { id: `perm_${role}`, role }
-      await save('rolePermissions', { ...rec, actions }, { log: false })
+      if(!currentUser||currentUser.role!=='admin'||role==='admin')throw new Error('Only an administrator may change non-admin role permissions.')
+      await save('rolePermissions', { ...rec, actions }, { logAction:'Changed role permissions',logDetail:role+': '+actions.join(', ') })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.rolePermissions]
+    [data.rolePermissions,currentUser]
   )
 
   // ---------------- activity trail ----------------
@@ -227,6 +190,22 @@ export function DataProvider({ children }) {
     [broadcast, logActivity]
   )
 
+  const updateRecord = useCallback(async (store,id,updater,opts={})=>{
+    const obj=await idb.mutate(store,id,updater)
+    setData(d=>({...d,[store]:d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]}))
+    broadcast(store)
+    if(opts.log!==false&&opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
+    return obj
+  },[broadcast,logActivity])
+
+  const guardedRecord=useCallback(async(store,id,readStores,updater,opts={})=>{
+    const obj=await idb.guardedMutation(store,id,readStores,updater)
+    setData(d=>({...d,[store]:obj?(d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]):d[store].filter(row=>row.id!==id)}))
+    broadcast(store)
+    if(opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
+    return obj
+  },[broadcast,logActivity])
+
   const remove = useCallback(
     async (store, id, opts = {}) => {
       await idb.del(store, id)
@@ -239,6 +218,7 @@ export function DataProvider({ children }) {
 
   const saveFile = useCallback(
     async (fileId, name, blob) => {
+      validateAttachment(blob,config.maxUploadMb)
       await idb.put('files', { id: fileId, name, blob })
       return fileId
     },
@@ -249,7 +229,9 @@ export function DataProvider({ children }) {
   const notify = useCallback(
     async (userIds, type, title, body, link, remarks) => {
       const list = Array.isArray(userIds) ? userIds : [userIds]
-      const records = (list.includes('*') ? ['*'] : list).map((userId) => ({
+      const active=await idb.getAll('users')
+      const ids=list.includes('*')?['*']:[...new Set(list)].filter(id=>active.some(u=>u.id===id&&u.status==='Active'&&notificationAllowed(u,type)))
+      const records = ids.map((userId) => ({
         id: uid('n'),
         userId,
         type,
@@ -268,29 +250,15 @@ export function DataProvider({ children }) {
     [broadcast]
   )
 
-  const markNotificationRead = useCallback(
-    async (notif) => {
-      if (!currentUser) return
-      const readBy = Array.from(new Set([...(notif.readBy || []), currentUser.id]))
-      const updated = { ...notif, readBy }
-      await idb.put('notifications', updated)
-      setData((d) => ({ ...d, notifications: d.notifications.map((n) => (n.id === notif.id ? updated : n)) }))
-      broadcast('notifications')
-    },
-    [currentUser, broadcast]
-  )
-
-  const markAllNotificationsRead = useCallback(async () => {
-    if (!currentUser) return
-    const updated = data.notifications.map((n) =>
-      (n.userId === '*' || n.userId === currentUser.id) && !(n.readBy || []).includes(currentUser.id)
-        ? { ...n, readBy: [...(n.readBy || []), currentUser.id] }
-        : n
-    )
-    await idb.bulkPut('notifications', updated)
-    setData((d) => ({ ...d, notifications: updated }))
-    broadcast('notifications')
-  }, [data.notifications, currentUser, broadcast])
+  const markNotificationRead = useCallback(async notif=>{
+    if(!currentUser)return
+    const updated=await idb.mutate('notifications',notif.id,latest=>{if(latest.userId!=='*'&&latest.userId!==currentUser.id)throw new Error('Notification unavailable.');return mergeReader(latest,currentUser.id)})
+    setData(d=>({...d,notifications:d.notifications.map(n=>n.id===updated.id?updated:n)}));broadcast('notifications')
+  },[currentUser,broadcast])
+  const markAllNotificationsRead = useCallback(async()=>{
+    if(!currentUser)return
+    for(const n of data.notifications.filter(n=>(n.userId==='*'||n.userId===currentUser.id)&&!(n.readBy||[]).includes(currentUser.id)))await markNotificationRead(n)
+  },[data.notifications,currentUser,markNotificationRead])
 
   const unreadCount = currentUser
     ? data.notifications.filter((n) => (n.userId === '*' || n.userId === currentUser.id) && !(n.readBy || []).includes(currentUser.id)).length
@@ -317,142 +285,94 @@ export function DataProvider({ children }) {
     [broadcast]
   )
 
-  // ---------------- automatic follow-up engine ----------------
-  // Overdue observations automatically receive reminders (coordinator + audit
-  // lead, at most once every 3 days) and open observations overdue by 14+ days
-  // are automatically escalated to level 1 (once). Every automatic action is
-  // written to the communication log, the observation history, the activity
-  // trail and sends notifications - exactly like a manual action would.
-  const autoRanRef = useRef(false)
-  useEffect(() => {
-    if (!ready || autoRanRef.current || !data.observations.length || !data.users.length) return
-    autoRanRef.current = true
-    ;(async () => {
-      const now = Date.now()
-      for (const o of data.observations) {
-        try {
-          if (o.status === 'Resolved') continue
-          const overdueDays = Math.floor((now - new Date(o.dueDate).getTime()) / 86400000)
-          if (overdueDays < 3) continue
-          let current = o
-          const audit = data.audits.find((a) => a.id === o.auditId)
-          const coord = data.users.find((u) => u.role === 'coordinator' && u.departmentId === o.departmentId && u.status === 'Active')
-          const lead = audit ? data.users.find((u) => u.id === audit.leadAuditorId && u.status === 'Active') : null
-          const lastAuto = o.lastAutoReminderAt ? new Date(o.lastAutoReminderAt).getTime() : 0
-
-          // automatic reminder (3-day cooling period)
-          if (now - lastAuto > 3 * 86400000) {
-            const targets = [coord, lead].filter(Boolean).map((u) => ({ userId: u.id, name: u.name, role: u.role, email: u.email }))
-            if (targets.length) {
-              const remark = `Automatic reminder: response overdue by ${overdueDays} days (due ${fmtDate(o.dueDate)}).`
-              await dispatchComms(
-                { save, notify, sendEmail, currentUser: null },
-                {
-                  kind: 'Reminder', mode: 'Automatic', contextType: 'Observation', contextId: o.id,
-                  auditId: o.auditId, title: o.title, recipients: targets, remark,
-                  link: audit ? `#/audit/${o.auditId}` : '#/compliance',
-                  notifyTitle: `Automatic reminder: ${o.title}`,
-                  notifyBody: `${audit ? audit.code + ' · ' : ''}Response overdue by ${overdueDays} days — sent automatically by the system.`,
-                  fromOverride: { userId: 'system', name: 'System', role: 'system' },
-                  email: false
-                }
-              )
-              const upd = {
-                ...current,
-                remindersSent: (current.remindersSent || 0) + 1,
-                lastAutoReminderAt: todayISO(),
-                history: [...(current.history || []), { date: todayISO(), event: `Automatic reminder sent by the system to ${targets.map((t) => t.name).join(', ')} — response overdue by ${overdueDays} days` }]
-              }
-              current = upd
-              await save('observations', upd, { logAction: 'Automatic reminder sent', logDetail: `${o.title} — overdue by ${overdueDays} days`, logRemarks: remark })
-            }
-          }
-
-          // automatic escalation (once, level 1, 14+ days overdue, never escalated)
-          if (overdueDays >= 14 && !o.escalationLevel && !o.autoEscalatedAt) {
-            const escTargets = [coord, ...data.users.filter((u) => ['cao', 'director'].includes(u.role) && u.status === 'Active')]
-              .filter(Boolean)
-              .map((u) => ({ userId: u.id, name: u.name, role: u.role, email: u.email }))
-            const remark = `Automatic escalation: open observation overdue by ${overdueDays} days without a compliance response (due ${fmtDate(o.dueDate)}).`
-            if (escTargets.length) {
-              await dispatchComms(
-                { save, notify, sendEmail, currentUser: null },
-                {
-                  kind: 'Escalation', mode: 'Automatic', contextType: 'Observation', contextId: o.id,
-                  auditId: o.auditId, title: o.title, recipients: escTargets, remark,
-                  level: 1, escalatedTo: 'Department Director',
-                  link: audit ? `#/audit/${o.auditId}` : '#/compliance',
-                  notifyTitle: `Automatic escalation: ${o.title}`,
-                  notifyBody: `${audit ? audit.code + ' · ' : ''}Overdue by ${overdueDays} days — escalated to Level 1 (Department Director) automatically.`,
-                  fromOverride: { userId: 'system', name: 'System', role: 'system' },
-                  email: false
-                }
-              )
-              const upd = {
-                ...current,
-                status: 'Escalated',
-                escalationLevel: 1,
-                escalatedTo: 'Department Director',
-                escalatedAt: todayISO(),
-                escalationRemarks: remark,
-                autoEscalatedAt: todayISO(),
-                history: [...(current.history || []), { date: todayISO(), event: `Automatically escalated to Level 1 (Department Director) — overdue by ${overdueDays} days` }]
-              }
-              await save('observations', upd, { logAction: 'Automatic escalation', logDetail: `${o.title} → Level 1`, logRemarks: remark })
-            }
-          }
-        } catch (e) { /* keep the engine resilient */ }
-      }
-    })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, data.observations, data.users, data.audits])
+  // ---------------- transactional communications ----------------
+  const commitCommunication=useCallback(async options=>{
+    const store=options.contextType==='Audit'?'audits':'observations'
+    let applied=false
+    const result=await idb.guardedMutation(store,options.contextId,['users','rolePermissions','audits','commsLogs','notifications','activity','emailOutbox'],(old,rows,write)=>{
+      const plan=prepareDispatch(old,rows,{...options,email:config.emailSimulation},options.now??Date.now())
+      if(!plan){if(!old)throw new Error('Record unavailable.');return old}
+      applied=true;write('commsLogs',plan.log);write('activity',plan.activity)
+      plan.notices.forEach(n=>write('notifications',n));plan.emails.forEach(e=>write('emailOutbox',e))
+      return plan.next
+    })
+    if(applied){
+      const names=[store,'commsLogs','notifications','activity','emailOutbox']
+      const updates=await Promise.all(names.map(name=>idb.getAll(name)))
+      setData(d=>({...d,...Object.fromEntries(names.map((name,i)=>[name,updates[i]]))}))
+      names.forEach(broadcast)
+    }
+    return result
+  },[broadcast])
+  useEffect(()=>{
+    if(!ready||!currentUser)return
+    let running=false,cancelled=false
+    const run=async()=>{
+      if(running||cancelled)return;running=true
+      try{
+        const observations=await idb.getAll('observations'),now=Date.now()
+        for(const o of observations)for(const kind of autoEligibility(o,now)){
+          if(cancelled)return
+          await commitCommunication({kind,contextType:'Observation',contextId:o.id,mode:'Automatic',now})
+        }
+      }catch(e){if(currentUser.role==='admin'&&!cancelled)toast('Automatic follow-up failed; will retry. '+e.message,'error')}
+      finally{running=false}
+    }
+    run();const timer=setInterval(run,60000)
+    const visible=()=>{if(document.visibilityState==='visible')run()}
+    document.addEventListener('visibilitychange',visible)
+    return()=>{cancelled=true;clearInterval(timer);document.removeEventListener('visibilitychange',visible)}
+  },[ready,currentUser?.id,commitCommunication,toast])
 
   // ---------------- workspace data reset ----------------
   const resetWorkspaceData = useCallback(async () => {
-    await idb.clearAll()
     const seed = buildAllSeedData()
-    for (const store of Object.keys(seed)) await idb.bulkPut(store, seed[store])
+    // Use the same verified atomic replacement path as backup restore.
+    const loaded = await idb.applyBackup({ mode: 'replace', rows: seed }, currentUser?.id, config.defaultPassword)
     ls.set('seeded_version', SEED_VERSION)
-    const loaded = {}
-    await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-    setData((d) => ({ ...d, ...loaded }))
-    broadcast('__all__')
-  }, [broadcast])
+    ls.set('seed_integrity', SEED_VERSION)
+    setData(Object.fromEntries(DATA_STORES.map(store => [store, loaded[store]])))
+    setWorkspaceEmpty(false)
+    setLoadError(false)
+    broadcast('__replaced__')
+    invalidateSession('Demo workspace reset. Please sign in again.')
+  }, [currentUser?.id, broadcast, invalidateSession])
 
   const wipeAllData = useCallback(async () => {
-    await idb.clearAll()
+    if (!currentUser || currentUser.role !== 'admin') throw new Error('Only an administrator can clear the workspace.')
+    await idb.applyBackup({mode:'replace',rows:Object.fromEntries(STORES.map(name=>[name,[]]))},currentUser.id,config.defaultPassword)
     ls.remove('seeded_version')
+    ls.remove('seed_integrity')
     setData(emptyData)
-    broadcast('__all__')
-  }, [broadcast])
+    setWorkspaceEmpty(true)
+    setLoadError(false)
+    broadcast('__replaced__')
+    invalidateSession('Workspace cleared. Initialize demo content or restore a backup.')
+  }, [currentUser, broadcast, invalidateSession])
 
-  const importData = useCallback(
-    async (json) => {
-      const parsed = typeof json === 'string' ? JSON.parse(json) : json
-      for (const store of DATA_STORES) {
-        if (Array.isArray(parsed[store])) await idb.bulkPut(store, parsed[store])
-      }
-      const loaded = {}
-      await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-      setData((d) => ({ ...d, ...loaded }))
-      broadcast('__all__')
-    },
-    [broadcast]
-  )
+  const importData = useCallback(async (json) => {
+    const plan = parseWorkspaceBackup(json, STORES)
+    const loaded = await idb.applyBackup(plan, currentUser?.id, config.defaultPassword)
+    setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
+    setWorkspaceEmpty(STORES.every(store => loaded[store].length===0))
+    setLoadError(false)
+    if (plan.mode === 'replace') {
+      invalidateSession('Workspace restored. Please sign in with the configured demo password.')
+      broadcast('__replaced__')
+    } else broadcast('__all__')
+    return plan.mode
+  }, [currentUser?.id, broadcast, invalidateSession])
 
-  const exportData = useCallback(() => {
-    const dump = {}
-    DATA_STORES.forEach((s) => (dump[s] = data[s]))
-    dump.__exportedAt = new Date().toISOString()
-    dump.__app = config.appName
-    return JSON.stringify(dump, null, 2)
-  }, [data])
+  const exportData = useCallback(async () => {
+    const backup = await buildWorkspaceBackup(await idb.snapshot(), config.appName)
+    return JSON.stringify(backup, null, 2)
+  }, [])
 
   const value = {
-    data, ready, currentUser, usersNamed,
-    save, remove, saveFile, logActivity, can, setRolePermissions,
+    data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,
+    save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
-    sendEmail, toast, toasts,
+    sendEmail, commitCommunication, toast, toasts,
     resetWorkspaceData, wipeAllData, importData, exportData
   }
 

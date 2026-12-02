@@ -66,18 +66,28 @@ export function detectAnomalies(transactions, departmentId) {
     f.score += points
   }
 
-  // 1. duplicates: same vendor + same amount within 7 days
-  const seen = {}
+  // 1. duplicates: same vendor + same amount within 7 days. Sort each
+  // group so a later pair is not hidden by an earlier isolated payment.
+  // Preserve per-pair scoring pending the separate scoring-policy decision.
+  const duplicateGroups = new Map()
   txns.forEach((t) => {
+    if (!Number.isFinite(new Date(t.date).getTime())) return
     const key = `${t.vendor}|${t.amount}`
-    if (seen[key]) {
-      const gap = Math.abs(daysBetween(seen[key].date, t.date))
-      if (gap <= 7) {
-        addFlag(t, 'Duplicate payment: same vendor and amount within 7 days', 35)
-        addFlag(seen[key], 'Duplicate payment: same vendor and amount within 7 days', 35)
-      }
-    } else seen[key] = t
+    if (!duplicateGroups.has(key)) duplicateGroups.set(key, [])
+    duplicateGroups.get(key).push(t)
   })
+  const duplicateReason = 'Duplicate payment: same vendor and amount within 7 days'
+  for (const list of duplicateGroups.values()) {
+    list.sort((a, b) => new Date(a.date) - new Date(b.date))
+    let left = 0
+    let right = 0
+    for (let i = 0; i < list.length; i++) {
+      while (left < i && daysBetween(list[left].date, list[i].date) > 7) left++
+      while (right + 1 < list.length && daysBetween(list[i].date, list[right + 1].date) <= 7) right++
+      const matches = right - left
+      if (matches > 0) addFlag(list[i], duplicateReason, 35 * matches)
+    }
+  }
 
   // 2. round amounts >= 10 lakh
   txns.forEach((t) => {
@@ -117,10 +127,10 @@ export function detectAnomalies(transactions, departmentId) {
     deptGroups[t.departmentId].total += t.amount
     deptGroups[t.departmentId].vendors[t.vendor] = (deptGroups[t.departmentId].vendors[t.vendor] || 0) + t.amount
   })
-  Object.values(deptGroups).forEach((g) => {
+  Object.entries(deptGroups).forEach(([departmentId, g]) => {
     Object.entries(g.vendors).forEach(([vendor, amt]) => {
       if (amt / g.total > 0.4 && g.total >= 20000000) {
-        txns.filter((t) => t.vendor === vendor).forEach((t) =>
+        txns.filter((t) => String(t.departmentId) === departmentId && t.vendor === vendor).forEach((t) =>
           addFlag(t, `Vendor concentration: ${vendor} receives ${Math.round((amt / g.total) * 100)}% of department spend`, 10)
         )
       }

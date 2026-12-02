@@ -14,6 +14,11 @@ import { suggestedProgress } from '../lib/ai'
 import { dispatchComms } from '../lib/comms'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import config from '../lib/config'
+import {validateAttachment,fileReferenced} from '../lib/documentRules'
+import { auditTransition, workpaperNext, transitionWorkpaper, fieldworkEditable, assertFieldworkEditable, reviewReadiness, checklistFields } from '../lib/workflow.js'
+import { requireAction } from '../lib/planningRules.js'
+import { eligibleIssuedReports } from '../lib/reportWorkflow.js'
+import { lakhToRupees, findingForm, editFindingFields, appendFindingResponse, transitionFinding } from '../lib/findings.js'
 
 // Escalation levels and default recipient groups per level are shared with
 // the CommsActionModal (components/comms.jsx).
@@ -25,7 +30,7 @@ export const REVIEW_LEVEL_DEFAULTS = {
 }
 
 export default function AuditDetail({ id }) {
-  const { data, save, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, toast } = useData()
+  const { data, save, updateRecord, guardedRecord, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, commitCommunication, toast } = useData()
   const audit = data.audits.find((a) => a.id === id)
   const [tab, setTab] = useTabMemory('overview')
   const [previewFile, setPreviewFile] = useState(null)
@@ -52,10 +57,16 @@ export default function AuditDetail({ id }) {
 
   // central mutation helper - patches the audit, appends a timeline event,
   // logs to the activity trail.
-  const mutate = async (patch, event, action, extraNotify) => {
-    const updated = { ...audit, ...patch }
-    updated.timeline = [...(audit.timeline || []), { date: new Date().toISOString(), event, by: currentUser.name }]
-    await save('audits', updated, { logAction: action, logDetail: `${audit ? audit.code : ''} — ${event}` })
+  const mutate = async (patch, event, action, extraNotify, fileOps) => {
+    const updated = await guardedRecord('audits', audit.id, ['users','rolePermissions',...(fileOps?['files','documents']:[])], (latest,rows,write) => {
+      if(!latest)throw new Error('Audit no longer exists.')
+      const changes = typeof patch === 'function' ? patch(latest) : patch
+      if(Object.keys(changes).some(k=>['checklist','evidence','workpapers','leadAuditorId','team'].includes(k)))assertFieldworkEditable(latest)
+      if(Object.keys(changes).some(k=>['checklist','evidence'].includes(k)))requireAction(rows,currentUser.id,'audit.execute')
+      if (typeof patch !== 'function' && Object.keys(changes).some(key => JSON.stringify(latest[key]) !== JSON.stringify(audit[key]))) throw new Error('This audit changed in another tab. Refresh the form before saving.')
+      if(fileOps)fileOps(latest,changes,rows,write)
+      return {...latest,...changes,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:currentUser.name,userId:currentUser.id}]}
+    }, { logAction: action, logDetail: `${audit.code} — ${event}` })
     if (extraNotify) await notifyTeam(`${audit.code}: ${event}`, extraNotify.body || event, extraNotify.remarks, extraNotify.to || [])
     return updated
   }
@@ -101,23 +112,23 @@ export default function AuditDetail({ id }) {
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
-      {tab === 'overview' && <Overview audit={audit} progress={progress} dept={dept} data={data} onGoto={setTab} canManage={can('audit.edit')} mutate={mutate} toast={toast} currentUser={currentUser} />}
+      {tab === 'overview' && <Overview audit={audit} progress={progress} dept={dept} data={data} onGoto={setTab} canManage={fieldworkEditable(audit)&&can('audit.edit')} mutate={mutate} toast={toast} currentUser={currentUser} />}
       {tab === 'checklist' && (
         <ChecklistTab
-          audit={audit} canEdit={can('audit.execute')} data={data} mutate={mutate} toast={toast}
+          audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')} data={data} mutate={mutate} toast={toast}
           currentUser={currentUser} onPreview={setPreviewFile} saveStore={save}
         />
       )}
       {tab === 'evidence' && (
         <EvidenceTab
-          audit={audit} canEdit={can('audit.execute')} mutate={mutate} saveFile={saveFile}
+          audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')} mutate={mutate} saveFile={saveFile}
           currentUser={currentUser} onPreview={setPreviewFile} toast={toast} confirm={setConfirm}
         />
       )}
       {tab === 'findings' && (
         <FindingsTab
-          audit={audit} findings={auditFindings} canCreate={can('finding.create')} canRespond={can('finding.respond')}
-          canClose={can('finding.close')} data={data} save={save} remove={remove} notify={notify}
+          audit={audit} findings={auditFindings} canCreate={fieldworkEditable(audit)&&can('finding.create')} canRespond={can('finding.respond')}
+          canClose={can('finding.close')} data={data} save={save} updateRecord={updateRecord} guardedRecord={guardedRecord} remove={remove} notify={notify}
           currentUser={currentUser} coordinatorId={coordinatorId} caoIds={caoIds} toast={toast} logActivity={logActivity}
         />
       )}
@@ -125,23 +136,23 @@ export default function AuditDetail({ id }) {
         <ObservationsTab
           audit={audit} observations={auditObservations} findings={auditFindings} data={data}
           canUpdate={can('observation.update')} canResolve={can('observation.resolve')} canEscalate={can('observation.escalate')}
-          canRemind={can('reminders.send')} save={save} notify={notify} sendEmail={sendEmail} currentUser={currentUser}
+          canRemind={can('reminders.send')} save={save} notify={notify} sendEmail={sendEmail} commitCommunication={commitCommunication} currentUser={currentUser}
           coordinatorId={coordinatorId} caoIds={caoIds} directorIds={directorIds} toast={toast} logActivity={logActivity}
           commsLogs={data.commsLogs}
         />
       )}
       {tab === 'workpapers' && (
         <WorkpapersTab
-          audit={audit} canEdit={can('audit.execute')} canApprove={can('audit.approve')}
+          audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')} canApprove={fieldworkEditable(audit)&&can('audit.approve')}
           mutate={mutate} currentUser={currentUser} toast={toast}
         />
       )}
       {tab === 'review' && (
         <ReviewTab
-          audit={audit} canSubmit={can('audit.submitReview')} canApprove={can('audit.approve')}
+          audit={audit} reports={data.reports} canStart={can('audit.execute')} canSubmit={can('audit.submitReview')} canApprove={can('audit.approve')}
           canFinalise={can('audit.finalise')} canRemind={can('reminders.send')} mutate={mutate} currentUser={currentUser}
           directorIds={directorIds} caoIds={caoIds} notify={notify} toast={toast}
-          users={data.users} save={save} sendEmail={sendEmail} coordinatorId={coordinatorId}
+          users={data.users} save={save} sendEmail={sendEmail} commitCommunication={commitCommunication} coordinatorId={coordinatorId}
         />
       )}
       {tab === 'discussion' && (
@@ -372,50 +383,30 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
   const categories = Array.from(new Set((audit.checklist || []).map((c) => c.category)))
   const templates = data.checklistTemplates || []
 
-  const applyTemplate = async (tpl, replace) => {
-    const newItems = tpl.items.map((it, i) => ({
-      id: uid('cl'), category: it.category, item: it.item, status: 'Pending', notes: '',
-      completedBy: null, completedAt: null
-    }))
-    const checklist = replace ? newItems : [...(audit.checklist || []), ...newItems]
-    await mutate(
-      { checklist },
-      `Checklist ${replace ? 'replaced with' : 'extended by'} template "${tpl.name}" (+${newItems.length} items)`,
-      'Applied checklist template'
-    )
-    setShowTemplate(false)
-    toast(`Template applied — ${newItems.length} items added`)
+  const applyTemplate=async(tpl,replace)=>{
+    const newItems=tpl.items.map(it=>({id:uid('cl'),category:it.category,item:it.item,status:'Pending',notes:'',completedBy:null,completedAt:null}))
+    try{await mutate({checklist:replace?newItems:[...(audit.checklist||[]),...newItems]},'Applied checklist template '+tpl.name,'Applied checklist template')}catch(error){toast(error.message,'error');return}
+    setShowTemplate(false);toast('Template applied')
   }
-
-  const saveItem = async (item) => {
-    const exists = (audit.checklist || []).some((c) => c.id === item.id)
-    const checklist = exists
-      ? audit.checklist.map((c) => (c.id === item.id ? item : c))
-      : [...(audit.checklist || []), item]
-    await mutate(
-      { checklist },
-      exists ? `Checklist item updated — "${item.item}"` : `Checklist item added — "${item.item}"`,
-      exists ? 'Updated checklist item' : 'Added checklist item'
-    )
-    setShowItem(null)
-    toast('Checklist saved')
+  const saveItem=async item=>{
+    try{await mutate(latest=>{
+      const list=latest.checklist||[],old=list.find(c=>c.id===item.id),original=(audit.checklist||[]).find(c=>c.id===item.id)
+      if(JSON.stringify(old)!==JSON.stringify(original))throw new Error('Checklist item changed. Reopen the editor.')
+      const next=checklistFields(old,item,currentUser)
+      return {checklist:old?list.map(c=>c.id===item.id?next:c):[...list,next]}
+    },'Checklist item saved — '+item.item,'Saved checklist item')}catch(error){toast(error.message,'error');return}
+    setShowItem(null);toast('Checklist saved')
   }
-
-  const deleteItem = async (item) => {
-    const checklist = audit.checklist.filter((c) => c.id !== item.id)
-    await mutate({ checklist }, `Checklist item removed — "${item.item}"`, 'Deleted checklist item')
-    toast('Item removed')
+  const deleteItem=async item=>{
+    try{await mutate({checklist:audit.checklist.filter(c=>c.id!==item.id)},'Checklist item removed — '+item.item,'Deleted checklist item');toast('Item removed')}catch(error){toast(error.message,'error')}
   }
-
-  const setItemStatus = async (item, status) => {
-    const upd = {
-      ...item,
-      status,
-      completedBy: ['Completed', 'N/A'].includes(status) ? currentUser.name : item.completedBy,
-      completedAt: ['Completed', 'N/A'].includes(status) ? new Date().toISOString() : item.completedAt
-    }
-    const checklist = audit.checklist.map((c) => (c.id === item.id ? upd : c))
-    await mutate({ checklist }, `Checklist item marked ${status} — "${item.item}"`, 'Updated checklist item')
+  const setItemStatus=async(item,status)=>{
+    if(status==='N/A'&&!item.notes?.trim()){setShowItem({mode:'edit',item:{...item,status}});return}
+    try{await mutate(latest=>{
+      const old=latest.checklist.find(c=>c.id===item.id)
+      if(!old||old.status!==item.status)throw new Error('Checklist item status has changed.')
+      return {checklist:latest.checklist.map(c=>c.id===item.id?checklistFields(old,{...old,status},currentUser):c)}
+    },'Checklist item marked '+status+' — '+item.item,'Updated checklist item')}catch(error){toast(error.message,'error')}
   }
 
   const saveAsTemplate = async (name) => {
@@ -601,15 +592,14 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
 
   const addEvidence = async ({ name, description, blob }) => {
     const fileId = uid('evf')
-    if (blob) await saveFile(fileId, name, blob)
+    if(blob)try{validateAttachment(blob,config.maxUploadMb)}catch(e){toast(e.message,'error');return}
     const ev = {
       id: uid('ev'), name, type: blob ? blob.type : 'text/plain',
       size: blob ? blob.size : 0,
       uploadedBy: currentUser.name, uploadedAt: new Date().toISOString(),
       description, fileId: blob ? fileId : null
     }
-    const evidence = [...(audit.evidence || []), ev]
-    await mutate({ evidence }, `Evidence uploaded — ${name}`, 'Uploaded evidence', { body: `New evidence "${name}" added to ${audit.code}.` })
+    try{await mutate(latest=>({evidence:[...(latest.evidence||[]),ev]}), `Evidence uploaded — ${name}`, 'Uploaded evidence', { body: `New evidence "${name}" added to ${audit.code}.` },blob?(_latest,_changes,_rows,write)=>write('files',{id:fileId,name:blob.name||name,blob}):null)}catch(e){toast(e.message||'Upload failed. Retry.','error');return}
     setShowAdd(false)
     toast('Evidence added to the store')
   }
@@ -627,8 +617,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
       message: `Remove "${ev.name}" from the evidence store? This is recorded in the audit trail.`,
       confirmLabel: 'Delete', danger: true,
       onConfirm: async () => {
-        const evidence = audit.evidence.filter((e) => e.id !== ev.id)
-        await mutate({ evidence }, `Evidence removed — ${ev.name}`, 'Deleted evidence')
+        try{await mutate(latest=>({evidence:latest.evidence.filter(e=>e.id!==ev.id)}), `Evidence removed — ${ev.name}`, 'Deleted evidence',null,(latest,changes,rows,write)=>{if(ev.fileId&&!fileReferenced(ev.fileId,rows.documents,rows.audits.filter(a=>a.id!==latest.id).concat({...latest,...changes})))write('files',ev.fileId,'delete')})}catch(e){toast(e.message,'error');return}
         toast('Evidence removed')
       }
     })
@@ -716,7 +705,7 @@ function EvidenceModal({ open, onClose, onSave }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!name.trim() || !file} onClick={() => onSave({ name: name.trim(), description: desc, blob: file })}>
+          <button className="btn btn-primary" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: desc, blob: file })}>
             Upload to Evidence Store
           </button>
         </>
@@ -724,7 +713,7 @@ function EvidenceModal({ open, onClose, onSave }) {
     >
       <div className="form-grid">
         <div className="field span-all">
-          <label>File <span className="req">*</span></label>
+          <label>File (optional) · max {config.maxUploadMb} MiB</label>
           <input className="input" type="file" onChange={pick} />
           {file && <span className="help">{file.name} · {fmtBytes(file.size)}</span>}
         </div>
@@ -744,7 +733,7 @@ function EvidenceModal({ open, onClose, onSave }) {
 /* ======================================================================== */
 /* Findings                                                                  */
 /* ======================================================================== */
-function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, save, remove, notify, currentUser, coordinatorId, caoIds, toast, logActivity }) {
+function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, save, updateRecord, guardedRecord, remove, notify, currentUser, coordinatorId, caoIds, toast, logActivity }) {
   const [showAdd, setShowAdd] = useState(false)
   const [editF, setEditF] = useState(null)
   const [viewF, setViewF] = useState(null)
@@ -755,7 +744,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
     const rec = {
       id: uid('f'), auditId: audit.id, auditCode: audit.code, departmentId: audit.departmentId,
       title: f.title, category: f.category, severity: f.severity, status: 'Open',
-      amountInvolved: f.amount ? Number(f.amount) * 100000 : 0,
+      amountInvolved: lakhToRupees(f.amount),
       description: f.description, raisedBy: currentUser.id, raisedByName: currentUser.name,
       raisedDate: new Date().toISOString(), dueDate: f.dueDate, responses: []
     }
@@ -767,35 +756,35 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
   }
 
   const updateFinding = async (f) => {
-    await save('findings', f, { logAction: 'Updated finding', logDetail: `${audit.code} — ${f.title}` })
+    try { await updateRecord('findings', f.id, old => editFindingFields(old, f), { logAction: 'Updated finding', logDetail: `${audit.code} — ${f.title}` }) } catch (error) { toast(error.message, 'error'); return }
     setEditF(null)
     toast('Finding updated')
   }
 
-  const deleteFinding = async (f) => {
-    await remove('findings', f.id, { logAction: 'Deleted finding', logDetail: `${audit.code} — ${f.title}` })
-    toast('Finding removed')
+  const [statusChange,setStatusChange]=useState(null)
+  const [statusRemarks,setStatusRemarks]=useState('')
+  const deleteFinding=async f=>{
+    if(!window.confirm('Delete this unreferenced open finding?'))return
+    try{await guardedRecord('findings',f.id,['audits','observations','reports','commsLogs','users','rolePermissions'],(old,rows)=>{
+      requireAction(rows,currentUser.id,'finding.create')
+      const parent=rows.audits.find(a=>a.id===old?.auditId);if(!parent)throw new Error('Audit not found.')
+      assertFieldworkEditable(parent)
+      if(old.status!=='Open'||old.responses?.length||rows.observations.some(o=>o.findingId===old.id)||rows.commsLogs.some(c=>c.contextId===old.id)||rows.reports.some(r=>r.auditId===old.auditId&&r.status==='Final'))throw new Error('This finding has linked or historical records. Resolve it instead.')
+      return null
+    },{logAction:'Deleted finding',logDetail:f.title});toast('Finding removed')}catch(error){toast(error.message,'error')}
   }
-
-  const changeStatus = async (f, status, remarks) => {
-    const upd = { ...f, status }
-    await save('findings', upd, { logAction: `Finding marked ${status}`, logDetail: `${f.title}${remarks ? ` — ${remarks}` : ''}`, logRemarks: remarks })
-    const targets = [f.raisedBy, coordinatorId, ...caoIds].filter(Boolean)
-    await notify(targets, 'Finding', `Finding ${status.toLowerCase()}`, `${f.title}${remarks ? ` — remarks: ${remarks}` : ''}`, '#/findings', remarks)
-    setViewF(null)
-    toast(`Finding marked ${status}`)
+  const changeStatus=async()=>{
+    const {finding:f,status}=statusChange,remarks=statusRemarks
+    try{await guardedRecord('findings',f.id,['users','rolePermissions'],(old,rows)=>{requireAction(rows,currentUser.id,'finding.close');if(!old)throw new Error('Finding no longer exists.');return transitionFinding(old,status,currentUser,remarks,f.status)},{logAction:'Finding marked '+status,logDetail:f.title,logRemarks:remarks})}catch(error){toast(error.message,'error');return}
+    await notify([f.raisedBy,coordinatorId,...caoIds].filter(Boolean),'Finding','Finding '+status.toLowerCase(),f.title,'#/findings',remarks)
+    setStatusChange(null);setStatusRemarks('');setViewF(null);toast('Finding marked '+status)
   }
+  const requestStatus=(finding,status)=>{setStatusRemarks('');setStatusChange({finding,status})}
 
   const submitResponse = async () => {
-    const upd = {
-      ...respondF,
-      responses: [...(respondF.responses || []), {
-        by: `${currentUser.name} (Department Coordinator)`, role: 'coordinator', type: 'Response',
-        text: response, date: new Date().toISOString()
-      }],
-      status: respondF.status === 'Open' ? 'Under Review' : respondF.status
-    }
-    await save('findings', upd, { logAction: 'Responded to finding', logDetail: `${respondF.title}` })
+    try {
+      await updateRecord('findings', respondF.id, old => appendFindingResponse(old, currentUser, response), { logAction: 'Responded to finding', logDetail: respondF.title })
+    } catch (error) { toast(error.message, 'error'); return }
     await notify([respondF.raisedBy, ...caoIds], 'Finding', 'Department response received', `${respondF.title} — ${response.slice(0, 90)}…`, '#/findings')
     setRespondF(null); setResponse('')
     toast('Response submitted to the audit team')
@@ -832,10 +821,10 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div className="row-actions">
                 <button className="btn-icon" title="View details" onClick={() => setViewF(f)}>👁</button>
                 {canCreate && <button className="btn-icon" title="Edit" onClick={() => setEditF(f)}>✎</button>}
-                {canRespond && f.status === 'Open' && <button className="btn-icon" title="Respond" onClick={() => { setRespondF(f); setResponse('') }}>↩</button>}
+                {canRespond && !['Resolved','Closed'].includes(f.status) && <button className="btn-icon" title="Respond" onClick={() => { setRespondF(f); setResponse('') }}>↩</button>}
                 {canClose && !['Resolved', 'Closed'].includes(f.status) && (
                   <>
-                    <button className="btn-icon" title="Mark resolved" onClick={() => changeStatus(f, 'Resolved', '')}>✓</button>
+                    <button className="btn-icon" title="Mark resolved" onClick={() => requestStatus(f, 'Resolved')}>✓</button>
                   </>
                 )}
                 {canCreate && <button className="btn-icon danger" title="Delete" onClick={() => deleteFinding(f)}>🗑</button>}
@@ -881,15 +870,16 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
             </div>
             {canClose && !['Resolved', 'Closed'].includes(viewF.status) && (
               <div className="flex mt-3" style={{ gap: 8 }}>
-                <button className="btn btn-secondary" onClick={() => { const f = viewF; setViewF(null); changeStatus(f, 'Under Review', '') }}>Mark Under Review</button>
-                <button className="btn btn-success" onClick={() => { const f = viewF; setViewF(null); changeStatus(f, 'Resolved', '') }}>Mark Resolved</button>
-                <button className="btn btn-secondary" onClick={() => { const f = viewF; setViewF(null); changeStatus(f, 'Closed', '') }}>Close Finding</button>
+                <button className="btn btn-secondary" onClick={() => { const f = viewF; setViewF(null); requestStatus(f, 'Under Review') }}>Mark Under Review</button>
+                <button className="btn btn-success" onClick={() => { const f = viewF; setViewF(null); requestStatus(f, 'Resolved') }}>Mark Resolved</button>
+                <button className="btn btn-secondary" onClick={() => { const f = viewF; setViewF(null); requestStatus(f, 'Closed') }}>Close Finding</button>
               </div>
             )}
           </div>
         )}
       </Modal>
 
+      {statusChange&&<Modal open onClose={()=>setStatusChange(null)} title={'Mark as '+statusChange.status} footer={<><button className="btn btn-secondary" onClick={()=>setStatusChange(null)}>Cancel</button><button className="btn btn-primary" disabled={['Resolved','Closed'].includes(statusChange.status)&&!statusRemarks.trim()} onClick={changeStatus}>Confirm</button></>}><div className="field"><label>Remarks</label><textarea className="textarea" value={statusRemarks} onChange={e=>setStatusRemarks(e.target.value)}/></div></Modal>}
       {/* add finding */}
       <FindingModal open={showAdd} onClose={() => setShowAdd(false)} onSave={createFinding} audit={audit} />
 
@@ -920,7 +910,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
   const [f, setF] = useState(null)
   useEffect(() => {
     if (open) {
-      setF(initial || {
+      setF(initial ? findingForm(initial) : {
         title: '', category: 'Compliance', severity: 'Medium', amount: '', dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10), description: ''
       })
     }
@@ -934,7 +924,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!f.title.trim()} onClick={() => onSave(f)}>{initial ? 'Save' : 'Raise Finding'}</button>
+          <button className="btn btn-primary" disabled={!f.title.trim() || !Number.isFinite(Number(f.amount)) || Number(f.amount)<0 || Number(f.amount)>Number.MAX_SAFE_INTEGER/10000000} onClick={() => onSave(f)}>{initial ? 'Save' : 'Raise Finding'}</button>
         </>
       }
     >
@@ -957,7 +947,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
         </div>
         <div className="field">
           <label>Amount involved (₹ lakh)</label>
-          <input className="input" type="number" min="0" step="0.1" value={f.amount} onChange={(e) => set('amount', e.target.value)} placeholder="0 if not quantifiable" />
+          <input className="input" type="number" min="0" step="any" value={f.amount} onChange={(e) => set('amount', e.target.value)} placeholder="0 if not quantifiable" />
         </div>
         <div className="field">
           <label>Response due date</label>
@@ -975,7 +965,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
 /* ======================================================================== */
 /* Observations                                                              */
 /* ======================================================================== */
-function ObservationsTab({ audit, observations, findings, data, canUpdate, canResolve, canEscalate, canRemind, save, notify, sendEmail, currentUser, coordinatorId, caoIds, directorIds, toast, logActivity, commsLogs }) {
+function ObservationsTab({ audit, observations, findings, data, canUpdate, canResolve, canEscalate, canRemind, save, notify, sendEmail, commitCommunication, currentUser, coordinatorId, caoIds, directorIds, toast, logActivity, commsLogs }) {
   const [showAdd, setShowAdd] = useState(false)
   const [viewO, setViewO] = useState(null)
   const [remindO, setRemindO] = useState(null)
@@ -999,56 +989,15 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
   }
 
   // ---- manual reminder: remark + selected recipients, fully logged ----
-  const sendReminder = async ({ recipients, remark }) => {
-    const o = remindO
-    const names = recipients.map((r) => r.name).join(', ')
-    const upd = {
-      ...o, remindersSent: (o.remindersSent || 0) + 1, lastRemindedAt: new Date().toISOString(),
-      history: [...(o.history || []), { date: new Date().toISOString(), event: `Reminder #${(o.remindersSent || 0) + 1} sent by ${currentUser.name} to ${names} — remarks: ${remark}` }]
-    }
-    await save('observations', upd, { logAction: 'Sent reminder', logDetail: `${audit.code} — ${o.title} → ${names}`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Reminder', mode: 'Manual', contextType: 'Observation', contextId: o.id,
-        auditId: audit.id, title: o.title, recipients, remark,
-        link: `#/audit/${audit.id}`,
-        notifyTitle: `Reminder: ${o.title}`,
-        notifyBody: `${audit.code} · Response due ${fmtDate(o.dueDate)} — reminder from ${currentUser.name}.`
-      }
-    )
-    setRemindO(null); setViewO(upd)
-    toast(`Reminder sent to ${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'} and recorded in the log`)
+  const sendReminder=async({recipients,remark,operationId})=>{
+    const updated=await commitCommunication({kind:'Reminder',contextType:'Observation',contextId:remindO.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,operationId})
+    setRemindO(null);setViewO(updated);toast('Reminder recorded and notices delivered locally')
   }
 
   // ---- manual escalation: level + remark + selected recipients ----
-  const doEscalate = async ({ recipients, remark, level, altDept: ad }) => {
-    const o = escalateO
-    const lvl = level || escLevel
-    const levelLabel = ['', 'Department Director', 'Head of Department', 'Audit Director', 'Executive Board'][lvl] || `Level ${lvl}`
-    const names = recipients.map((r) => r.name).join(', ')
-    const upd = {
-      ...o,
-      status: 'Escalated',
-      escalationLevel: lvl,
-      escalatedTo: levelLabel,
-      escalatedAt: new Date().toISOString(),
-      escalationRemarks: remark,
-      history: [...(o.history || []), { date: new Date().toISOString(), event: `Escalated to Level ${lvl} (${levelLabel})${ad ? ` (parallel notice to ${ad})` : ''} by ${currentUser.name} — remarks: ${remark}` }]
-    }
-    await save('observations', upd, { logAction: 'Escalated observation', logDetail: `${audit.code} — ${upd.title} → Level ${lvl} (${levelLabel})`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Escalation', mode: 'Manual', contextType: 'Observation', contextId: o.id,
-        auditId: audit.id, title: o.title, recipients, remark, level: lvl, escalatedTo: levelLabel,
-        link: `#/audit/${audit.id}`,
-        notifyTitle: `Escalated to Level ${lvl}: ${o.title}`,
-        notifyBody: `${audit.code} · ${levelLabel}${ad ? ` · parallel notice: ${ad}` : ''} — by ${currentUser.name}.`
-      }
-    )
-    setEscalateO(null); setViewO(upd); setAltDept('')
-    toast('Escalation recorded, stakeholders notified and logged')
+  const doEscalate=async({recipients,remark,level,altDeptId,operationId})=>{
+    const updated=await commitCommunication({kind:'Escalation',contextType:'Observation',contextId:escalateO.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,level,altDeptId,operationId})
+    setEscalateO(null);setViewO(updated);setAltDept('');toast('Escalation recorded and notices delivered locally')
   }
 
   const doResolve = async (note) => {
@@ -1276,29 +1225,33 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
   const [statusForm, setStatusForm] = useState({ status: 'Submitted', remarks: '' })
 
   const saveWp = async (wp) => {
-    const exists = (audit.workpapers || []).some((w) => w.id === wp.id)
-    const workpapers = exists ? audit.workpapers.map((w) => (w.id === wp.id ? wp : w)) : [...(audit.workpapers || []), wp]
-    await mutate({ workpapers }, exists ? `Work paper updated — ${wp.ref}` : `Work paper prepared — ${wp.ref} (${wp.title})`, exists ? 'Updated work paper' : 'Prepared work paper')
-    setShowAdd(false); setEditWp(null)
-    toast('Work paper saved')
+    if(!canEdit)return
+    const exists=(audit.workpapers||[]).some(w=>w.id===wp.id)
+    try {
+      await mutate(latest=>{
+        const papers=latest.workpapers||[], old=papers.find(w=>w.id===wp.id)
+        if(exists&&(!old||old.status!=='Draft'))throw new Error('Only draft work papers can be edited.')
+        return {workpapers:exists?papers.map(w=>w.id===wp.id?{...old,ref:wp.ref,title:wp.title,date:wp.date,remarks:wp.remarks}:w):[...papers,{...wp,status:'Draft'}]}
+      },exists?'Work paper updated':'Work paper prepared',exists?'Updated work paper':'Prepared work paper')
+    } catch(error){toast(error.message,'error');return}
+    setShowAdd(false);setEditWp(null);toast('Work paper saved')
   }
-
   const deleteWp = async (wp) => {
-    const workpapers = (audit.workpapers || []).filter((w) => w.id !== wp.id)
-    await mutate({ workpapers }, `Work paper removed — ${wp.ref}`, 'Deleted work paper')
+    if(!canEdit)return
+    try {await mutate(latest=>{
+      const papers=latest.workpapers||[], old=papers.find(w=>w.id===wp.id)
+      if(!old||old.status!=='Draft')throw new Error('Only draft work papers can be deleted.')
+      return {workpapers:papers.filter(w=>w.id!==wp.id)}
+    },'Work paper removed — '+wp.ref,'Deleted work paper')}catch(error){toast(error.message,'error');return}
     toast('Work paper removed')
   }
-
   const changeStatus = async () => {
-    const wp = { ...statusWp, status: statusForm.status, remarks: statusForm.remarks, reviewedBy: ['Reviewed', 'Approved'].includes(statusForm.status) ? `${currentUser.name}` : statusWp.reviewedBy }
-    const workpapers = audit.workpapers.map((w) => (w.id === wp.id ? wp : w))
-    await mutate(
-      { workpapers },
-      `Work paper ${statusWp.ref} marked ${statusForm.status}${statusForm.remarks ? ` — ${statusForm.remarks}` : ''}`,
-      `Work paper ${statusForm.status.toLowerCase()}`
-    )
-    setStatusWp(null)
-    toast(`Work paper marked ${statusForm.status}`)
+    try {await mutate(latest=>{
+      const papers=latest.workpapers||[], old=papers.find(w=>w.id===statusWp.id)
+      if(!old)throw new Error('Work paper no longer exists.')
+      return {workpapers:papers.map(w=>w.id===old.id?transitionWorkpaper(old,statusForm.status,statusForm.remarks,currentUser,canEdit,canApprove):w)}
+    },'Work paper '+statusWp.ref+' marked '+statusForm.status,'Work paper '+statusForm.status.toLowerCase())}catch(error){toast(error.message,'error');return}
+    setStatusWp(null);toast('Work paper marked '+statusForm.status)
   }
 
   return (
@@ -1325,9 +1278,9 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
               <div className="row-actions">
                 {canEdit && w.status === 'Draft' && <button className="btn-icon" title="Submit for review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Submitted', remarks: '' }) }}>➤</button>}
                 {canApprove && w.status === 'Submitted' && <button className="btn-icon" title="Review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Reviewed', remarks: '' }) }}>👁</button>}
-                {canApprove && ['Submitted', 'Reviewed'].includes(w.status) && <button className="btn-icon" title="Approve" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Approved', remarks: '' }) }}>✓</button>}
-                {canEdit && <button className="btn-icon" title="Edit" onClick={() => setEditWp(w)}>✎</button>}
-                {canEdit && <button className="btn-icon danger" title="Delete" onClick={() => deleteWp(w)}>🗑</button>}
+                {canApprove && w.status === 'Reviewed' && <button className="btn-icon" title="Approve" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Approved', remarks: '' }) }}>✓</button>}
+                {canEdit && w.status === 'Draft' && <button className="btn-icon" title="Edit" onClick={() => setEditWp(w)}>✎</button>}
+                {canEdit && w.status === 'Draft' && <button className="btn-icon danger" title="Delete" onClick={() => deleteWp(w)}>🗑</button>}
               </div>
             )
           }
@@ -1354,7 +1307,7 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
         <div className="field">
           <label>Status</label>
           <select className="select" value={statusForm.status} onChange={(e) => setStatusForm((f) => ({ ...f, status: e.target.value }))}>
-            {['Draft', 'Submitted', 'Reviewed', 'Approved'].map((s) => <option key={s} value={s}>{s}</option>)}
+            {workpaperNext(statusWp?.status,canEdit,canApprove).map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
         <div className="field mt-2">
@@ -1414,86 +1367,47 @@ function WpModal({ open, onClose, onSave, initial, audit, currentUser }) {
 /* ======================================================================== */
 /* Review                                                                    */
 /* ======================================================================== */
-function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutate, currentUser, directorIds, caoIds, notify, toast, users, save, sendEmail, coordinatorId }) {
+function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalise, canRemind, mutate, currentUser, directorIds, caoIds, notify, toast, users, save, sendEmail, commitCommunication, coordinatorId }) {
   const [action, setAction] = useState(null) // {type, }
   const [remarks, setRemarks] = useState('')
   const [remindOpen, setRemindOpen] = useState(false)
+  const [issuedReportId,setIssuedReportId]=useState('')
+  const eligibleReports=eligibleIssuedReports(reports,audit.id)
 
   // ---- manual review reminder: remark + selected recipients, logged ----
-  const sendReviewReminder = async ({ recipients, remark }) => {
-    const names = recipients.map((r) => r.name).join(', ')
-    const updated = {
-      ...audit,
-      timeline: [...(audit.timeline || []), { date: new Date().toISOString(), by: currentUser.name, event: `Review reminder sent by ${currentUser.name} to ${names} — remarks: ${remark}` }]
-    }
-    await save('audits', updated, { logAction: 'Sent reminder', logDetail: `${audit.code} — review pending (${audit.status})`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Reminder', mode: 'Manual', contextType: 'Audit', contextId: audit.id,
-        auditId: audit.id, title: `${audit.code} — review reminder`, recipients, remark,
-        link: `#/audit/${audit.id}`,
-        notifyTitle: `Review reminder: ${audit.code}`,
-        notifyBody: `Audit is ${audit.status} — action requested by ${currentUser.name}.`
-      }
-    )
-    setRemindOpen(false)
-    toast(`Review reminder sent to ${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'}`)
+  const sendReviewReminder=async({recipients,remark,operationId})=>{
+    await commitCommunication({kind:'Reminder',contextType:'Audit',contextId:audit.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,operationId})
+    setRemindOpen(false);toast('Review reminder recorded locally')
   }
 
   const doAction = async (type) => {
-    if (type === 'submit') {
-      await mutate(
-        { status: 'Under Review', reviewHistory: [...(audit.reviewHistory || []), { action: 'Submitted for review', by: currentUser.name, date: new Date().toISOString(), notes: remarks || 'Documentation complete.' }] },
-        `Submitted for review${remarks ? ` — ${remarks}` : ''}`,
-        'Submitted audit for review',
-        { body: `${audit.code} submitted for review by ${currentUser.name}`, remarks }
-      )
-    }
-    if (type === 'approve') {
-      await mutate(
-        {
-          status: 'Completed',
-          reviewHistory: [...(audit.reviewHistory || []), { action: 'Approved by ' + currentUser.name, by: currentUser.name, date: new Date().toISOString(), notes: remarks }]
-        },
-        `Audit approved by ${currentUser.name}${remarks ? ` — ${remarks}` : ''}`,
-        'Approved audit',
-        { body: `${audit.code} approved by ${currentUser.name}`, remarks, to: [...directorIds, ...audit.team.map((t) => t.userId)] }
-      )
-    }
-    if (type === 'reject') {
-      await mutate(
-        {
-          status: 'In Progress',
-          reviewHistory: [...(audit.reviewHistory || []), { action: 'Changes requested by ' + currentUser.name, by: currentUser.name, date: new Date().toISOString(), notes: remarks }]
-        },
-        `Changes requested by ${currentUser.name} — ${remarks}`,
-        'Requested changes on audit',
-        { body: `${audit.code}: changes requested by ${currentUser.name}`, remarks }
-      )
+    try {
+    if (['start','submit','approve','reject'].includes(type)) {
+      const labels={start:'Fieldwork started',submit:'Submitted audit for review',approve:'Approved audit',reject:'Requested changes on audit'}
+      await mutate(latest=>auditTransition(latest,type,currentUser,remarks,new Date().toISOString(),{execute:canStart,submit:canSubmit,approve:canApprove}),labels[type]+(remarks?' — '+remarks:''),labels[type],{body:audit.code+': '+labels[type],remarks})
     }
     if (type === 'finalise') {
-      await mutate(
-        {
-          status: 'Closed',
-          reviewHistory: [...(audit.reviewHistory || []), { action: 'Finalised & issued by ' + currentUser.name, by: currentUser.name, date: new Date().toISOString(), notes: remarks }]
-        },
-        `Audit finalised and issued by ${currentUser.name}${remarks ? ` — ${remarks}` : ''}`,
-        'Finalised audit',
-        { body: `${audit.code} final report issued by ${currentUser.name}`, remarks, to: [...caoIds, ...audit.team.map((t) => t.userId)] }
-      )
+      const report=eligibleIssuedReports(reports,audit.id).find(r=>r.id===issuedReportId)
+      if(!report||!canFinalise)throw new Error('Select a matching issued report before closing the audit.')
+      await mutate(latest=>{
+        if(latest.status!=='Completed')throw new Error('This audit is no longer eligible for closure.')
+        return {status:'Closed',issuedReportId:report.id,issuedReportVersion:report.version,issuedAt:report.issuedAt,reviewHistory:[...(latest.reviewHistory||[]),{action:'Finalised against issued report '+report.title,by:currentUser.name,userId:currentUser.id,date:new Date().toISOString(),notes:remarks,reportId:report.id,reportVersion:report.version}]}
+      },'Audit closed against issued report '+report.title,'Finalised audit',{body:audit.code+' closed against issued report '+report.title,remarks})
     }
+    } catch(error) { toast(error.message,'error'); return }
     setAction(null); setRemarks('')
     toast('Review action recorded')
   }
 
   const nextAction = () => {
+    if (['Planned','Scheduled'].includes(audit.status) && canStart) return {type:'start',label:'Start Fieldwork',cls:'btn-primary',desc:'Begin fieldwork and record the start in the audit history.'}
     if (audit.status === 'In Progress' && canSubmit) return { type: 'submit', label: 'Submit for Review', cls: 'btn-primary', desc: 'Submit the completed documentation for quality review.' }
     if (audit.status === 'Under Review' && canApprove) return { type: 'approve', label: 'Approve Audit', cls: 'btn-success', desc: 'Approve the audit documentation and findings.' }
-    if (audit.status === 'Completed' && canFinalise) return { type: 'finalise', label: 'Finalise & Issue', cls: 'btn-primary', desc: 'Issue the final report to the department and close the audit.' }
+    if (audit.status === 'Completed' && canFinalise) return { type: 'finalise', label: 'Finalise & Issue', cls: 'btn-primary', desc: 'Select the matching already-issued report and close this audit.' }
     return null
   }
   const na = nextAction()
+  const readiness=reviewReadiness(audit)
 
   return (
     <div className="grid" style={{ gridTemplateColumns: '1.4fr 1fr', gap: 16 }}>
@@ -1523,7 +1437,8 @@ function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutat
               {audit.status === 'In Progress' && 'Field work in progress. Submit when documentation is complete.'}
               {audit.status === 'Under Review' && 'Awaiting quality review by the Chief Audit Officer.'}
               {audit.status === 'Completed' && 'Approved by CAO. Awaiting final issue by the Director.'}
-              {audit.status === 'Closed' && 'Final report issued. Compliance tracking continues on observations.'}
+              {audit.status === 'Closed' && (audit.issuedReportId ? 'Closed against issued report. Compliance tracking continues.' : 'Legacy closure: no issued report reference recorded. Compliance tracking continues.')}
+              {audit.issuedReportId&&<button className="btn btn-secondary btn-sm mt-2" onClick={()=>navigate('/reports?report='+encodeURIComponent(audit.issuedReportId))}>View issued report · v{audit.issuedReportVersion}</button>}
               {['Planned', 'Scheduled'].includes(audit.status) && 'Audit not yet started.'}
             </div>
           </div>
@@ -1534,7 +1449,8 @@ function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutat
             <div className="card-pad">
               <p className="muted small" style={{ marginBottom: 12 }}>{na.desc}</p>
               <div className="flex-col" style={{ gap: 8 }}>
-                <button className={`btn ${na.cls}`} onClick={() => { setAction(na.type); setRemarks('') }}>{na.label}</button>
+                {na.type==='submit'&&readiness.length>0&&<div className="small"><b>Before submitting:</b><ul>{readiness.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
+                <button className={`btn ${na.cls}`} disabled={na.type==='submit'&&readiness.length>0} onClick={() => { setAction(na.type); setRemarks('') }}>{na.label}</button>
                 {audit.status === 'Under Review' && canApprove && (
                   <button className="btn btn-danger" onClick={() => { setAction('reject'); setRemarks('') }}>Request Changes</button>
                 )}
@@ -1558,14 +1474,14 @@ function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutat
 
       <Modal
         open={!!action} onClose={() => setAction(null)}
-        title={action === 'approve' ? 'Approve Audit' : action === 'reject' ? 'Request Changes' : action === 'finalise' ? 'Finalise & Issue' : 'Submit for Review'}
+        title={action === 'start' ? 'Start Fieldwork' : action === 'approve' ? 'Approve Audit' : action === 'reject' ? 'Request Changes' : action === 'finalise' ? 'Finalise & Issue' : 'Submit for Review'}
         sub={audit.code}
         footer={
           <>
             <button className="btn btn-secondary" onClick={() => setAction(null)}>Cancel</button>
             <button
               className={`btn ${action === 'reject' ? 'btn-danger' : 'btn-primary'}`}
-              disabled={action === 'reject' && !remarks.trim()}
+              disabled={(action === 'reject' && !remarks.trim()) || (action==='finalise'&&!issuedReportId)}
               onClick={() => doAction(action)}
             >
               Confirm
@@ -1573,6 +1489,7 @@ function ReviewTab({ audit, canSubmit, canApprove, canFinalise, canRemind, mutat
           </>
         }
       >
+        {action==='finalise' && <div className="field"><label>Issued report</label><select className="select" value={issuedReportId} onChange={e=>setIssuedReportId(e.target.value)}><option value="">Select issued report</option>{eligibleReports.map(r=><option key={r.id} value={r.id}>{r.title} · v{r.version}</option>)}</select>{!eligibleReports.length&&<p className="small muted">No matching issued snapshot. Issue a report in Reports first.</p>}</div>}
         <div className="field">
           <label>Remarks {action === 'reject' ? <span className="req">*</span> : ''}</label>
           <textarea className="textarea wide" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Recorded in the audit trail and sent with notifications" />

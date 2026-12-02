@@ -16,7 +16,7 @@ import { dispatchComms, visibleCommsLogs } from '../lib/comms'
 import { canModule } from '../lib/permissions'
 
 export default function Compliance() {
-  const { data, save, notify, sendEmail, currentUser, can, toast } = useData()
+  const { data, save, notify, sendEmail, commitCommunication, currentUser, can, toast } = useData()
   const [tab, setTab] = useTabMemory('open')
   const [deptF, setDeptF] = useState('all')
   const [statusF, setStatusF] = useState('all')
@@ -68,55 +68,15 @@ export default function Compliance() {
   const coordinatorFor = (o) => data.users.find((u) => u.role === 'coordinator' && u.departmentId === o.departmentId)
 
   // ---- send manual reminder (remark + selected recipients, all logged) ----
-  const sendReminder = async ({ recipients, remark }) => {
-    const o = remindO
-    const audit = auditOf(o)
-    const names = recipients.map((r) => r.name).join(', ')
-    const upd = {
-      ...o, remindersSent: (o.remindersSent || 0) + 1, lastRemindedAt: new Date().toISOString(),
-      history: [...(o.history || []), { date: new Date().toISOString(), event: `Reminder #${(o.remindersSent || 0) + 1} sent by ${currentUser.name} to ${names} — remarks: ${remark}` }]
-    }
-    await save('observations', upd, { logAction: 'Sent reminder', logDetail: `${o.title} → ${names}`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Reminder', mode: 'Manual', contextType: 'Observation', contextId: o.id,
-        auditId: o.auditId, title: o.title, recipients, remark,
-        link: audit ? `#/audit/${o.auditId}` : '#/compliance',
-        notifyTitle: `Reminder: ${o.title}`,
-        notifyBody: `${audit ? audit.code + ' · ' : ''}Response due ${fmtDate(o.dueDate)} — reminder from ${currentUser.name}.`
-      }
-    )
-    setRemindO(null); setView(upd)
-    toast(`Reminder sent to ${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'} and recorded in the log`)
+  const sendReminder=async({recipients,remark,operationId})=>{
+    const updated=await commitCommunication({kind:'Reminder',contextType:'Observation',contextId:remindO.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,operationId})
+    setRemindO(null);setView(updated);toast('Reminder recorded and notices delivered locally')
   }
 
   // ---- manual escalation (level + remark + selected recipients) ----
-  const doEscalate = async ({ recipients, remark, level, altDept: ad }) => {
-    const o = escalateO
-    const audit = auditOf(o)
-    const lvl = level || escLevel
-    const levelLabel = ['', 'Department Director', 'Head of Department', 'Audit Director', 'Executive Board'][lvl] || `Level ${lvl}`
-    const names = recipients.map((r) => r.name).join(', ')
-    const upd = {
-      ...o, status: 'Escalated', escalationLevel: lvl,
-      escalatedTo: levelLabel,
-      escalatedAt: new Date().toISOString(), escalationRemarks: remark,
-      history: [...(o.history || []), { date: new Date().toISOString(), event: `Escalated to Level ${lvl} (${levelLabel})${ad ? ` (parallel notice to ${ad})` : ''} by ${currentUser.name} — remarks: ${remark}` }]
-    }
-    await save('observations', upd, { logAction: 'Escalated observation', logDetail: `${upd.title} → Level ${lvl} (${levelLabel})`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Escalation', mode: 'Manual', contextType: 'Observation', contextId: o.id,
-        auditId: o.auditId, title: o.title, recipients, remark, level: lvl, escalatedTo: levelLabel,
-        link: audit ? `#/audit/${o.auditId}` : '#/compliance',
-        notifyTitle: `Escalated to Level ${lvl}: ${o.title}`,
-        notifyBody: `${audit ? audit.code + ' · ' : ''}${levelLabel}${ad ? ` · parallel notice: ${ad}` : ''} — by ${currentUser.name}.`
-      }
-    )
-    setEscalateO(null); setView(upd); setAltDept('')
-    toast('Escalation recorded, stakeholders notified and logged')
+  const doEscalate=async({recipients,remark,level,altDeptId,operationId})=>{
+    const updated=await commitCommunication({kind:'Escalation',contextType:'Observation',contextId:escalateO.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,level,altDeptId,operationId})
+    setEscalateO(null);setView(updated);setAltDept('');toast('Escalation recorded and notices delivered locally')
   }
 
   const doResolve = async () => {
@@ -202,7 +162,7 @@ export default function Compliance() {
                 </span>
               )
             },
-            { key: 'remindersSent', label: 'Reminders', num: true, sortable: true, render: (o) => o.remindersSent || 0 },
+            { key: 'remindersSent', label: 'Reminders', num: true, sortable: true, exportValue: o=>o.remindersSent||0, render: (o) => o.remindersSent || 0 },
             {
               key: '__actions', label: '', render: (o) => (
                 <div className="row-actions">

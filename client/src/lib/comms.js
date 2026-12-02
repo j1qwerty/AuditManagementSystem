@@ -30,7 +30,7 @@ export function buildRecipientGroups(currentUser, users, audit, coordinatorId) {
   // 1. audit team (lead + members), never the sender
   if (audit) {
     const teamIds = Array.from(
-      new Set([...(audit.leadAuditorId ? [audit.leadAuditorId] : []), ...((audit.team || []).map((t) => t.userId))].filter((id) => id && id !== self))
+      new Set([...(audit.leadAuditorId ? [audit.leadAuditorId] : []), ...((audit.team || []).map((t) => t.userId))].filter((id) => id && id !== self && active.some(u=>u.id===id)))
     )
     if (teamIds.length) {
       groups.push({
@@ -84,7 +84,7 @@ export function resolveRecipients(groups, selectedKeys, users, selfId) {
   ids.delete(selfId)
   return Array.from(ids)
     .map((id) => users.find((u) => u.id === id))
-    .filter(Boolean)
+    .filter(u=>u&&u.status==='Active')
     .map((u) => ({ userId: u.id, name: u.name, role: u.role, email: u.email }))
 }
 

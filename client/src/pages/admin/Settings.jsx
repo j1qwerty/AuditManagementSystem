@@ -6,6 +6,8 @@ import { PageHead, Tabs, Modal, ConfirmDialog, Badge, SectionTitle, InfoTip, Emp
 import { fmtDateTime, fmtBytes, download } from '../../lib/utils'
 import config from '../../lib/config'
 import idb from '../../lib/db'
+import { workspaceDiagnostics } from '../../lib/backup'
+import BackupRestoreDialog from '../../components/BackupRestoreDialog'
 import ls from '../../lib/storage'
 import { useTabMemory } from '../../lib/router'
 
@@ -14,7 +16,7 @@ export default function Settings() {
   const [tab, setTab] = useTabMemory('general')
   const [confirm, setConfirm] = useState(null)
   const [restoreOpen, setRestoreOpen] = useState(false)
-  const [restoreText, setRestoreText] = useState('')
+  const [backupBusy, setBackupBusy] = useState(false)
   const [usage, setUsage] = useState({ usage: null, quota: null })
   const [settings, setSettings] = useState(() => ls.getSettings({ notifyDeadlines: true, notifyFindings: true, notifyReviews: true, notifyMessages: true, notifyEscalations: true }))
 
@@ -35,10 +37,16 @@ export default function Settings() {
 
   const sso = (data.integrations || [])[0] || null
 
-  const exportBackup = () => {
-    const blob = new Blob([exportData()], { type: 'application/json' })
-    download(blob, `ams-backup-${new Date().toISOString().slice(0, 10)}.json`)
-    toast('Backup downloaded')
+  const exportBackup = async () => {
+    if (backupBusy) return
+    setBackupBusy(true)
+    try {
+      const blob = new Blob([await exportData()], { type: 'application/json' })
+      download(blob, `ams-backup-${new Date().toISOString().slice(0, 10)}.json`)
+      toast('Backup downloaded')
+    } catch {
+      toast('Could not create a complete backup. No file was downloaded.', 'error')
+    } finally { setBackupBusy(false) }
   }
 
   const activityRows = data.activity.map((a) => ({ time: a.timestamp, user: a.userName, action: a.action, entity: `${a.entityType}/${a.entityId}`, details: a.details, remarks: a.remarks || '', ip: a.ip || '' }))
@@ -122,9 +130,9 @@ export default function Settings() {
           <div className="card">
             <div className="card-head"><h3>Backup & Restore</h3></div>
             <div className="card-pad">
-              <p className="muted small" style={{ marginBottom: 12 }}>Download a full backup of the workspace as JSON, or restore from a previous backup file.</p>
+              <p className="muted small" style={{ marginBottom: 12 }}>Download a complete workspace backup including evidence and document versions. Passwords, sessions and browser preferences are excluded. Keep the JSON in a safe location.</p>
               <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <button className="btn btn-primary" onClick={exportBackup}>⇩ Download Backup</button>
+                <button className="btn btn-primary" onClick={exportBackup} disabled={backupBusy}>{backupBusy ? 'Preparing backup…' : '⇩ Download Backup'}</button>
                 <button className="btn btn-secondary" onClick={() => setRestoreOpen(true)}>⇧ Restore from Backup</button>
                 <ExportMenu
                   label="Export Activity Log"
@@ -246,31 +254,14 @@ export default function Settings() {
                 name="transaction-feed"
                 rows={data.transactions.map((t) => ({ ref: t.refNo, dept: t.departmentId, vendor: t.vendor, amount: t.amount, date: t.date, mode: t.mode }))}
               />
-              <button className="btn btn-secondary" onClick={() => { console.log('[AMS] workspace snapshot', JSON.parse(exportData())); toast('Snapshot printed to the browser console') }}>⌨ Log Snapshot to Console</button>
+              <button className="btn btn-secondary" onClick={() => { console.log('[AMS] workspace counts', workspaceDiagnostics(data)); toast('Store counts printed to the browser console') }}>⌨ Log Store Counts to Console</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* restore modal */}
-      <Modal
-        open={restoreOpen} onClose={() => setRestoreOpen(false)} title="Restore from Backup"
-        footer={
-          <>
-            <button className="btn btn-secondary" onClick={() => setRestoreOpen(false)}>Cancel</button>
-            <button className="btn btn-primary" disabled={!restoreText.trim()} onClick={async () => { await importData(restoreText); setRestoreOpen(false); setRestoreText(''); toast('Workspace restored from backup') }}>Restore</button>
-          </>
-        }
-      >
-        <div className="field">
-          <label>Backup JSON</label>
-          <input className="input" type="file" accept=".json" onChange={async (e) => {
-            const file = e.target.files && e.target.files[0]
-            if (file) setRestoreText(await file.text())
-          }} />
-          {restoreText && <span className="help">Loaded {fmtBytes(restoreText.length)} — click Restore to apply.</span>}
-        </div>
-      </Modal>
+      <BackupRestoreDialog open={restoreOpen} onClose={()=>setRestoreOpen(false)}
+        onRestore={async text=>{const mode=await importData(text);toast(mode==='replace'?'Workspace restored. Please sign in again.':'Legacy metadata imported; local files retained.')}}/>
 
       <ConfirmDialog
         open={!!confirm} onClose={() => setConfirm(null)}
@@ -281,9 +272,13 @@ export default function Settings() {
         confirmLabel={confirm && confirm.kind === 'reset' ? 'Restore' : 'Clear Everything'}
         danger={confirm && confirm.kind === 'wipe'}
         onConfirm={async () => {
-          if (confirm.kind === 'reset') { await resetWorkspaceData(); toast('Workspace restored to original content') }
-          else { await wipeAllData(); toast('All data cleared') }
-          setConfirm(null)
+          try {
+            if (confirm.kind === 'reset') { await resetWorkspaceData(); toast('Workspace restored to original content') }
+            else { await wipeAllData(); toast('All data cleared') }
+            setConfirm(null)
+          } catch {
+            toast('Could not complete the storage operation. Please retry.', 'error')
+          }
         }}
       />
     </div>

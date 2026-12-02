@@ -109,6 +109,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D01 · P0 · Prevent startup from erasing an existing workspace
 
+**Implementation status (1 December 2026):** Startup now uses a single all-store IndexedDB transaction to seed only a confirmed empty workspace; seed markers and revision changes cannot trigger clearing. Existing schema healing/default permission fallback remain intact. Added a browser regression for two-tab/StrictMode initialization, reloads, missing markers, preserved audit/evidence bytes, read failure and failed-seed rollback. GitHub Actions run 46632450594 passed clean install, six Node tests, Vite build and the full D01 Chromium regression on Ubuntu 24.04. D05 intentional-wipe behavior remains separate.
+
 **Depends on** None.
 
 **Evidence and impact.** `context/DataContext.jsx` • `needsSeed`, `runSeed`, `loadAll`. A missing integrity flag or a failed users read can reach `clearAll()`, including the files store. A changed seed revision can take this path even with reset-on-version-change disabled.
@@ -118,6 +120,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Create a custom audit plus an attachment in a disposable database. Remove only the seed markers, reload twice, then simulate a users read failure. Both records and attachment bytes survive. A fresh database gets one complete seed.
 
 ### D02 · P0 · Include file bytes in the workspace backup
+
+**Implementation status (1 December 2026):** Single-transaction snapshot with versioned file-inclusive backup, names/MIME types/sizes/base64 bytes, no credentials or preferences. Actual Settings download verified two version blobs and audit evidence byte-for-byte; injected read failure displayed error and did not download. Run 46635961074 and final recovery suite 46636431132 passed.
 
 **Depends on** None.
 
@@ -129,6 +133,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D03 · P0 · Validate and restore one complete backup atomically
 
+**Implementation status (1 December 2026):** Complete replacement and separately labeled legacy metadata merge, validation before write, preview/confirmation, strict file encoding and references, atomic transaction including final state read, session invalidation, and local demo password recovery. Real UI download/restore, legacy password preservation, invalid version, late failure rollback, extra-record removal, and fresh-profile sign-in passed run 46635961074. Signed-out empty recovery passed 46636431132. Historical non-file references are retained rather than fabricating missing entities; additional domain relationship validation remains tied to workflow fixes.
+
 **Depends on** D02.
 
 **Evidence and impact.** `context/DataContext.jsx` • `importData` upserts one store at a time. Unrelated JSON can pass without importing anything. `pages/admin/Settings.jsx` reports success when the promise resolves. A late failure can leave earlier writes committed.
@@ -138,6 +144,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Round-trip D02 into a fresh profile and open all three attachments. A valid full restore removes an extra destination-only row. Unknown version, invalid later record or forced transaction abort leaves existing data intact. A legacy backup reports missing file coverage.
 
 ### D04 · P1 · Fix missing-record, abort and reconnect behavior in IndexedDB
+
+**Implementation status (1 December 2026):** Centralized request/transaction completion, absent keys return null, aborts reject, missing stores are errors, cached connections release on upgrade/close/failure, blocked upgrades report a retryable error, bulk writes and clearAll are atomic, and Settings displays an error instead of success when storage fails. Added browser regression checks for abort/rollback, absent records, cross-tab upgrades, and failed Settings clear. GitHub Actions run 46633202766 passed the clean install, six Node regression tests, build, D01 and D04 Chromium tests. A test-only correction supplied a complete audit fixture and used actual Settings navigation. Blocked-upgrade feedback is implemented; a separate forced blocked-upgrade fixture is still desirable.
 
 **Depends on** None.
 
@@ -149,6 +157,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D05 · P1 · Make Clear All Data survive a reload
 
+**Implementation status (1 December 2026):** Atomic internal cleared marker, verified empty sign-in recovery, session invalidation and tab sync. Real UI cancel/confirm/reload checks and both complete-backup restore and demo initialization passed in 46636431132.
+
 **Depends on** D01, D04.
 
 **Evidence and impact.** `context/DataContext.jsx` • `wipeAllData` removes `seeded_version`. The next launch qualifies for demo seeding. Settings promises an empty workspace.
@@ -158,6 +168,10 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Clear a disposable workspace, reload, and verify user and audit counts stay zero. Follow the visible recovery action and verify sign-in works again. Cancelling clear preserves the original counts.
 
 ### D06 · P1 · Detect concurrent audit edits before overwriting them
+
+**Implementation candidate (1 December 2026):** Planning edits now also reject changed original fields in the write transaction.
+
+**Implementation candidate (1 December 2026):** Central audit mutation now checks changed fields transactionally, preserves unrelated current fields and appends to latest timeline. Planning editor and full concurrency browser acceptance still pending.
 
 **Depends on** D04.
 
@@ -169,6 +183,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### D07 · P2 · Persist an upload and its owner together
 
+**Implementation candidate (1 December 2026):** Document and evidence blob/owner writes and unreferenced-file cleanup share a guarded IndexedDB transaction.
+
 **Depends on** D04.
 
 **Evidence and impact.** `pages/Documents.jsx` • `upload`, `uploadVersion`, `deleteDoc` and `pages/AuditDetail.jsx` • `addEvidence`, `deleteEvidence`. Saving or unlinking metadata separately can strand file blobs and consume browser quota.
@@ -178,6 +194,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Inject failure after the blob request. Neither half persists. Deleting an eligible two-version test document reclaims its two unreferenced blobs, and a different document still opens.
 
 ### newc-D08 · P0 · Make explicit demo reset recoverable
+
+**Implementation status (1 December 2026):** Demo reset uses the atomic replacement transaction. Chromium forced second-store failure preserved custom audit and original evidence bytes; successful reset removed fixture, refreshed peer tab and ended sessions. Run 46636431132 passed.
 
 **Depends on** D01, D03, D04.
 
@@ -189,6 +207,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-D09 · P1 · Prevent concurrent document version uploads from losing revisions
 
+**Implementation candidate (1 December 2026):** Expected current file ID validated at commit; next version allocated from committed history, stale upload keeps selected file and refreshes revision.
+
 **Depends on** D04, D07, U05.
 
 **Evidence and impact.** `pages/Documents.jsx` • `uploadVersion` uses the modal's captured document and `versions.length + 1`. Two tabs can both upload v2 and the second metadata write can discard the first version.
@@ -198,6 +218,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Open v1 in two tabs, upload different files, and retry the rejected stale upload. History contains v1, v2 and v3 exactly once; each file opens with its own bytes.
 
 ### newc-D10 · P1 · Prevent profile edits overwriting account administration
+
+**Implementation candidate (1 December 2026):** Profile password and color and login lastLogin updated via current-record transaction; password revalidated against latest active user.
 
 **Depends on** D04, I03, I04.
 
@@ -211,6 +233,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I01 · P0 · Isolate active content in uploaded document previews
 
+**Implementation status (1 December 2026):** Explicit format policy and sandboxed inert Word HTML with restrictive CSP; uploaded HTML renders as text, binary formats have download fallback, and selection state is cancellation-safe. Chromium suite passed in run 46635130896 and again in 46636431132. Verified legacy Word formatting, absence of executable nodes/external requests, binary fallback, CSV and switching. Native PDF rendering and a full OOXML DOCX fixture remain manual follow-up.
+
 **Depends on** None.
 
 **Evidence and impact.** `components/ui.jsx` • `FilePreviewModal`. Uploaded HTML gets an iframe pointing at a blob URL. Word-labelled content goes through `srcDoc`. Both frames lack sandbox restrictions.
@@ -220,6 +244,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** An ordinary formatted legacy Word fixture preserves readable text. A real DOCX offers a supported preview or download fallback. Inspect any HTML preview frame for isolation and blocked external loads. Switching files shows only the selected content.
 
 ### I02 · P0 · Remove credentials from backups and diagnostic output
+
+**Implementation status (1 December 2026):** User export allowlist, count-only diagnostics, legacy credential stripping and explicit local demo recovery. Node tests and real Settings export/console/legacy merge passed in run 46635961074; recovered accounts sign in again in run 46636431132. No production authentication claim.
 
 **Depends on** None.
 
@@ -231,6 +257,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I03 · P1 · Preserve passwords on ordinary profile edits
 
+**Implementation candidate (1 December 2026):** Ordinary administrative edits use a read-modify-write transaction and retain the current stored credential when the password input is blank. Explicit changes and new-account defaults remain distinct; password input is masked. Unit tests cover credential retention and explicit replacement. Browser sign-in check follows.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/admin/Users.jsx` • `UserModal` starts with an empty password, advertises 'leave blank to keep current', and `saveUser` substitutes `config.defaultPassword`. An unrelated edit can reset a changed password.
@@ -240,6 +268,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Give a test user a non-default password, edit only their designation and sign in with the existing password. Explicit password change, reset and new-user creation still follow their documented behavior.
 
 ### I04 · P1 · End expired or inactive sessions while the app is open
+
+**Implementation candidate (1 December 2026):** Active account lookup; timer and focus expiry; malformed timestamps rejected; simulated SSO requires an active account.
 
 **Depends on** None.
 
@@ -251,6 +281,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I05 · P1 · Keep the advertised two-user demo stable across reloads
 
+**Implementation candidate (1 December 2026):** Session stored per tab in sessionStorage; legacy shared session expired; peer reset test updated. Multi-role reload acceptance pending.
+
 **Depends on** None.
 
 **Evidence and impact.** `context/AuthContext.jsx` stores both tabs' identities under the same localStorage session key. `client/README.md` recommends signing in as different users in different tabs.
@@ -260,6 +292,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Sign in as a senior in tab A and a coordinator in tab B. Refresh both, verify each identity, and send a message between them. Signing out of A leaves B's own demo session usable.
 
 ### I06 · P1 · Enforce department administration permissions
+
+**Implementation candidate (1 December 2026):** Added editable admin-default department.manage and transaction-level permission checks; controls hidden without permission.
 
 **Depends on** None.
 
@@ -271,6 +305,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I07 · P1 · Apply the agreed department scope throughout audit navigation
 
+**Implementation candidate (1 December 2026):** Shared coordinator scope projects workspace records, counts, search, detail and exports; mutation checks and snapshot sanitization need follow-up.
+
 **Depends on** G01.
 
 **Evidence and impact.** `pages/Findings.jsx` starts from all findings and filters by a user-selected department. `pages/AuditDetail.jsx` looks up an audit by ID and passes role-level respond/update capabilities. `components/layout.jsx` also searches workspace data.
@@ -280,6 +316,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Fixture with two departments, one coordinator per department and an oversight role. For each affected surface compare lists, counts, direct detail and exported rows to the signed-off matrix. A permitted response still reaches its audit team.
 
 ### I08 · P1 · Give document share levels an effect
+
+**Implementation candidate (1 December 2026):** Local view/edit/share/delete predicates and explicit per-user grant editor; legacy unshared documents visible for matching department/global, oversight may view all. Scope propagation follow-up I07.
 
 **Depends on** G01.
 
@@ -291,6 +329,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### I09 · P0 · Render report and print fields as data
 
+**Implementation status (1 December 2026):** Extracted and tested report HTML renderer, escaped dynamic fields and print/Word titles, validated accent colors. Three report HTML regressions passed in run 46634606030; full suite re-passed in 46636431132. Manual native Word/PDF rendering remains outstanding.
+
 **Depends on** None.
 
 **Evidence and impact.** `lib/exporters.js` • `tableHTML`, `printDocument`, `exportWord` and `pages/Reports.jsx` • `reportBody` interpolate user-entered names, remarks, titles and template settings into HTML.
@@ -300,6 +340,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Export text such as `Research & Review <draft>` in a title, table cell and footer. Each appears literally once in print and Word, formatting remains intact and input cannot introduce active elements.
 
 ### I10 · P1 · Make the editable administrative permissions truthful
+
+**Implementation candidate (1 December 2026):** Admin permissions fixed to defaults; role changes logged; account actions validate active admin in transaction. Settings/planning mapping and tests still pending.
 
 **Depends on** G01.
 
@@ -311,6 +353,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-I11 · P1 · Restrict message threads to their actual participants
 
+**Implementation candidate (1 December 2026):** Participant-only message projection for all roles; guarded send resolves authorized thread and active recipients in the write transaction.
+
 **Depends on** I07, G01.
 
 **Evidence and impact.** `pages/Messages.jsx` • `conversations` groups all `data.messages` and calculates others by removing currentUser.id, without requiring that ID in participants. A nonparticipant can see the thread, and `send` addresses its other participants.
@@ -320,6 +364,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Seed a private A/B thread and sign in as C. C cannot see its subject, body, search result or reply action. A and B retain access and can reply; a group thread is visible only to its authorized members.
 
 ### newc-I12 · P1 · Prevent duplicate or unusable login identities
+
+**Implementation candidate (1 December 2026):** Email normalized, validated and checked for duplicates inside same transaction; ambiguous existing login blocked.
 
 **Depends on** I03, D04.
 
@@ -331,6 +377,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-I13 · P1 · Prevent removal of the last active administrator
 
+**Implementation candidate (1 December 2026):** Same-transaction active admin count protects all account edits, status changes and deletions.
+
 **Depends on** I04, I10, D04.
 
 **Evidence and impact.** `pages/admin/Users.jsx` disables only self-delete; `toggleStatus` and `saveUser` allow an administrator to deactivate or demote themselves. Another active administrator may not exist, leaving no route to Users or Settings.
@@ -340,6 +388,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** With one active admin, self-deactivation and role change are refused. Add another active admin and transfer the role; the remaining admin can sign in. Two simultaneous attempts cannot remove both.
 
 ### newc-I14 · P1 · Preserve audit references when retiring accounts
+
+**Implementation candidate (1 December 2026):** Conservative reference inventory blocks hard deletion and offers deactivation. Membership reassignment workflow remains pending.
 
 **Depends on** G01, W05, D04.
 
@@ -351,6 +401,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-I15 · P1 · Require a valid department for coordinator accounts
 
+**Implementation candidate (1 December 2026):** Coordinator department existence checked inside account transaction; missing selection disabled.
+
 **Depends on** newc-I12, I07, G01.
 
 **Evidence and impact.** `pages/admin/Users.jsx` • `UserModal` marks Department required for coordinator but the save button and saveUser allow an empty department; `pages/Dashboard.jsx` matches coordinator scope against departmentId.
@@ -360,6 +412,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** A coordinator cannot be saved with no department or an unknown department. Change an officer into a coordinator and verify a department must be chosen. The saved account sees only its approved scope.
 
 ### newc-I16 · P1 · Make login results consistent when persistence fails
+
+**Implementation candidate (1 December 2026):** Required current user write and session persistence precede signed-in state. Optional sign-in event failure returned visibly as warning; common completion for password/SSO. Fault-injection acceptance pending.
 
 **Depends on** D04, I04, C06.
 
@@ -373,6 +427,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### W01 · P1 · Allow a new planned audit to enter fieldwork
 
+**Implementation candidate (1 December 2026):** Added transactional Start Fieldwork and validated review-state transitions with actor attribution. Unit tests added.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/Planning.jsx` • `createAudit` writes `Planned`. `pages/AuditDetail.jsx` • `ReviewTab` only submits `In Progress` audits. The planned fixture displayed “Audit not yet started.” Existing seeded in-progress audits mask this break.
@@ -382,6 +438,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** From Planning create a fresh audit, start it, submit it for review with an authorized account, and reload. The current state is Under Review. A repeated Start adds no second event.
 
 ### W02 · P1 · Restrict work-paper status choices to valid transitions
+
+**Implementation candidate (1 December 2026):** Enforced sequential Draft → Submitted → Reviewed → Approved with permission and remarks checks on latest record. Only drafts editable/deletable. Unit tests added.
 
 **Depends on** None.
 
@@ -393,6 +451,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### W03 · P1 · Freeze the contents and attribution of an issued report
 
+**Implementation candidate (1 December 2026):** Versioned issue snapshot captures renderer inputs and fixed attribution/time; final deletion hidden/guarded; legacy finals labeled. Unit regression added.
+
 **Depends on** I09.
 
 **Evidence and impact.** `pages/Reports.jsx` • `reportBody`, `applyStatus`, `generate`. Re-export reads today's audit, template, findings and current user/time. Finalization overwrites `approvedBy` and `approvedAt`. Final reports also expose Delete to report creators.
@@ -402,6 +462,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Approve as one user and issue as another. Change the live template and a finding, then export from a third account. Compare report text, ordering, approval and issue metadata to the original. Legacy finals remain readable with their provenance stated.
 
 ### W04 · P1 · Tie audit closure to the actual issued report
+
+**Implementation candidate (1 December 2026):** Closure requires matching final snapshot and records report ID/version/issue timestamp. Legacy closures labeled. Browser navigation acceptance pending.
 
 **Depends on** W01, W03, G01.
 
@@ -413,6 +475,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### W05 · P1 · Protect linked data when deleting an audit or department
 
+**Implementation candidate (1 December 2026):** Audit and department deletion checks current dependencies atomically; unstarted and unused audits only, departments with units/links blocked.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/Planning.jsx` deletes the audit row. `pages/Departments.jsx` deletes the department row. Related findings, observations, reports, documents and assignments retain their IDs and lose a resolvable parent.
@@ -422,6 +486,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Create an audit with a finding and a report. Attempt removal and verify the records still open and counts agree. An eligible unused record can be removed. Repeat with a department referenced by a user or document.
 
 ### W06 · P2 · Validate dates, budget and assignments before planning writes
+
+**Implementation candidate (1 December 2026):** Shared validation of date, duration, budget, risk, active department and unique active assignments; modal remains open on error.
 
 **Depends on** None.
 
@@ -433,6 +499,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### W07 · P2 · Allocate unique human-readable audit codes
 
+**Implementation candidate (1 December 2026):** Atomic sequence uses matching max suffix and internal high-water marker; collision migration display pending.
+
 **Depends on** D04.
 
 **Evidence and impact.** `pages/Planning.jsx` • the new-audit code uses `data.audits.length + 1` alongside type and year. Deleting a row or creating from two tabs can reuse an existing display code even when row IDs differ.
@@ -442,6 +510,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Seed suffixes 001 and 003. Create two audits of that type/year in parallel tabs. Both get distinct codes greater than 003, and a later deletion never rewinds the sequence.
 
 ### W08 · P1 · Include the complete checklist in detailed reports
+
+**Implementation candidate (1 December 2026):** Removed report checklist and population caps; 17-item regression added.
 
 **Depends on** I09.
 
@@ -473,6 +543,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W11 · P1 · Protect approved audit content from ordinary fieldwork edits
 
+**Implementation candidate (1 December 2026):** Fieldwork controls locked outside planned/scheduled/in-progress; transaction guard blocks stale checklist/evidence/workpaper/team edits; planning edit lock also implemented. Finding create/edit handler guard still pending.
+
 **Depends on** W01, W02, W03, W04, D06, G01.
 
 **Evidence and impact.** `pages/AuditDetail.jsx` passes `can('audit.execute')` to Checklist, Evidence and Workpapers regardless of audit status. Planning can edit audit details separately. A reviewer can approve content which is subsequently changed without reopening the audit.
@@ -482,6 +554,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** An approved or closed audit refuses fieldwork edits from both UI and mutation handler. Request changes or use an authorized reopen path and verify editing becomes available while prior approval history remains.
 
 ### newc-W12 · P1 · Check fieldwork readiness before submitting for quality review
+
+**Implementation candidate (1 December 2026):** Provisional demo readiness: nonempty completed/justified N/A checklist, attachment and all work papers reviewed/approved. Reasons displayed and enforced; no waiver until owner-defined policy.
 
 **Depends on** W01, W02, G01.
 
@@ -493,6 +567,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W13 · P1 · Keep checklist completion attribution correct through every edit path
 
+**Implementation candidate (1 December 2026):** Shared checklist helper records actor/time and status history, clears terminal fields when reopened, requires N/A reason.
+
 **Depends on** newc-W11, D06.
 
 **Evidence and impact.** `pages/AuditDetail.jsx` • `ItemModal` offers a status selector and `saveItem` stores the object as supplied. `setItemStatus` sets completion fields for Completed/N/A but retains them when reverting to Pending/In Progress. The modal can bypass that logic entirely.
@@ -503,6 +579,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W14 · P1 · Keep finding resolution and closure consistent across both screens
 
+**Implementation candidate (1 December 2026):** Both screens use same transactional status transition and required terminal remarks with actor/time/history; response availability aligned.
+
 **Depends on** F02, D04, G01.
 
 **Evidence and impact.** `pages/Findings.jsx` requires remarks for resolution, but `pages/AuditDetail.jsx` • `FindingsTab.changeStatus` can resolve or close immediately with an empty remark. Both store only the new status, not a structured resolution event. The audit row response button also allows only Open while the registry accepts Under Review.
@@ -512,6 +590,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Resolve the same fixture from each screen; empty required remarks are refused and saved histories have the same shape. An allowed follow-up response is available consistently; a terminal finding cannot be modified through a stale dialog.
 
 ### newc-W15 · P1 · Protect observations linked to a finding before deleting it
+
+**Implementation candidate (1 December 2026):** Deletion confirmed and atomically blocked for linked observations/comms/final reports/response history or locked fieldwork.
 
 **Depends on** W05, newc-W14, G01.
 
@@ -533,6 +613,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W17 · P1 · Prevent a planning edit from separating an audit from its department records
 
+**Implementation candidate (1 December 2026):** Department changes blocked while child records exist; no historical rewrite.
+
 **Depends on** W05, W06, G01.
 
 **Evidence and impact.** `pages/Planning.jsx` • `updateAudit` replaces departmentId while existing findings and observations still carry their previous departmentId. Different registries can then attribute the same audit to different departments.
@@ -542,6 +624,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Create a finding and observation, then attempt to move the parent to another department. The move is blocked with an explanation unless the owner-approved atomic reassignment is available. No partial reassignment is committed.
 
 ### newc-W18 · P1 · Separate report submission, approval and return-for-correction
+
+**Implementation candidate (1 December 2026):** Creator submission, reviewer return with reason, separate approval and issuer, transactional transition checks; no self-approval or same reviewer/issuer in demo. Draft content revision UI still pending.
 
 **Depends on** W03, W04, I10, G01.
 
@@ -553,6 +637,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W19 · P2 · Prevent deletion of a template still needed by draft reports
 
+**Implementation candidate (1 December 2026):** Template deletion blocked when any report lacks a snapshot; concurrent removal transaction and browser tests pending.
+
 **Depends on** W03, W09.
 
 **Evidence and impact.** `pages/Reports.jsx` • `reportBody` resolves the current template or falls back to empty sections, while the template delete confirmation promises existing reports keep their content. Existing drafts can lose report sections.
@@ -562,6 +648,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Generate a draft with two sections and attempt to remove its template. Either deletion is blocked or the draft still renders the same two sections after reload. A template with no references can be removed.
 
 ### newc-W20 · P2 · Expose the existing audit-period field in planning (feature approval required)
+
+**Implementation candidate (1 December 2026):** Added optional free-text audit period separate from fieldwork dates as provisional demo assumption.
 
 **Depends on** W06, G01.
 
@@ -573,6 +661,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W21 · P1 · Preserve department audit metadata on ordinary edits
 
+**Implementation candidate (1 December 2026):** Preserve stored department historical metadata and units while applying only form fields.
+
 **Depends on** I06, D04.
 
 **Evidence and impact.** `pages/Departments.jsx` • `saveDept` reconstructs the row and sets lastAuditDate to null even for an existing department. The same edit preserves units but discards the stored last-audit date.
@@ -583,6 +673,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-W22 · P1 · Reject ambiguous department codes
 
+**Implementation candidate (1 December 2026):** Normalized unique codes checked in transaction; existing collisions not auto-merged.
+
 **Depends on** I06, D04.
 
 **Evidence and impact.** `pages/Departments.jsx` • `saveDept` uppercases code but neither trims nor checks duplicates. `pages/Findings.jsx` resolves a department deep link using the first matching code, so duplicate codes can target the wrong registry filter.
@@ -592,6 +684,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Save PWD, then attempt to create ' pwd ' and PWD under different IDs. Both are rejected. An edit retaining its own code succeeds; the findings deep link resolves the intended department.
 
 ### newc-W23 · P2 · Validate department budget and employee count before saving
+
+**Implementation candidate (1 December 2026):** Reject invalid budget and staff count before transactional save.
 
 **Depends on** I06, newc-W21.
 
@@ -605,6 +699,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### C01 · P1 · Make automatic follow-up idempotent across tabs
 
+**Implementation candidate (1 December 2026):** Atomic latest-record communication transaction commits counters/history, notice, log, email simulation and activity; automatic eligibility pure and rechecked.
+
 **Depends on** D04.
 
 **Evidence and impact.** `context/DataContext.jsx` • `autoRanRef` runs once per mounted provider. `lib/comms.js` • `dispatchComms` writes a log and notifications before the observation marker is saved. Two tabs or a partial retry can duplicate a reminder or escalation.
@@ -615,6 +711,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### C02 · P2 · Recheck overdue observations while the workspace stays open
 
+**Implementation candidate (1 December 2026):** Initial, foreground and 60-second checks while signed in, retry with visible administrator errors.
+
 **Depends on** C01.
 
 **Evidence and impact.** `context/DataContext.jsx` • `autoRanRef` prevents further evaluations after boot, including after a due date passes. The loop silently catches per-observation failures.
@@ -624,6 +722,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Advance a controlled clock from day two to day three with the tab open and verify one reminder. Confirm eligibility at day fourteen and no repeat escalation. Closing and reopening the tab does not duplicate either event. Unattended delivery belongs to G05.
 
 ### C03 · P2 · Keep inactive recipients out of communication groups
+
+**Implementation candidate (1 December 2026):** Recipient groups and final dispatch exclude inactive, missing, duplicate and sender.
 
 **Depends on** None.
 
@@ -645,6 +745,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### C05 · P2 · Update read receipts when a message arrives in the open thread
 
+**Implementation candidate (1 December 2026):** Unread message IDs trigger read receipt updates; message and notification readers merge latest stored row transactionally.
+
 **Depends on** D04.
 
 **Evidence and impact.** `pages/Messages.jsx` marks read in an effect keyed on the thread IDs. An incoming message changes the list but leaves those IDs unchanged. `markAllNotificationsRead` in `DataContext.jsx` writes every rendered notification back to storage.
@@ -665,6 +767,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C07 · P1 · Do not claim a parallel department notice that was never sent
 
+**Implementation candidate (1 December 2026):** Parallel notice uses department ID, adds active coordinator recipients to preview and transaction, blocks missing recipient.
+
 **Depends on** C03, C01, G01.
 
 **Evidence and impact.** `components/comms.jsx` • `CommsActionModal` passes altDeptValue as a department name; `pages/Compliance.jsx` and `pages/AuditDetail.jsx` use it in history and message text only. The selected recipients do not automatically include anyone from that department.
@@ -674,6 +778,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Choose an alternate department whose coordinator is not in the main recipient group. The coordinator is shown and receives the notice once, or the UI blocks it with a reason. History and commsLogs match actual recipients.
 
 ### newc-C08 · P1 · Preserve unsent reminder remarks and handle partial manual dispatch
+
+**Implementation candidate (1 December 2026):** Awaited modal retains details and stable operation ID on failure; observation/audit and communication writes atomic.
 
 **Depends on** C01, C06, D04.
 
@@ -685,6 +791,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C09 · P1 · Prevent concurrent finding responses from overwriting each other
 
+**Implementation candidate (1 December 2026):** Both response paths append transactionally and reject terminal findings; full browser concurrency and W14 workflow verification pending.
+
 **Depends on** D04, newc-W14.
 
 **Evidence and impact.** `pages/Findings.jsx` • `submitResponse` spreads the captured view and responses; `pages/AuditDetail.jsx` does the same with respondF. Concurrent responses and status changes can overwrite previous history.
@@ -695,6 +803,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-C10 · P2 · Keep message drafts attached to the intended conversation
 
+**Implementation candidate (1 December 2026):** Reply drafts keyed by conversation and removed only after successful message commit.
+
 **Depends on** newc-I11, C05.
 
 **Evidence and impact.** `pages/Messages.jsx` keeps one reply state and selects a different active thread via setActiveThread. The composer placeholder changes but reply does not; sending after switching threads can disclose a draft to the wrong recipient.
@@ -704,6 +814,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Type a draft in A, switch to B, and verify A's text is not in B. Return to A to recover it. Send once and confirm only A receives it.
 
 ### newc-C11 · P2 · Open the exact message thread from notifications
+
+**Implementation candidate (1 December 2026):** Encoded thread IDs in message alerts, hash-change selection and safe unavailable state.
 
 **Depends on** newc-I11, U01.
 
@@ -727,6 +839,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### A01 · P1 · Compare all qualifying duplicate-payment dates
 
+**Implementation status (1 December 2026):** Date-window correction implemented and verified with Node regression fixtures (Jan 1/20/21, shuffled input, seven- and eight-day boundaries, and three qualifying payments). Two new assertions failed on the original implementation; all four tests pass after the change. Existing matching key and per-pair scoring are retained; the separate newc-A08 weighting decision remains open. The clean Vite build subsequently passed in GitHub Actions run 46632450594.
+
 **Depends on** None.
 
 **Evidence and impact.** `lib/ai.js` • `detectAnomalies` retains only the first payment per vendor/amount. A Node fixture for January 1, 20 and 21 with the same vendor/amount returned no flags.
@@ -736,6 +850,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** January 20 and 21 are flagged and January 1 is clear. Shuffling input produces the same result. Test gaps of exactly seven and eight days, plus three payments in one window.
 
 ### A02 · P1 · Scope concentration flags to the qualifying department
+
+**Implementation status (1 December 2026):** Both new regression fixtures failed before the change and all six Node tests passed after. Concentration flags now apply only to the qualifying department/vendor, with the existing ₹2 crore minimum and strictly above 40% threshold retained. Checked all-department versus separate-department runs. The clean Vite build subsequently passed in GitHub Actions run 46632450594.
 
 **Depends on** None.
 
@@ -747,6 +863,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### A03 · P1 · Repair blank rows in table CSV downloads
 
+**Implementation candidate (1 December 2026):** Shared array/object normalization feeds both CSV and XLSX. CSV handles CR/LF, quotes and delimiters, and formula-like text is prefixed with an apostrophe; typed numbers remain numeric. DataTable no longer converts all values into strings. XLSX writes actual numbers as numbers and user strings as inline text. Added serialization regressions; browser export verification follows A04.
+
 **Depends on** None.
 
 **Evidence and impact.** `components/ui.jsx` • `DataTable` passes arrays of cells and human-readable headers to `ExportMenu`. `lib/exporters.js` • `exportCSV` looks up each header as an object property. A Departments download had eight headings followed by seven commas and no values.
@@ -756,6 +874,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Download Departments as CSV through the normal menu. A visible department, staff count and status occur in the same row. Include a filtered dataset, a quoted field and an object-row export such as Activity Log. Compare row count and column order with XLSX.
 
 ### A04 · P2 · Export the same values the data table displays
+
+**Implementation candidate (1 December 2026):** DataTable now supports explicit export values separate from render/sort. Department audit/open-finding counts, planning team/window and risk factors, compliance reminder totals, document department labels, user roles, browser/OS and communication recipients use meaningful values. Added real filtered Department CSV/XLSX and object-row activity download tests. Await CI.
 
 **Depends on** A03.
 
@@ -786,6 +906,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Select one issued report from a registry containing two reports. Open its workbook and verify its title, section headings and figures match its printed report. A later amendment to the live audit does not change the issued workbook.
 
 ### newc-A07 · P1 · Neutralize spreadsheet formulas in CSV text values
+
+**Implementation candidate:** Formula neutralization implemented with A03 at the shared serialization boundary. Native spreadsheet manual check remains outstanding; automated CSV and XLSX cell serialization tests added.
 
 **Depends on** A03, A04.
 
@@ -859,6 +981,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### U04 · P2 · Enforce the configured attachment size on every upload path
 
+**Implementation candidate (1 December 2026):** Common inclusive MiB check on all upload paths, limit displayed, evidence notes allowed; error retains form.
+
 **Depends on** None.
 
 **Evidence and impact.** `lib/config.js` exposes `maxUploadMb` and Settings displays it. The document, replacement-version and audit evidence handlers write the selected file without checking that limit.
@@ -868,6 +992,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Configure a 1 MiB limit. A file at the limit succeeds on all three paths and a file one byte larger creates neither blob nor metadata. A simulated quota error leaves the modal open and gives an actionable message.
 
 ### U05 · P2 · Retrieve historical document versions from the repository
+
+**Implementation candidate (1 December 2026):** Read-only version history with preview/download for each file, original names stored on new versions.
 
 **Depends on** I01, I08.
 
@@ -889,6 +1015,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-U07 · P2 · Keep navigation memory isolated between sign-ins
 
+**Implementation candidate (1 December 2026):** Reset clears page state and cancels pending scroll restoration timers. Tab validation pending U08.
+
 **Depends on** I05, U01.
 
 **Evidence and impact.** `lib/router.jsx` • resetNavHistory clears backStack but not the module-level pageState map. `useTabMemory` reads the remembered tab after a different user signs in in the same tab.
@@ -909,6 +1037,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### newc-U09 · P2 · Make message filtering and selected conversation agree
 
+**Implementation candidate (1 December 2026):** Active conversation is limited to current filtered results; unavailable requested thread does not fall back to private content.
+
 **Depends on** newc-I11, newc-C10.
 
 **Evidence and impact.** `pages/Messages.jsx` derives active from all conversations before falling back to filtered[0]. Changing search or Direct/Groups filter can keep a conversation open that is absent from the visible list.
@@ -920,6 +1050,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 ## Engineering checks and releases
 
 ### T01 · P1 · Replace the placeholder test command with a real first regression
+
+**Implementation status (1 December 2026):** Implemented the root/client test commands and seven-day duplicate regression in a dependency-free Node 22.16.0 harness, using the exact Git blobs of `ai.js` and `utils.js` at the base commit. `npm test` passed; intentionally changing the expected score from 35 to 36 exited 1; restored expectation passed again. The local execution environment cannot resolve npm or clone GitHub; GitHub Actions run 46632450594 subsequently passed clean install, tests, build and the D01 browser regression. No browser workspace was modified.
 
 **Depends on** None.
 
@@ -940,6 +1072,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** One documented command starts a local build/preview, exercises the new audit flow, fails on an unexpected state and closes the browser/server. Running it twice yields the same result.
 
 ### T03 · P2 · Pin one reproducible install and run checks in CI
+
+**Implementation status (1 December 2026):** Partial. Added a verification-only pull-request workflow using the existing client npm lockfile, Node 22 and `npm ci`, then root tests and client build. No deployment is performed. Exact package-manager pin, documentation, deployment-script alignment and failing-fixture CI verification remain open. GitHub Actions run 46632450594 verified clean install, tests, Vite build and the D01 browser check.
 
 **Depends on** T01.
 
@@ -1023,6 +1157,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### F02 · P2 · Record the actual role on finding responses
 
+**Implementation candidate (1 December 2026):** Both response entry points now persist real actor ID, name and role; regression tests added.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/Findings.jsx` and `pages/AuditDetail.jsx` • `submitResponse` persist role `coordinator` even though `finding.respond` also admits an administrator and supports editable grants. The registry derives the display role from whether a coordinator exists.
@@ -1045,6 +1181,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### F04 · P1 · Persist the amount edited on a finding
 
+**Implementation candidate (1 December 2026):** Implemented canonical lakh/rupee conversion and transactional field-only edit; regression tests added.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/AuditDetail.jsx` • `FindingModal`, `createFinding`, `updateFinding`. Creation converts lakh into `amountInvolved` in rupees. Editing initializes the form from the stored record, reads `f.amount`, then writes the form back verbatim. It can save a new `amount` while leaving the reported exposure unchanged.
@@ -1055,6 +1193,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 
 ### F05 · P2 · Save risk-score edits made in Planning
 
+**Implementation candidate (1 December 2026):** Validated risk score accepts zero; objectives and scope may be cleared; unrelated fields retained.
+
 **Depends on** None.
 
 **Evidence and impact.** `pages/Planning.jsx` • `AuditFormModal` initializes and edits `riskScore`, but the existing-audit update object omits it. The same update uses the previous objectives/scope when an input is cleared.
@@ -1064,6 +1204,8 @@ Paths beginning with `lib/`, `context/`, `pages/` or `components/` are relative 
 **Accept when.** Set an existing audit's risk score from 40 to 0, clear the scope and save. After reload both edits appear, its audit code is identical, and there is one edit event.
 
 ### F06 · P2 · Show an honest preview for spreadsheet uploads
+
+**Implementation status (1 December 2026):** Shared preview classifier rejects binary XLS/XLSX and preserves quoted CSV. Actual app-generated XLSX and CSV preview test passed 46635130896 and 46636431132.
 
 **Depends on** I01.
 

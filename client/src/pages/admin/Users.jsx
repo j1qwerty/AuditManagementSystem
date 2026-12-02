@@ -7,10 +7,11 @@ import {
 import { uid, fmtDate, fmtRelative } from '../../lib/utils'
 import { ROLES, ROLE_ORDER, ACTIONS, ACTION_GROUPS } from '../../lib/permissions'
 import config from '../../lib/config'
+import { accountFields, validateAccount, assertActiveAdmin, referencesToUser } from '../../lib/accounts'
 import { useTabMemory } from '../../lib/router'
 
 export default function Users() {
-  const { data, usersNamed, save, remove, setRolePermissions, currentUser, toast, can, notify } = useData()
+  const { data, usersNamed, save, updateRecord, guardedRecord, remove, setRolePermissions, currentUser, toast, can, notify } = useData()
   const [tab, setTab] = useTabMemory('users')
   const [editing, setEditing] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
@@ -31,39 +32,46 @@ export default function Users() {
     [usersNamed, roleF, statusF, deptF]
   )
 
+  const adminStores=['users','departments','audits','findings','observations','documents','messages','notifications','activity','reports','teams','loginEvents','commsLogs']
+  const guardActor=rows=>{if(!rows.users.some(u=>u.id===currentUser.id&&u.role==='admin'&&u.status==='Active'))throw new Error('Administrator access is required.')}
   const saveUser = async (form) => {
     const exists = !!form.id
-    const rec = {
-      id: exists ? form.id : uid('u'),
-      name: form.name, email: form.email, password: form.password || config.defaultPassword,
-      role: form.role, designation: form.designation, departmentId: form.departmentId || null,
-      phone: form.phone,
-      status: form.status,
-      avatarColor: exists ? (data.users.find((u) => u.id === form.id) || {}).avatarColor : ROLES[form.role].color,
-      joined: exists ? (data.users.find((u) => u.id === form.id) || {}).joined || new Date().toISOString() : new Date().toISOString(),
-      lastLogin: exists ? (data.users.find((u) => u.id === form.id) || {}).lastLogin : null
-    }
-    await save('users', rec, { logAction: exists ? 'Updated user' : 'Created user', logDetail: `${rec.name} (${ROLES[rec.role].label})` })
-    if (!exists) await notify([rec.id], 'Assignment', 'Your account has been created', `Welcome to the ${config.appName}.`, '#/profile')
-    setEditing(null)
-    toast(exists ? 'User updated' : 'User created')
+    const options = {id:form.id||uid('u'),defaultPassword:config.defaultPassword,avatarColor:ROLES[form.role].color}
+    const log = {logAction:exists?'Updated user':'Created user',logDetail:`${form.name} (${ROLES[form.role].label})`}
+    try {
+      const rec=await guardedRecord('users',options.id,['departments'],(old,rows)=>{
+        guardActor(rows)
+        if(exists&&!old)throw new Error('Account no longer exists.')
+        return validateAccount(accountFields(form,old,options),rows)
+      },log)
+      if(!exists) await notify([rec.id],'Assignment','Your account has been created',`Welcome to the ${config.appName}.`,'#/profile')
+      setEditing(null)
+      toast(exists?'User updated':'User created')
+    } catch(error) { toast(error.message||'Could not save user','error') }
   }
 
   const toggleStatus = async (u) => {
-    const status = u.status === 'Active' ? 'Inactive' : 'Active'
-    await save('users', { ...u, status }, { logAction: `User marked ${status}`, logDetail: u.name })
-    toast(`${u.name} marked ${status}`)
+    try{
+      const updated=await guardedRecord('users',u.id,['departments'],(old,rows)=>{
+        guardActor(rows);if(!old||old.status!==u.status)throw new Error('Account status changed. Refresh and try again.')
+        const next={...old,status:old.status==='Active'?'Inactive':'Active'}
+        assertActiveAdmin(rows.users,u.id,next)
+        return next
+      },{logAction:'Changed account status',logDetail:u.name})
+      toast(u.name+' marked '+updated.status)
+    }catch(error){toast(error.message,'error')}
   }
-
-  const resetPassword = async (u) => {
-    await save('users', { ...u, password: config.defaultPassword }, { logAction: 'Reset password', logDetail: u.name })
-    toast(`Password reset to the default for ${u.name}`)
+  const resetPassword=async u=>{
+    try{await guardedRecord('users',u.id,[],(old,rows)=>{guardActor(rows);if(!old)throw new Error('Account no longer exists.');return {...old,password:config.defaultPassword}},{logAction:'Reset password',logDetail:u.name});toast('Password reset to the default for '+u.name)}catch(error){toast(error.message,'error')}
   }
-
-  const deleteUser = async () => {
-    await remove('users', confirmDel.id, { logAction: 'Deleted user', logDetail: confirmDel.name })
-    setConfirmDel(null)
-    toast('User deleted')
+  const deleteUser=async()=>{
+    try{await guardedRecord('users',confirmDel.id,adminStores,(old,rows)=>{
+      guardActor(rows);if(!old)throw new Error('Account no longer exists.')
+      assertActiveAdmin(rows.users,old.id,null)
+      const refs=referencesToUser(rows,old.id)
+      if(refs.length)throw new Error('Account has references: '+refs.map(([name,count])=>name+' ('+count+')').join(', ')+'. Deactivate instead.')
+      return null
+    },{logAction:'Deleted user',logDetail:confirmDel.name});setConfirmDel(null);toast('User deleted')}catch(error){toast(error.message,'error');setConfirmDel(null)}
   }
 
   const togglePerm = async (role, actionKey) => {
@@ -75,7 +83,7 @@ export default function Users() {
 
   return (
     <div>
-      <PageHead title="Users & Roles" sub="Accounts, role assignment and the editable permission matrix" />
+      <PageHead title="Users & Roles" sub="Accounts, role assignment and the editable permission matrix" actions={can('user.manage')&&<button className="btn btn-primary" onClick={()=>setEditing({new:true})}>+ Add User</button>} />
 
       <Tabs
         tabs={[{ key: 'users', label: 'Users', count: data.users.length }, { key: 'roles', label: 'Roles & Permissions' }]}
@@ -107,7 +115,7 @@ export default function Users() {
                 )
               },
               {
-                key: 'role', label: 'Role', sortable: true,
+                key: 'role', label: 'Role', sortable: true, exportValue: u=>ROLES[u.role]?.label||u.role,
                 render: (u) => <span className="badge purple">{ROLES[u.role].label}</span>
               },
               { key: 'designation', label: 'Designation', sortable: true, render: (u) => <span className="small">{u.designation}</span> },
@@ -237,7 +245,7 @@ function UserModal({ user, data, onClose, onSave }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!f.name.trim() || !f.email.trim()} onClick={() => onSave(f)}>{isNew ? 'Create User' : 'Save Changes'}</button>
+          <button className="btn btn-primary" disabled={!f.name.trim() || !f.email.trim() || (f.role==='coordinator'&&!f.departmentId)} onClick={() => onSave(f)}>{isNew ? 'Create User' : 'Save Changes'}</button>
         </>
       }
     >
@@ -280,7 +288,7 @@ function UserModal({ user, data, onClose, onSave }) {
         </div>
         <div className="field">
           <label>{isNew ? 'Password' : 'New password (optional)'}</label>
-          <input className="input" type="text" value={f.password} onChange={(e) => set('password', e.target.value)} placeholder={isNew ? 'leave blank to use the standard initial password' : 'leave blank to keep current'} />
+          <input className="input" type="password" autoComplete="new-password" value={f.password} onChange={(e) => set('password', e.target.value)} placeholder={isNew ? 'leave blank to use the standard initial password' : 'leave blank to keep current'} />
         </div>
       </div>
     </Modal>
