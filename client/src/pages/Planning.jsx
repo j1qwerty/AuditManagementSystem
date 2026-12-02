@@ -1,3 +1,4 @@
+import { AUDIT_MODES } from '../lib/tenderRules.js'
 // Audit Planning - annual plan, calendar, risk-based selection, resources.
 import { useMemo, useState, useEffect } from 'react'
 import { useData } from '../context/DataContext'
@@ -45,8 +46,8 @@ export default function Planning() {
       await guardedRecord('audits',editing.id,planStores,(old,rows)=>{
         requireAction(rows,currentUser.id,'planning.manage')
         if(!old||!['Planned','Scheduled','In Progress'].includes(old.status))throw new Error('Only planned or in-progress audits can be edited.')
-        const fields=planFields(form,rows)
-        if(fields.departmentId!==old.departmentId&&references(rows,'auditId',old.id).length)throw new Error('Department cannot change while linked records exist.')
+        const fields=planFields(form,rows,old)
+        if((fields.departmentId!==old.departmentId||(fields.unitId||'')!==(old.unitId||''))&&(references(rows,'auditId',old.id).length||old.checklist?.length||old.evidence?.length||old.workpapers?.length))throw new Error('Department or unit cannot change while linked records or fieldwork exist.')
         for(const key of Object.keys(fields))if(JSON.stringify(old[key])!==JSON.stringify(editing[key]))throw new Error('The plan changed in another tab. Reopen the editor.')
         return {...old,...fields,timeline:[...(old.timeline||[]),{date:new Date().toISOString(),event:'Audit plan updated',by:currentUser.name,userId:currentUser.id}]}
       },{logAction:'Updated audit plan',logDetail:form.title})
@@ -139,7 +140,7 @@ function PlanTable({ data, canManage, onEdit, onDelete }) {
           )
         },
         { key: 'type', label: 'Type', sortable: true, render: (a) => <TypeBadge t={a.type} /> },
-        { key: 'departmentName', label: 'Department', sortable: true, sort: (a) => deptName(a.departmentId), render: (a) => deptName(a.departmentId) },
+        { key: 'departmentName', label: 'Department', sortable: true, sort: (a) => deptName(a.departmentId), render: (a) => <>{deptName(a.departmentId)}{a.unitName&&<div className="cell-sub">{a.unitName}</div>}</> },
         { key: 'startDate', label: 'Window', sortable: true, sort: (a) => a.startDate, exportValue: a=>fmtDate(a.startDate)+' → '+fmtDate(a.endDate), render: (a) => <span className="nowrap small">{fmtDate(a.startDate)} → {fmtDate(a.endDate)}</span> },
         { key: 'leadAuditorName', label: 'Lead', sortable: true, render: (a) => a.leadAuditorName || <span className="badge warning">assign</span> },
         { key: 'team', label: 'Team', sortable: false, exportValue: a=>(a.team||[]).length+(a.leadAuditorId?1:0), render: (a) => <span className="small muted">{a.team.length ? `${a.team.length + (a.leadAuditorId ? 1 : 0)} members` : '—'}</span> },
@@ -815,6 +816,8 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
   const [f, setF] = useState(() => ({
     title: audit ? audit.title : '',
     type: audit ? audit.type : 'Financial',
+    auditMode: audit?.auditMode || '',
+    unitId:audit?.unitId||'',studyId:audit?.studyId||'',
     departmentId: audit ? audit.departmentId : (data.departments[0] || {}).id || '',
     priority: audit ? audit.priority : 'Medium',
     startDate: audit ? String(audit.startDate).slice(0, 10) : new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
@@ -866,12 +869,19 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
           </select>
         </div>
         <div className="field">
+          <label>Audit method</label>
+          <select className="select" value={f.auditMode} onChange={e=>set('auditMode',e.target.value)}><option value="">Not specified</option>{AUDIT_MODES.map(m=><option key={m}>{m}</option>)}</select>
+          <span className="help">Pre-audit examines a proposed payment; post-audit examines expenditure already incurred.</span>
+        </div><div className="field">
           <label>Department <span className="req">*</span></label>
-          <select className="select" value={f.departmentId} onChange={(e) => set('departmentId', e.target.value)}>
+          <select className="select" value={f.departmentId} onChange={e=>setF(x=>({...x,departmentId:e.target.value,unitId:'',studyId:''}))}>
             {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </div>
         <div className="field">
+          <label>Office / unit (optional)</label><select className="select" value={f.unitId} onChange={e=>setF(x=>({...x,unitId:e.target.value,studyId:''}))}><option value="">Department-wide</option>{(data.departments.find(d=>d.id===f.departmentId)?.units||[]).filter(u=>(u.status||'Active')==='Active'||u.id===audit?.unitId).map(u=><option key={u.id} value={u.id}>{u.name}{u.district?' · '+u.district:''}</option>)}</select>
+        </div><div className="field"><label>Approved system study (optional)</label><select className="select" value={f.studyId} onChange={e=>set('studyId',e.target.value)}><option value="">No study linked</option>{(data.departments.find(d=>d.id===f.departmentId)?.systemStudies||[]).filter(s=>s.status==='Approved'&&(!s.unitId||s.unitId===f.unitId)).map(s=><option key={s.id} value={s.id}>{s.process}</option>)}</select>
+        </div><div className="field">
           <label>Priority</label>
           <select className="select" value={f.priority} onChange={(e) => set('priority', e.target.value)}>
             {['Low', 'Medium', 'High', 'Critical'].map((p) => <option key={p} value={p}>{p}</option>)}

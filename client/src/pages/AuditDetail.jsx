@@ -1,3 +1,6 @@
+import { RecoveryPanel, ComplianceResponsePanel, ResolutionForm } from '../components/ParaFollowup'
+import { resolveCompliance } from '../lib/paraRules.js'
+import { FINDING_CATEGORIES, PARA_EXAMPLES, methodChecklist, paraMetadata, observationSource, fieldAssignment, evidenceLocation } from '../lib/tenderRules.js'
 // Audit detail - the core workspace of the platform.
 // Tabs: Overview, Checklist, Evidence, Findings, Observations, Work Papers,
 // Review, Discussion. Every action is tracked in the audit timeline, the
@@ -60,7 +63,7 @@ export default function AuditDetail({ id }) {
   const mutate = async (patch, event, action, extraNotify, fileOps) => {
     const updated = await guardedRecord('audits', audit.id, ['users','rolePermissions',...(fileOps?['files','documents']:[])], (latest,rows,write) => {
       if(!latest)throw new Error('Audit no longer exists.')
-      const changes = typeof patch === 'function' ? patch(latest) : patch
+      const changes = typeof patch === 'function' ? patch(latest,rows) : patch
       if(Object.keys(changes).some(k=>['checklist','evidence','workpapers','leadAuditorId','team'].includes(k)))assertFieldworkEditable(latest)
       if(Object.keys(changes).some(k=>['checklist','evidence'].includes(k)))requireAction(rows,currentUser.id,'audit.execute')
       if (typeof patch !== 'function' && Object.keys(changes).some(key => JSON.stringify(latest[key]) !== JSON.stringify(audit[key]))) throw new Error('This audit changed in another tab. Refresh the form before saving.')
@@ -270,6 +273,9 @@ function Overview({ audit, progress, dept, data, onGoto, canManage, mutate, toas
               ['Status', <Badge kind={audit.status}>{audit.status}</Badge>],
               ['Department', dept ? dept.name : '—'],
               ['Audit period', audit.auditPeriod],
+              ['Audit method', audit.auditMode || 'Not specified'],
+              ['Office / unit',audit.unitName||'Department-wide'],
+              ['Approved study',audit.studyId?<button className="btn btn-secondary btn-sm" onClick={()=>navigate('/department/'+audit.departmentId+'/study')}>{audit.studyProcess||'Open study'}</button>:'Not linked'],
               ['Start date', fmtDate(audit.startDate)],
               ['End date', fmtDate(audit.endDate)],
               ['Risk score', <span className="bold num">{audit.riskScore}<span className="muted">/100</span></span>],
@@ -376,12 +382,16 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
   const [showSaveTpl, setShowSaveTpl] = useState(false)
   const [catFilter, setCatFilter] = useState('all')
   const [statusF, setStatusF] = useState('all')
+  const [assigneeF,setAssigneeF]=useState('all')
+  const teamMembers=data.users.filter(u=>u.status==='Active'&&[audit.leadAuditorId,...(audit.team||[]).map(t=>t.userId)].includes(u.id))
 
   const items = (audit.checklist || [])
     .filter((c) => catFilter === 'all' || c.category === catFilter)
     .filter((c) => statusF === 'all' || c.status === statusF)
+    .filter(c=>assigneeF==='all'||(c.assignedTo||'unassigned')===assigneeF)
   const categories = Array.from(new Set((audit.checklist || []).map((c) => c.category)))
-  const templates = data.checklistTemplates || []
+  const methodTemplate=methodChecklist(audit.auditMode)
+  const templates = [...(methodTemplate?[methodTemplate]:[]),...(data.checklistTemplates||[])]
 
   const applyTemplate=async(tpl,replace)=>{
     const newItems=tpl.items.map(it=>({id:uid('cl'),category:it.category,item:it.item,status:'Pending',notes:'',completedBy:null,completedAt:null}))
@@ -389,10 +399,10 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
     setShowTemplate(false);toast('Template applied')
   }
   const saveItem=async item=>{
-    try{await mutate(latest=>{
+    try{await mutate((latest,rows)=>{
       const list=latest.checklist||[],old=list.find(c=>c.id===item.id),original=(audit.checklist||[]).find(c=>c.id===item.id)
       if(JSON.stringify(old)!==JSON.stringify(original))throw new Error('Checklist item changed. Reopen the editor.')
-      const next=checklistFields(old,item,currentUser)
+      const next={...checklistFields(old,item,currentUser),...fieldAssignment(latest,item,old,rows.users)}
       return {checklist:old?list.map(c=>c.id===item.id?next:c):[...list,next]}
     },'Checklist item saved — '+item.item,'Saved checklist item')}catch(error){toast(error.message,'error');return}
     setShowItem(null);toast('Checklist saved')
@@ -433,6 +443,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
             <option value="all">All statuses</option>
             {['Pending', 'In Progress', 'Completed', 'N/A'].map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
+          <select className="select" aria-label="Checklist assignee" style={{width:'auto'}} value={assigneeF} onChange={e=>setAssigneeF(e.target.value)}><option value="all">All assignees</option><option value="unassigned">Unassigned</option>{teamMembers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
         </div>
         {canEdit && (
           <div className="flex" style={{ gap: 8 }}>
@@ -455,7 +466,8 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
                 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{c.item}</span>
               </div>
               {c.notes && <div className="muted small mt-1">{c.notes}</div>}
-              {c.completedBy && <div className="muted tiny mt-1">Completed by {c.completedBy} · {fmtRelative(c.completedAt)}</div>}
+              {c.assignedTo&&<div className="muted tiny mt-1">Assigned to {c.assignedName||c.assignedTo}{!teamMembers.some(u=>u.id===c.assignedTo)&&' (former / inactive member)'}</div>}
+               {c.completedBy && <div className="muted tiny mt-1">Completed by {c.completedBy} · {fmtRelative(c.completedAt)}</div>}
             </div>
             <div className="flex" style={{ gap: 6, flexShrink: 0 }}>
               {canEdit && (
@@ -510,6 +522,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
         item={showItem && showItem.item}
         mode={showItem && showItem.mode}
         categories={categories}
+        teamMembers={teamMembers}
         onSave={saveItem}
       />
 
@@ -519,7 +532,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
   )
 }
 
-function ItemModal({ open, onClose, item, mode, categories, onSave }) {
+function ItemModal({ open, onClose, item, mode, categories, teamMembers, onSave }) {
   const [form, setForm] = useState(null)
   useEffect(() => { if (item) setForm({ ...item }) }, [item])
   if (!open || !form) return null
@@ -548,6 +561,8 @@ function ItemModal({ open, onClose, item, mode, categories, onSave }) {
           </select>
         </div>
         <div className="field span-all">
+          <label>Assigned auditor (optional)</label><select className="select" value={form.assignedTo||''} onChange={e=>set('assignedTo',e.target.value)}><option value="">Unassigned</option>{teamMembers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}{form.assignedTo&&!teamMembers.some(u=>u.id===form.assignedTo)&&<option value={form.assignedTo}>{form.assignedName||form.assignedTo} (former member)</option>}</select>
+        </div><div className="field span-all">
           <label>Verification item <span className="req">*</span></label>
           <textarea className="textarea" value={form.item} onChange={(e) => set('item', e.target.value)} placeholder="What must be verified during the audit?" />
         </div>
@@ -590,14 +605,14 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
   const [showAdd, setShowAdd] = useState(false)
   const [editEv, setEditEv] = useState(null)
 
-  const addEvidence = async ({ name, description, blob }) => {
+  const addEvidence = async ({ name, description, blob, location }) => {
     const fileId = uid('evf')
     if(blob)try{validateAttachment(blob,config.maxUploadMb)}catch(e){toast(e.message,'error');return}
     const ev = {
       id: uid('ev'), name, type: blob ? blob.type : 'text/plain',
       size: blob ? blob.size : 0,
       uploadedBy: currentUser.name, uploadedAt: new Date().toISOString(),
-      description, fileId: blob ? fileId : null
+      description, location, fileId: blob ? fileId : null
     }
     try{await mutate(latest=>({evidence:[...(latest.evidence||[]),ev]}), `Evidence uploaded — ${name}`, 'Uploaded evidence', { body: `New evidence "${name}" added to ${audit.code}.` },blob?(_latest,_changes,_rows,write)=>write('files',{id:fileId,name:blob.name||name,blob}):null)}catch(e){toast(e.message||'Upload failed. Retry.','error');return}
     setShowAdd(false)
@@ -648,6 +663,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
                   </div>
                 </div>
                 <p className="small" style={{ color: 'var(--text-2)', margin: '8px 0 10px', minHeight: 34 }}>{ev.description || <span className="muted">No description</span>}</p>
+                {ev.location&&<p className="small muted">Device location: {ev.location.latitude.toFixed(5)}, {ev.location.longitude.toFixed(5)} · accuracy ±{Math.round(ev.location.accuracy)} m · {fmtDateTime(ev.location.capturedAt)}</p>}
                 <div className="flex" style={{ gap: 6 }}>
                   {ev.fileId && <button className="btn btn-secondary btn-sm" onClick={() => onPreview(ev)}>👁 Preview</button>}
                   {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditEv(ev)}>✎ Edit</button>}
@@ -691,7 +707,10 @@ function EvidenceModal({ open, onClose, onSave }) {
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [file, setFile] = useState(null)
-  useEffect(() => { if (open) { setName(''); setDesc(''); setFile(null) } }, [open])
+  const [location,setLocation]=useState(null),[locBusy,setLocBusy]=useState(false),[locError,setLocError]=useState('')
+  const locationRequest=useMemo(()=>({generation:0}),[])
+  useEffect(()=>{locationRequest.generation++;if(open){setName('');setDesc('');setFile(null);setLocation(null);setLocBusy(false);setLocError('')}return()=>{locationRequest.generation++}},[open,locationRequest])
+  const capture=()=>{if(!navigator.geolocation){setLocError('Location is unavailable in this browser.');return}const request=++locationRequest.generation;setLocBusy(true);setLocError('');navigator.geolocation.getCurrentPosition(p=>{if(request!==locationRequest.generation)return;try{setLocation(evidenceLocation(p.coords,new Date(p.timestamp).toISOString()))}catch(e){setLocError(e.message)}finally{setLocBusy(false)}},()=>{if(request!==locationRequest.generation)return;setLocError('Location could not be captured. You can still upload evidence.');setLocBusy(false)},{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
 
   const pick = (e) => {
     const f = e.target.files && e.target.files[0]
@@ -705,7 +724,7 @@ function EvidenceModal({ open, onClose, onSave }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), description: desc, blob: file })}>
+          <button className="btn btn-primary" disabled={!name.trim()||locBusy} onClick={() => onSave({ name: name.trim(), description: desc, blob: file,location })}>
             Upload to Evidence Store
           </button>
         </>
@@ -718,6 +737,8 @@ function EvidenceModal({ open, onClose, onSave }) {
           {file && <span className="help">{file.name} · {fmtBytes(file.size)}</span>}
         </div>
         <div className="field span-all">
+          <label>Field location (optional)</label><p className="help">Capture only with consent. The browser location is saved with this evidence locally; it is not independently verified.</p><div className="flex" style={{gap:8,flexWrap:'wrap'}}><button className="btn btn-secondary" disabled={locBusy} onClick={capture}>{locBusy?'Capturing…':'Capture current location'}</button>{location&&<button className="btn btn-secondary" onClick={()=>setLocation(null)}>Remove location</button>}</div>{location&&<p className="small">{location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · ±{Math.round(location.accuracy)} m</p>}{locError&&<p className="small" role="status">{locError}</p>}
+        </div><div className="field span-all">
           <label>Evidence name <span className="req">*</span></label>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasury reconciliation Q2 — Sitapur" />
         </div>
@@ -743,7 +764,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
   const createFinding = async (f) => {
     const rec = {
       id: uid('f'), auditId: audit.id, auditCode: audit.code, departmentId: audit.departmentId,
-      title: f.title, category: f.category, severity: f.severity, status: 'Open',
+      title: f.title, category: f.category, severity: f.severity, status: 'Open', ...paraMetadata(f),
       amountInvolved: lakhToRupees(f.amount),
       description: f.description, raisedBy: currentUser.id, raisedByName: currentUser.name,
       raisedDate: new Date().toISOString(), dueDate: f.dueDate, responses: []
@@ -856,6 +877,8 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div><span className="muted tiny">RESPONSE DUE</span><div className="small bold">{fmtDate(viewF.dueDate)}</div></div>
               <div><span className="muted tiny">DEPARTMENT</span><div className="small bold">{(data.departments.find((d) => d.id === viewF.departmentId) || {}).name || '—'}</div></div>
             </div>
+            {(viewF.paraReference||viewF.ruleReference||viewF.recommendation)&&<KV rows={ [['Para reference',viewF.paraReference||'—'],['Rule / evidence',viewF.ruleReference||'—'],['Recommendation',viewF.recommendation||'—']] }/>}
+            <RecoveryPanel key={viewF.id} id={viewF.id}/>
             <SectionTitle>Department Responses & Action History</SectionTitle>
             {(viewF.responses || []).length === 0 && <div className="muted small">No responses yet.</div>}
             <div className="timeline">
@@ -936,8 +959,9 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
         <div className="field">
           <label>Category</label>
           <select className="select" value={f.category} onChange={(e) => set('category', e.target.value)}>
-            {['Procurement', 'Compliance', 'Financial Irregularity', 'Performance', 'Fraud', 'IT Security'].map((c) => <option key={c} value={c}>{c}</option>)}
+            {[...new Set([...FINDING_CATEGORIES,f.category])].map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
+          {PARA_EXAMPLES[f.category] && <span className="help">{PARA_EXAMPLES[f.category]}</span>}
         </div>
         <div className="field">
           <label>Severity</label>
@@ -954,6 +978,10 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
           <input className="input" type="date" value={String(f.dueDate).slice(0, 10)} onChange={(e) => set('dueDate', e.target.value)} />
         </div>
         <div className="field span-all">
+          <label>Audit para / objection reference (optional)</label><input className="input" value={f.paraReference||''} onChange={e=>set('paraReference',e.target.value)} />
+        </div><div className="field span-all"><label>Applicable rule / evidence reference</label><input className="input" value={f.ruleReference||''} onChange={e=>set('ruleReference',e.target.value)} />
+        </div><div className="field span-all"><label>Recommendation / corrective action</label><textarea className="textarea" rows={2} value={f.recommendation||''} onChange={e=>set('recommendation',e.target.value)} />
+        </div><div className="field span-all">
           <label>Description</label>
           <textarea className="textarea wide" style={{ minHeight: 130 }} value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="Condition, criteria, cause and effect — with reference to evidence items…" />
         </div>
@@ -966,6 +994,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
 /* Observations                                                              */
 /* ======================================================================== */
 function ObservationsTab({ audit, observations, findings, data, canUpdate, canResolve, canEscalate, canRemind, save, notify, sendEmail, commitCommunication, currentUser, coordinatorId, caoIds, directorIds, toast, logActivity, commsLogs }) {
+  const {guardedRecord}=useData()
   const [showAdd, setShowAdd] = useState(false)
   const [viewO, setViewO] = useState(null)
   const [remindO, setRemindO] = useState(null)
@@ -977,7 +1006,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
   const createObs = async (o) => {
     const rec = {
       id: uid('o'), findingId: o.findingId || null, auditId: audit.id, title: o.title, requirement: o.requirement,
-      departmentId: audit.departmentId, complianceStatus: o.complianceStatus, status: 'Open',
+      departmentId: audit.departmentId, ...observationSource(o), complianceStatus: o.complianceStatus, status: 'Open',
       dueDate: o.dueDate, followUpDate: null, escalationLevel: 0, escalatedTo: null, escalatedAt: null,
       escalationRemarks: '', remindersSent: 0, resolvedAt: null, resolutionNote: '',
       history: [{ date: new Date().toISOString(), event: `Observation raised on ${audit.code} by ${currentUser.name}` }]
@@ -1000,16 +1029,8 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
     setEscalateO(null);setViewO(updated);setAltDept('');toast('Escalation recorded and notices delivered locally')
   }
 
-  const doResolve = async (note) => {
-    const upd = {
-      ...resolveO,
-      status: 'Resolved', resolvedAt: new Date().toISOString(), resolutionNote: note,
-      history: [...(resolveO.history || []), { date: new Date().toISOString(), event: `Resolved by ${currentUser.name} — ${note}` }]
-    }
-    await save('observations', upd, { logAction: 'Resolved observation', logDetail: `${upd.title} — ${note}`, logRemarks: note })
-    await notify([...caoIds, coordinatorId].filter(Boolean), 'Compliance', `Observation resolved — ${upd.title}`, note, '#/compliance', note)
-    setResolveO(null)
-    toast('Observation resolved')
+  const doResolve=async(form)=>{
+    try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setViewO(upd);toast('Observation resolved');await notify([...caoIds,coordinatorId].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
   }
 
   const obsLogs = (o) => (commsLogs || []).filter((l) => l.contextType === 'Observation' && l.contextId === o.id)
@@ -1087,6 +1108,8 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
             <div className="mb-3">
               <CommsHistory logs={obsLogs(viewO)} users={data.users} />
             </div>
+            <p className="small muted">Source: {viewO.source||'Internal audit'} {viewO.externalReference&&' · '+viewO.externalReference}</p>
+            <ComplianceResponsePanel key={viewO.id} id={viewO.id}/>
             <SectionTitle>Follow-up History</SectionTitle>
             <div className="timeline">
               {(viewO.history || []).map((h, i) => (
@@ -1145,32 +1168,21 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
       {/* resolve */}
       <Modal
         open={!!resolveO} onClose={() => setResolveO(null)} title="Resolve Observation" sub={resolveO ? `${resolveO.title} — verified compliance position required` : ''}
-        footer={<ConfirmResolve onResolve={doResolve} />}
+        footer={null}
       >
         <p className="muted small" style={{ margin: 0 }}>
           The resolution note is recorded in the follow-up history, the activity trail and sent to reviewers with the notification.
         </p>
+        {resolveO&&<ResolutionForm key={resolveO.id} onResolve={doResolve}/>}
       </Modal>
     </div>
-  )
-}
-
-function ConfirmResolve({ onResolve }) {
-  const [note, setNote] = useState('')
-  return (
-    <>
-      <div style={{ flex: 1, marginRight: 10 }}>
-        <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note (required) — verified compliance position…" />
-      </div>
-      <button className="btn btn-success" disabled={!note.trim()} onClick={() => onResolve(note.trim())}>Resolve</button>
-    </>
   )
 }
 
 function ObsModal({ open, onClose, onSave, findings }) {
   const [o, setO] = useState(null)
   useEffect(() => {
-    if (open) setO({ title: '', requirement: '', complianceStatus: 'Non-Compliant', dueDate: new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10), findingId: '' })
+    if (open) setO({ title: '', requirement: '', source:'Internal audit',externalReference:'',complianceStatus: 'Non-Compliant', dueDate: new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10), findingId: '' })
   }, [open])
   if (!open || !o) return null
   const set = (k, v) => setO((x) => ({ ...x, [k]: v }))
@@ -1180,7 +1192,7 @@ function ObsModal({ open, onClose, onSave, findings }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!o.title.trim() || !o.requirement.trim()} onClick={() => onSave(o)}>Raise Observation</button>
+          <button className="btn btn-primary" disabled={!o.title.trim() || !o.requirement.trim() || (o.source!=='Internal audit'&&!o.externalReference.trim())} onClick={() => onSave(o)}>Raise Observation</button>
         </>
       }
     >
@@ -1194,6 +1206,9 @@ function ObsModal({ open, onClose, onSave, findings }) {
           <input className="input" value={o.requirement} onChange={(e) => set('requirement', e.target.value)} placeholder="e.g. Financial Rules 2017 Rule 149" />
         </div>
         <div className="field">
+          <label>Observation source</label><select className="select" value={o.source} onChange={e=>set('source',e.target.value)}>{['Internal audit','CAG / AG reference','Other external reference'].map(v=><option key={v}>{v}</option>)}</select>
+        </div><div className="field"><label>External para / report reference</label><input className="input" value={o.externalReference} onChange={e=>set('externalReference',e.target.value)}/>
+        </div><div className="field">
           <label>Compliance status</label>
           <select className="select" value={o.complianceStatus} onChange={(e) => set('complianceStatus', e.target.value)}>
             {['Compliant', 'Partially Compliant', 'Non-Compliant', 'Pending'].map((s) => <option key={s} value={s}>{s}</option>)}

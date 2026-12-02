@@ -10,6 +10,7 @@ import { ToastStack, Empty } from './components/ui'
 
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import SystemStudy from './pages/SystemStudy'
 import Departments, { DepartmentDetail } from './pages/Departments'
 import Planning from './pages/Planning'
 import Audits from './pages/Audits'
@@ -41,6 +42,7 @@ const ROUTES = [
   { path: '/dashboard', module: 'dashboard', render: () => <Dashboard /> },
   { path: '/departments', module: 'departments', render: () => <Departments /> },
   { path: '/department/:id', module: 'departments', render: (p) => <DepartmentDetail id={p.id} /> },
+  { path: '/department/:id/study', module: 'departments', render: (p) => <SystemStudy key={p.id} id={p.id} /> },
   { path: '/planning', module: 'planning', render: () => <Planning /> },
   { path: '/audits', module: 'audits', render: () => <Audits /> },
   { path: '/audit/:id', module: 'audits', render: (p) => <AuditDetail id={p.id} /> },

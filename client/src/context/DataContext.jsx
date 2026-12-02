@@ -1,3 +1,5 @@
+import { prepareTransactionFeed } from '../lib/transactionFeed.js'
+import { requireAction } from '../lib/planningRules.js'
 // Application data context.
 // - Loads every IndexedDB store into React state
 // - Seeds workspace data on first run (configurable via .env)
@@ -206,6 +208,23 @@ export function DataProvider({ children }) {
     return obj
   },[broadcast,logActivity])
 
+  const importTransactionFeed = useCallback(async payload=>{
+    if(!currentUser||currentUser.role!=='admin')throw new Error('Only an administrator can import a transaction feed.')
+    if(!Array.isArray(payload)||!payload.length||payload.length>2000)throw new Error('Choose 1 to 2000 transactions.')
+    const ids=payload.map(()=>uid('txn')),logId=uid('act'),now=todayISO()
+    await idb.guardedMutation('transactions',ids[0],['users','rolePermissions','departments','activity'],(old,rows,write)=>{
+      const actor=requireAction(rows,currentUser.id,'settings.manage')
+      if(actor.role!=='admin'||old)throw new Error('Import unavailable. Sign in as administrator and retry.')
+      const imported=prepareTransactionFeed(payload,rows,ids,now)
+      for(const row of imported.slice(1))write('transactions',row)
+      write('activity',{id:logId,userId:actor.id,userName:actor.name,action:'Imported local transaction feed',entityType:'transactions',entityId:ids[0],details:imported.length+' records imported; no external API used',remarks:'',timestamp:now,location:'Local browser',ip:'Not collected'})
+      return imported[0]
+    })
+    const [transactions,activity]=await Promise.all([idb.getAll('transactions'),idb.getAll('activity')])
+    setData(d=>({...d,transactions,activity}));broadcast('transactions');broadcast('activity')
+    return ids.length
+  },[currentUser,broadcast])
+
   const remove = useCallback(
     async (store, id, opts = {}) => {
       await idb.del(store, id)
@@ -373,7 +392,7 @@ export function DataProvider({ children }) {
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, commitCommunication, toast, toasts,
-    resetWorkspaceData, wipeAllData, importData, exportData
+    resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed
   }
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>

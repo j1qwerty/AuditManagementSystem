@@ -7,7 +7,7 @@ export function reportTransitions(report, grants) {
 export function transitionReport(report,next,actor,remarks,data,grants,now=new Date().toISOString()) {
  if(!reportTransitions(report,grants).includes(next))throw new Error('This report action is no longer available.')
  if(['Approved','Final','Draft'].includes(next)&&!remarks.trim())throw new Error('Remarks are required.')
- if(next==='Approved'&&report.generatedBy===actor.id)throw new Error('A different reviewer must approve this report.')
+ if(next==='Approved'&&(report.generatedBy===actor.id||report.lastEditedBy===actor.id))throw new Error('A different reviewer must approve this report.')
  const updated={...report,status:next,history:[...(report.history||[]),{action:next==='Draft'?'Returned for correction':'Marked '+next,by:actor.name,userId:actor.id,date:now,notes:remarks}]}
  if(next==='Approved')Object.assign(updated,{approvedBy:actor.name,approvedById:actor.id,approvedAt:now})
  if(next==='Draft')Object.assign(updated,{approvedBy:null,approvedById:null,approvedAt:null})
@@ -21,4 +21,13 @@ export function transitionReport(report,next,actor,remarks,data,grants,now=new D
 }
 export function eligibleIssuedReports(reports,auditId) {
  return reports.filter(r=>r.auditId===auditId&&r.status==='Final'&&r.snapshot?.version===1&&r.issuedAt)
+}
+
+// Returned reports use the same record; no second draft or loss of history.
+export function reviseReport(report, form, actor, now=new Date().toISOString()){
+  if(report.status!=='Draft')throw new Error('Only draft reports can be revised.')
+  if((report.version||1)!==form.version)throw new Error('Report changed. Reopen the draft.')
+  const title=String(form.title||'').trim(),summary=String(form.summary||'').trim()
+  if(!title)throw new Error('Enter a report title.')
+  return {...report,title,summary,version:(report.version||1)+1,lastEditedBy:actor.id,history:[...(report.history||[]),{action:'Draft revised',by:actor.name,userId:actor.id,date:now,notes:'Revision '+((report.version||1)+1)}]}
 }

@@ -1,3 +1,4 @@
+import { paraMetadata } from './tenderRules.js'
 // Shared amount and response rules; stored amounts are always rupees.
 export function lakhToRupees(value) {
   const n = value === '' || value == null ? 0 : Number(value)
@@ -10,7 +11,7 @@ export function findingForm(record) {
 }
 export function editFindingFields(record, form) {
   const {amount: obsolete, ...rest} = record
-  return {...rest,title:form.title.trim(),category:form.category,severity:form.severity,description:form.description,dueDate:form.dueDate,amountInvolved:lakhToRupees(form.amount)}
+  return {...rest,...paraMetadata(form),title:form.title.trim(),category:form.category,severity:form.severity,description:form.description,dueDate:form.dueDate,amountInvolved:lakhToRupees(form.amount)}
 }
 export function appendFindingResponse(record, actor, text, date = new Date().toISOString()) {
   if (['Closed','Resolved'].includes(record.status)) throw new Error('This finding is no longer open for responses. Refresh before continuing.')

@@ -83,3 +83,9 @@ src/
   lib/          config (.env), db (IndexedDB), seed, permissions (RBAC), ai (risk/anomalies), exporters
   pages/        one file per module + admin/ (Users, ActivityLog, Settings)
 ```
+
+## Local offline and tender extensions
+
+The production build includes a service worker that caches only the built static application shell. After the first successful HTTPS (or localhost) load, the same browser can reopen the app offline and work with its IndexedDB records. No personal or audit data is added to Cache Storage. Clearing site data or browser eviction can remove local content, so use complete backups. There is no cross-device synchronization or native mobile application. Development mode is not cached. See [tender traceability](../TENDER_REQUIREMENTS.md).
+
+Settings → Developer includes local JSON transaction exchange. It validates the whole batch before committing, and does not contact government APIs. The demo's SSO and notification gateways are not production integrations.
