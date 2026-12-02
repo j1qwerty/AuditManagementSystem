@@ -1,3 +1,4 @@
+import {evidenceFileIds} from './evidenceFiles.js'
 // Account records exported from the browser are metadata, never credentials.
 const USER_FIELDS = ['id','name','email','role','designation','departmentId','phone','status','avatarColor','joined','lastLogin']
 
@@ -111,7 +112,7 @@ export function parseWorkspaceBackup(input, storeNames) {
       assertFile(document.fileId,document.id)
       for (const revision of document.versions || []) assertFile(revision.fileId,document.id)
     }
-    for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {assertFile(evidence.fileId,audit.id);for(const version of evidence.versions||[])assertFile(version.fileId,audit.id)}
+    for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {for(const fileId of evidenceFileIds(evidence))assertFile(fileId,audit.id)}
     // Preserve historical identities and links even if an old workspace
     // already contains deleted records; don't manufacture missing entities.
     if (rows.users?.length && !rows.users.some(user=>user.role==='admin' && user.status==='Active')) throw new Error('The backup must contain an active administrator.')

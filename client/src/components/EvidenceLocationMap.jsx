@@ -1,8 +1,8 @@
 import {useState} from 'react'
 import {fmtDateTime} from '../lib/utils.js'
 import {evidenceMapUrls} from '../lib/evidenceMap.js'
-export default function EvidenceLocationMap({location,showDetails=false}){
- const [open,setOpen]=useState(false)
+export default function EvidenceLocationMap({location,showDetails=false,initialOpen=false}){
+ const [open,setOpen]=useState(initialOpen)
  const urls=evidenceMapUrls(location)
  if(!urls)return null
  return <div className={showDetails?"evidence-location mb-2":"mb-2"}>

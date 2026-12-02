@@ -1,3 +1,4 @@
+import {evidenceAttachments} from './evidenceFiles.js'
 export function auditTransition(audit, action, actor, remarks = '', now = new Date().toISOString(), grants = {}) {
   const steps={start:[['Planned','Scheduled'],'In Progress','execute','Fieldwork started'],submit:[['In Progress'],'Under Review','submit','Submitted for review'],approve:[['Under Review'],'Completed','approve','Audit approved'],reject:[['Under Review'],'In Progress','approve','Changes requested']}
   const step=steps[action]
@@ -24,7 +25,7 @@ export function reviewReadiness(audit){
  const issues=[]
  if(!audit.checklist?.length)issues.push('Add at least one checklist item.')
  else if(audit.checklist.some(c=>!['Completed','N/A'].includes(c.status)||(c.status==='N/A'&&!c.notes?.trim())))issues.push('Complete all checklist items or record an N/A reason.')
- if(!audit.evidence?.some(e=>e.fileId))issues.push('Upload at least one evidence attachment.')
+ if(!audit.evidence?.some(e=>evidenceAttachments(e).some(a=>a.fileId)))issues.push('Upload at least one evidence attachment.')
  if(!audit.workpapers?.length||audit.workpapers.some(w=>!['Reviewed','Approved'].includes(w.status)))issues.push('Add and review every work paper.')
  return issues
 }

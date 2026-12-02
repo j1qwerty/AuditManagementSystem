@@ -816,3 +816,15 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .evidence-location {padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);}
 .evidence-location-details {display:grid;gap:4px;margin-bottom:8px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
 .evidence-location .help {margin:6px 0 0;}
+
+/* Full-width evidence cards with independently managed file rows. */
+.evidence-card-list {display:grid;gap:14px;}
+.evidence-card-header {gap:12px;flex-wrap:wrap;}
+.evidence-files-table {overflow-x:auto;border:1px solid var(--border);border-radius:8px;}
+.evidence-files-table .table {min-width:760px;}
+.evidence-files-table td {vertical-align:top;}
+.evidence-files-table td:first-child {width:30%;}
+.evidence-files-table td:nth-child(2) {width:25%;}
+.evidence-files-table td:nth-child(3) {width:18%;}
+.evidence-filename,.evidence-remark {overflow-wrap:anywhere;white-space:pre-wrap;}
+.evidence-remark {margin:5px 0 0;}
