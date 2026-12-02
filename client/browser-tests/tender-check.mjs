@@ -13,7 +13,7 @@ try {
  const context=await browser.newContext({acceptDownloads:true,geolocation:{latitude:26.85,longitude:80.95,accuracy:25},permissions:['geolocation']})
  await context.route('https://www.openstreetmap.org/**',route=>route.fulfill({contentType:'text/html',body:'<p>Map test stub</p>'}))
  const errors=[]
- const login=async role=>{const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('.role-chip').filter({hasText:role}).click();await page.waitForURL('**/#/dashboard');return page}
+ const login=async role=>{const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('.role-chip').filter({hasText:role}).click();await page.waitForURL('**/#/dashboard');await page.getByText(/^Signed in as /).waitFor();return page}
  const admin=await login('System Administrator')
  const senior=await login('Senior Audit Officer')
  const route=async(page,path)=>{await page.goto(url+'/#'+path);await page.locator('.page-content').waitFor()}
