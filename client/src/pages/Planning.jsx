@@ -1,3 +1,4 @@
+import { AUDIT_MODES } from '../lib/tenderRules.js'
 // Audit Planning - annual plan, calendar, risk-based selection, resources.
 import { useMemo, useState, useEffect } from 'react'
 import { useData } from '../context/DataContext'
@@ -815,6 +816,7 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
   const [f, setF] = useState(() => ({
     title: audit ? audit.title : '',
     type: audit ? audit.type : 'Financial',
+    auditMode: audit?.auditMode || '',
     departmentId: audit ? audit.departmentId : (data.departments[0] || {}).id || '',
     priority: audit ? audit.priority : 'Medium',
     startDate: audit ? String(audit.startDate).slice(0, 10) : new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
@@ -866,6 +868,10 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
           </select>
         </div>
         <div className="field">
+          <label>Audit method</label>
+          <select className="select" value={f.auditMode} onChange={e=>set('auditMode',e.target.value)}><option value="">Not specified</option>{AUDIT_MODES.map(m=><option key={m}>{m}</option>)}</select>
+          <span className="help">Payment before or after examination, independent of audit type.</span>
+        </div><div className="field">
           <label>Department <span className="req">*</span></label>
           <select className="select" value={f.departmentId} onChange={(e) => set('departmentId', e.target.value)}>
             {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}

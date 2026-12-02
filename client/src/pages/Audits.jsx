@@ -1,3 +1,4 @@
+import { AUDIT_MODES } from '../lib/tenderRules.js'
 // Audits registry - searchable, filterable, sortable table of all engagements.
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
@@ -12,6 +13,7 @@ export default function Audits() {
   const [statusF, setStatusF] = useState(q0.get('status') || 'all')
   const [typeF, setTypeF] = useState(q0.get('type') || 'all')
   const [deptF, setDeptF] = useState('all')
+  const [methodF, setMethodF] = useState('all')
 
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
 
@@ -25,8 +27,9 @@ export default function Audits() {
           return a.status === statusF
         })
         .filter((a) => typeF === 'all' || a.type === typeF)
-        .filter((a) => deptF === 'all' || a.departmentId === deptF),
-    [data.audits, statusF, typeF, deptF]
+        .filter((a) => deptF === 'all' || a.departmentId === deptF)
+        .filter(a => methodF === 'all' || (a.auditMode || 'unspecified') === methodF),
+    [data.audits, statusF, typeF, deptF, methodF]
   )
 
   const counts = useMemo(() => ({
@@ -46,7 +49,7 @@ export default function Audits() {
         </div>
       )
     },
-    { key: 'type', label: 'Type', sortable: true, render: (a) => <TypeBadge t={a.type} /> },
+    { key: 'type', label: 'Type', sortable: true, render: (a) => <><TypeBadge t={a.type} /><div className="cell-sub">{a.auditMode || 'Not specified'}</div></> },
     {
       key: 'department', label: 'Department', sortable: true, sort: (a) => deptName(a.departmentId),
       render: (a) => <span style={{ color: 'var(--text-2)' }}>{deptName(a.departmentId)}</span>
@@ -105,6 +108,7 @@ export default function Audits() {
         filters={[
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, ...['Planned', 'Scheduled', 'In Progress', 'Under Review', 'Completed', 'Closed'].map((s) => ({ value: s, label: s })), { value: 'Upcoming', label: 'Upcoming (planned & scheduled)' }, { value: 'Completed+Closed', label: 'Completed or Closed' }] },
           { value: typeF, onChange: setTypeF, options: [{ value: 'all', label: 'All types' }, ...['Financial', 'Performance', 'Compliance', 'IT', 'Forensic'].map((t) => ({ value: t, label: t }))] },
+          { value: methodF, onChange: setMethodF, options: [{value:'all',label:'All methods'},...AUDIT_MODES.map(m=>({value:m,label:m})),{value:'unspecified',label:'Not specified'}] },
           { value: deptF, onChange: setDeptF, options: [{ value: 'all', label: 'All departments' }, ...data.departments.map((d) => ({ value: d.id, label: d.name }))] }
         ]}
         rowClick={(a) => navigate(`/audit/${a.id}`)}

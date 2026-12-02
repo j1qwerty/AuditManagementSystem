@@ -1,3 +1,4 @@
+import { FINDING_CATEGORIES, PARA_EXAMPLES } from '../lib/tenderRules.js'
 // Audit detail - the core workspace of the platform.
 // Tabs: Overview, Checklist, Evidence, Findings, Observations, Work Papers,
 // Review, Discussion. Every action is tracked in the audit timeline, the
@@ -270,6 +271,7 @@ function Overview({ audit, progress, dept, data, onGoto, canManage, mutate, toas
               ['Status', <Badge kind={audit.status}>{audit.status}</Badge>],
               ['Department', dept ? dept.name : '—'],
               ['Audit period', audit.auditPeriod],
+              ['Audit method', audit.auditMode || 'Not specified'],
               ['Start date', fmtDate(audit.startDate)],
               ['End date', fmtDate(audit.endDate)],
               ['Risk score', <span className="bold num">{audit.riskScore}<span className="muted">/100</span></span>],
@@ -936,8 +938,9 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
         <div className="field">
           <label>Category</label>
           <select className="select" value={f.category} onChange={(e) => set('category', e.target.value)}>
-            {['Procurement', 'Compliance', 'Financial Irregularity', 'Performance', 'Fraud', 'IT Security'].map((c) => <option key={c} value={c}>{c}</option>)}
+            {[...new Set([...FINDING_CATEGORIES,f.category])].map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
+          {PARA_EXAMPLES[f.category] && <span className="help">{PARA_EXAMPLES[f.category]}</span>}
         </div>
         <div className="field">
           <label>Severity</label>

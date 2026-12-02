@@ -1,3 +1,4 @@
+import { recordMetadata } from '../lib/tenderRules.js'
 // Document Repository - central store with version control, preview, sharing
 // and full-text search. Supports PDF, images, text, Word and Excel/CSV files.
 import { useMemo, useState } from 'react'
@@ -67,7 +68,7 @@ export default function Documents() {
       const actor=requireAction(rows,currentUser.id,'document.upload')
       if(actor.role==='coordinator'&&departmentId&&departmentId!==actor.departmentId)throw new Error('Choose your own department.')
       write('files',{id:fileId,name:file.name||name,blob:file})
-      return {id,name:name.trim(),category,departmentId:departmentId||null,ownerId:actor.id,ownerName:actor.name,accessPolicy:'restricted',tags:tags?tags.split(',').map(t=>t.trim()).filter(Boolean):[],size:file.size,type:file.type,uploadedAt:now,versions:[{v:1,uploadedAt:now,by:actor.name,size:file.size,fileId,name:file.name||name,type:file.type,note:'Initial upload'}],sharedWith:[],description:description||'',fileId}
+      return {id,...recordMetadata(form),name:name.trim(),category,departmentId:departmentId||null,ownerId:actor.id,ownerName:actor.name,accessPolicy:'restricted',tags:tags?tags.split(',').map(t=>t.trim()).filter(Boolean):[],size:file.size,type:file.type,uploadedAt:now,versions:[{v:1,uploadedAt:now,by:actor.name,size:file.size,fileId,name:file.name||name,type:file.type,note:'Initial upload'}],sharedWith:[],description:description||'',fileId}
     },{logAction:'Uploaded document',logDetail:name})
     setUploadOpen(false);toast('Document uploaded')
   })
@@ -105,6 +106,7 @@ export default function Documents() {
   const deleteDoc=()=>run(async()=>{
     await guardedRecord('documents',confirmDel.id,stores,(old,rows,write)=>{
       authorize(rows,old,'delete','document.delete')
+      if(old.permanentRetention || (old.retentionUntil && old.retentionUntil >= new Date().toISOString().slice(0,10))) throw new Error('This document has an active retention designation. Review the approved records policy before deletion.')
       for(const id of fileIds(old))if(!fileReferenced(id,rows.documents.filter(d=>d.id!==old.id),rows.audits))write('files',id,'delete')
       return null
     },{logAction:'Deleted document',logDetail:confirmDel.name})
@@ -114,7 +116,7 @@ export default function Documents() {
     await guardedRecord('documents',editDoc.id,['users','rolePermissions'],(old,rows)=>{
       const actor=authorize(rows,old,'edit','document.upload')
       if(actor.role==='coordinator'&&form.departmentId&&form.departmentId!==actor.departmentId)throw new Error('Choose your own department.')
-      return {...old,name:form.name.trim(),category:form.category,departmentId:form.departmentId||null,description:form.description,tags:form.tags.split(',').map(t=>t.trim()).filter(Boolean)}
+      return {...old,...recordMetadata(form),name:form.name.trim(),category:form.category,departmentId:form.departmentId||null,description:form.description,tags:form.tags.split(',').map(t=>t.trim()).filter(Boolean)}
     },{logAction:'Updated document',logDetail:form.name})
     setEditDoc(null);toast('Document details updated')
   })
@@ -153,7 +155,7 @@ export default function Documents() {
                   <span className="tag" style={{ background: KIND_META[k].soft, color: KIND_META[k].color, borderColor: 'transparent', fontWeight: 800 }}>{KIND_META[k].label}</span>
                   <div style={{ minWidth: 0 }}>
                     <div className="cell-strong ellipsis" style={{ maxWidth: 280 }} title={d.name}>{d.name}</div>
-                    <div className="cell-sub">{d.category}{d.tags.length ? ` · ${d.tags.slice(0, 3).join(', ')}` : ''}</div>
+                    <div className="cell-sub">{d.category}{d.recordReference ? ' · '+d.recordReference : ''}{d.tags.length ? ` · ${d.tags.slice(0, 3).join(', ')}` : ''}</div>
                   </div>
                 </div>
               )
@@ -199,7 +201,7 @@ export default function Documents() {
             )
           }
         ]}
-        searchKeys={['name', 'category', 'ownerName', (d) => d.tags.join(' '), (d) => deptName(d.departmentId)]}
+        searchKeys={['name', 'category', 'ownerName','recordReference','physicalReference', (d) => d.tags.join(' '), (d) => deptName(d.departmentId)]}
         searchPlaceholder="Search documents, tags, owners…"
         filters={[
           { value: catF, onChange: setCatF, options: [{ value: 'all', label: 'All categories' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))] },
@@ -285,6 +287,10 @@ function UploadModal({ onClose, onSave, data, busy }) {
           <label>Tags (comma separated)</label>
           <input className="input" value={f.tags} onChange={(e) => set('tags', e.target.value)} placeholder="e.g. tender, PWD, FY 2025-26" />
         </div>
+        <div className="field span-all"><label>Record / file reference</label><input className="input" value={f.recordReference||''} onChange={e=>set('recordReference',e.target.value)} placeholder="File number, year or audit report reference"/></div>
+        <div className="field span-all"><label>Physical record location</label><input className="input" value={f.physicalReference||''} onChange={e=>set('physicalReference',e.target.value)} placeholder="Record room, rack, shelf, file"/></div>
+        <div className="field"><label>Retain until (optional)</label><input type="date" className="input" value={f.retentionUntil||''} disabled={!!f.permanentRetention} onChange={e=>set('retentionUntil',e.target.value)}/></div>
+        <div className="field"><label><input type="checkbox" checked={!!f.permanentRetention} onChange={e=>set('permanentRetention',e.target.checked)}/> Permanent retention</label><span className="help">Use the department-approved retention policy.</span></div>
         <div className="field span-all">
           <label>Description</label>
           <textarea className="textarea wide" value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="What this document contains and who should use it…" />
@@ -335,7 +341,7 @@ function VersionModal({ doc, onClose, onSave, busy }) {
 function EditModal({ doc, data, onClose, onSave }) {
   const [f, setF] = useState({
     name: doc.name, category: doc.category, departmentId: doc.departmentId || '',
-    description: doc.description, tags: doc.tags.join(', ')
+    description: doc.description, tags: doc.tags.join(', '), physicalReference:doc.physicalReference||'',recordReference:doc.recordReference||'',retentionUntil:doc.retentionUntil||'',permanentRetention:!!doc.permanentRetention
   })
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   return (
@@ -370,6 +376,10 @@ function EditModal({ doc, data, onClose, onSave }) {
           <label>Tags</label>
           <input className="input" value={f.tags} onChange={(e) => set('tags', e.target.value)} />
         </div>
+        <div className="field span-all"><label>Record / file reference</label><input className="input" value={f.recordReference||''} onChange={e=>set('recordReference',e.target.value)} placeholder="File number, year or audit report reference"/></div>
+        <div className="field span-all"><label>Physical record location</label><input className="input" value={f.physicalReference||''} onChange={e=>set('physicalReference',e.target.value)} placeholder="Record room, rack, shelf, file"/></div>
+        <div className="field"><label>Retain until (optional)</label><input type="date" className="input" value={f.retentionUntil||''} disabled={!!f.permanentRetention} onChange={e=>set('retentionUntil',e.target.value)}/></div>
+        <div className="field"><label><input type="checkbox" checked={!!f.permanentRetention} onChange={e=>set('permanentRetention',e.target.checked)}/> Permanent retention</label><span className="help">Use the department-approved retention policy.</span></div>
         <div className="field span-all">
           <label>Description</label>
           <textarea className="textarea wide" value={f.description} onChange={(e) => set('description', e.target.value)} />

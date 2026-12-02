@@ -1,3 +1,4 @@
+import { FINDING_CATEGORIES } from '../lib/tenderRules.js'
 // Findings registry - all findings across audits with full lifecycle actions.
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
@@ -9,7 +10,7 @@ import { fmtDate, fmtDateTime, fmtINR, daysFromNow } from '../lib/utils'
 import { requireAction } from '../lib/planningRules.js'
 import { dispatchComms } from '../lib/comms'
 
-const CATEGORIES = ['Procurement', 'Compliance', 'Financial Irregularity', 'Performance', 'Fraud', 'IT Security']
+const CATEGORIES = FINDING_CATEGORIES
 const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed']
 
 export default function Findings() {
@@ -161,7 +162,7 @@ export default function Findings() {
         filters={[
           { value: sevF, onChange: setSevF, options: [{ value: 'all', label: 'All severities' }, ...['Critical', 'High', 'Medium', 'Low'].map((s) => ({ value: s, label: s }))] },
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, ...STATUSES.map((s) => ({ value: s, label: s })), { value: '__open', label: 'Open (unresolved)' }, { value: '__overdue', label: 'Overdue' }, { value: 'Resolved+Closed', label: 'Resolved or Closed' }] },
-          { value: catF, onChange: setCatF, options: [{ value: 'all', label: 'All categories' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))] },
+          { value: catF, onChange: setCatF, options: [{ value: 'all', label: 'All categories' }, ...[...new Set([...CATEGORIES,...data.findings.map(f=>f.category).filter(Boolean)])].map((c) => ({ value: c, label: c }))] },
           { value: deptF, onChange: setDeptF, options: [{ value: 'all', label: 'All departments' }, ...data.departments.map((d) => ({ value: d.id, label: d.name }))] }
         ]}
         rowClick={(f) => setView(f)}
