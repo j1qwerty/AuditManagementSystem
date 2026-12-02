@@ -33,7 +33,7 @@ export default function ReportSignature({report,currentUser,can,guardedRecord,on
    </div>
    {existing&&<p className="small" style={{overflowWrap:'anywhere'}}>Certificate SHA-256: {existing.fingerprint}</p>}
    {allowed&&<div className="mt-2">
-    <p className="small">1. Download the payload. 2. Sign the exact file using your RSA DSC token and its PKCS#11 driver. 3. Import the public certificate and raw signature below. See the DSC setup guide. Never upload a private key or PIN.</p>
+    <p className="small">1. Download the payload. 2. Sign the exact file using your RSA DSC token and its PKCS#11 driver. 3. Import the public certificate and raw signature below. See the DSC setup guide in the repository (DSC_SETUP.md). Never upload a private key or PIN.</p>
     <div className="field"><label htmlFor="dsc-cert">Public X.509 certificate (PEM or DER)</label><input id="dsc-cert" type="file" accept=".cer,.crt,.der,.pem" disabled={busy} onChange={e=>setCertificate(e.target.files[0]||null)}/></div>
     <div className="field"><label htmlFor="dsc-signature">Raw signature (.sig)</label><input id="dsc-signature" type="file" accept=".sig,.bin" disabled={busy} onChange={e=>setSignature(e.target.files[0]||null)}/></div>
     <button className="btn btn-primary" disabled={busy||!certificate||!signature} onClick={attach}>Verify and attach signature</button>

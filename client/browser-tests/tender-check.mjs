@@ -8,6 +8,7 @@ try {
  for(let i=0;;i++){try{if((await fetch(url)).ok)break}catch{}if(i>=100)throw Error('Vite failed to start');await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch({headless:true})
  const context=await browser.newContext({acceptDownloads:true,geolocation:{latitude:26.85,longitude:80.95,accuracy:25},permissions:['geolocation']})
+ await context.route('https://www.openstreetmap.org/**',route=>route.fulfill({contentType:'text/html',body:'<p>Map test stub</p>'}))
  const errors=[]
  const login=async role=>{const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('.role-chip').filter({hasText:role}).click();await page.waitForURL('**/#/dashboard');return page}
  const admin=await login('System Administrator')
@@ -83,11 +84,17 @@ try {
  await button(admin,'+ Upload Evidence').click()
  await button(admin,'Capture current location').click()
  await modal(admin).getByText('26.85000, 80.95000',{exact:false}).waitFor()
+ assert.equal(await modal(admin).locator('iframe[title="Evidence location on OpenStreetMap"]').count(),0)
+ await modal(admin).getByRole('button',{name:'View location map'}).click()
+ assert.match(await modal(admin).locator('iframe[title="Evidence location on OpenStreetMap"]').getAttribute('src'),/marker=26.85%2C80.95/)
+ await modal(admin).getByRole('button',{name:'Hide location map'}).click()
  await field(admin,'Evidence name').fill('Tender test evidence')
  await modal(admin).locator('input[type=file]').setInputFiles({name:'evidence.txt',mimeType:'text/plain',buffer:Buffer.from('Tender evidence')})
  await button(admin,'Upload to Evidence Store').click()
  await admin.getByText('Tender test evidence',{exact:true}).waitFor()
  assert.equal((await get(admin,'audits',audit.id)).evidence[0].location.latitude,26.85)
+ await admin.locator('.demo-evidence-row').filter({hasText:'Tender test evidence'}).getByRole('button',{name:'View location map'}).click()
+ assert.match(await admin.locator('iframe[title="Evidence location on OpenStreetMap"]').getAttribute('src'),/marker=26.85%2C80.95/)
  await route(admin,'/documents')
  await button(admin,'+ Upload Document').click()
  await modal(admin).locator('input[type=file]').setInputFiles({name:'tender-test-document.txt',mimeType:'text/plain',buffer:Buffer.from('Tender document')})
