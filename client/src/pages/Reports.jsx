@@ -126,6 +126,7 @@ export default function Reports() {
                   <div style={{ maxWidth: 320 }}>
                     <div className="cell-strong ellipsis" title={r.title}>{r.title}</div>
                     <div className="cell-sub">{r.templateName} · v{r.version} · {deptName(r.departmentId)}</div>
+                    {r.status==='Final'&&<div className="cell-sub">{r.digitalSignature?'Detached signature attached (trust not checked)':'Unsigned'}</div>}
                   </div>
                 )
               },

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 const url='http://127.0.0.1:4176'
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4176','--strictPort'],{stdio:'inherit'})
-let browser
+let browser, signingDir
 try {
  for(let i=0;;i++){try{if((await fetch(url)).ok)break}catch{}if(i>=100)throw Error('Vite failed to start');await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch({headless:true})
@@ -140,6 +143,45 @@ try {
  await admin.locator('.page-content').waitFor()
  const report=(await all(admin,'reports')).find(r=>r.title==='Tender test revised report')
  assert.equal(report.version,2)
+ // Exercise the actual review and issuance controls, then sign the downloaded
+ // payload with an ephemeral OpenSSL key (no hardware or production CA).
+ await route(admin,'/reports?report='+report.id)
+ await button(admin,'➤ Send for Review').click()
+ await button(admin,'Confirm').click()
+ await admin.getByText('Report marked In Review',{exact:true}).waitFor()
+ const director=await login('Audit Director')
+ await route(director,'/reports?report='+report.id)
+ await button(director,'✓ Approve').click()
+ await modal(director).locator('textarea').fill('Independent test approval')
+ await button(director,'Confirm').click()
+ await director.getByText('Report marked Approved',{exact:true}).waitFor()
+ await route(admin,'/reports?report='+report.id)
+ await button(admin,'✓ Mark Final & Issue').click()
+ await modal(admin).locator('textarea').fill('Test issue')
+ await button(admin,'Confirm').click()
+ await admin.getByText('Report marked Final',{exact:true}).waitFor()
+ await route(admin,'/reports?report='+report.id)
+ await button(admin,'Download signing payload').waitFor()
+ signingDir=mkdtempSync(join(tmpdir(),'ams-browser-sign-'))
+ const payloadDownload=admin.waitForEvent('download')
+ await button(admin,'Download signing payload').click()
+ await (await payloadDownload).saveAs(join(signingDir,'payload.json'))
+ const openssl=(...args)=>execFileSync('openssl',args,{cwd:signingDir,stdio:'ignore'})
+ openssl('req','-x509','-newkey','rsa:2048','-nodes','-keyout','key.pem','-out','cert.pem','-subj','/CN=Browser test only','-days','1')
+ openssl('dgst','-sha256','-sign','key.pem','-out','report.sig','payload.json')
+ await admin.getByLabel('Public X.509 certificate (PEM or DER)',{exact:true}).setInputFiles(join(signingDir,'cert.pem'))
+ const bad=readFileSync(join(signingDir,'report.sig'));bad[0]^=1
+ await admin.getByLabel('Raw signature (.sig)',{exact:true}).setInputFiles({name:'bad.sig',mimeType:'application/octet-stream',buffer:bad})
+ await button(admin,'Verify and attach signature').click()
+ await admin.getByText('Signature does not match this report and certificate. Nothing was saved.',{exact:true}).waitFor()
+ assert.equal((await get(admin,'reports',report.id)).digitalSignature,undefined)
+ await admin.getByLabel('Raw signature (.sig)',{exact:true}).setInputFiles(join(signingDir,'report.sig'))
+ await button(admin,'Verify and attach signature').click()
+ await admin.getByText('Signature attached',{exact:true}).waitFor()
+ assert.ok((await get(admin,'reports',report.id)).digitalSignature.fingerprint)
+ await admin.reload()
+ await button(admin,'Verify signature').click()
+ await admin.getByText('Cryptographic signature matches · certificate trust not verified.',{exact:true}).waitFor()
  assert.deepEqual(errors,[])
  console.log('Tender UI checks passed: unit, multi-officer study lifecycle, planning, checklist assignment, location evidence, retention/archive, draft revision and XLSX download.')
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();server.kill();if(signingDir)rmSync(signingDir,{recursive:true,force:true})}
