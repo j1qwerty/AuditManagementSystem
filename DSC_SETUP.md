@@ -13,6 +13,11 @@ The browser cannot directly access arbitrary USB DSC middleware. The app support
    pkcs11-tool --module "PATH_TO_VENDOR_MODULE" --login --sign --id KEY_ID --mechanism SHA256-RSA-PKCS --input-file report-ID-v1.payload.json --output-file report.sig
    ```
    Enter the PIN only in the vendor/tool prompt. Never place the PIN in a script or upload it. Requires an RSA token supporting SHA256-RSA-PKCS and a key of at least 2048 bits. Use actual downloaded filename, IDs and module path.
+   Alternatively, run the included local DSC helper from the repository root:
+   ```sh
+   node client/scripts/sign-dsc.mjs "report-ID-v1.payload.json" "PATH_TO_VENDOR_MODULE" KEY_ID CERT_ID "new-signature-output"
+   ```
+   It reads the public certificate, invokes the token signing operation, and verifies the resulting signature before producing the two import files. The output directory must not already exist. It uses the interactive token PIN prompt and opens no local network port. Some vendor tokens require login even to read certificates; in that case use the manual commands above.
 3. Import signer.der and report.sig in the report's Digital signature panel and select Verify and attach signature.
 4. Reopen the report and select Verify signature to check the current frozen record. Download the signature record and payload for independent verification. The record contains base64 raw signature and DER certificate, SHA-256 certificate fingerprint, and local attachment metadata.
 
