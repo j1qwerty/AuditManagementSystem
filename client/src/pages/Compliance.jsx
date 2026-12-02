@@ -1,3 +1,5 @@
+import { ComplianceResponsePanel, ResolutionForm } from '../components/ParaFollowup'
+import { resolveCompliance } from '../lib/paraRules.js'
 // Compliance Tracking - observation follow-up with reminders, escalations
 // (level selection) and resolution with remarks.
 // Reminders & escalations require a remark and let the sender pick recipients
@@ -16,7 +18,7 @@ import { dispatchComms, visibleCommsLogs } from '../lib/comms'
 import { canModule } from '../lib/permissions'
 
 export default function Compliance() {
-  const { data, save, notify, sendEmail, commitCommunication, currentUser, can, toast } = useData()
+  const { data, save, guardedRecord, notify, sendEmail, commitCommunication, currentUser, can, toast } = useData()
   const [tab, setTab] = useTabMemory('open')
   const [deptF, setDeptF] = useState('all')
   const [statusF, setStatusF] = useState('all')
@@ -52,9 +54,10 @@ export default function Compliance() {
   const stats = useMemo(() => {
     const total = data.observations.length
     const resolved = data.observations.filter((o) => o.status === 'Resolved').length
+    const verified = data.observations.filter(o=>o.complianceStatus==='Compliant'&&o.status==='Resolved').length
     const overdue = data.observations.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0).length
     const escalated = data.observations.filter((o) => o.status === 'Escalated').length
-    return { total, resolved, overdue, escalated, rate: total ? Math.round((resolved / total) * 100) : 0 }
+    return { total, resolved, overdue, escalated, rate: total ? Math.round((verified / total) * 100) : 0, verified }
   }, [data.observations])
 
   // communication log - every reminder / escalation the user may see (not just
@@ -79,15 +82,8 @@ export default function Compliance() {
     setEscalateO(null);setView(updated);setAltDept('');toast('Escalation recorded and notices delivered locally')
   }
 
-  const doResolve = async () => {
-    const upd = {
-      ...resolveO, status: 'Resolved', resolvedAt: new Date().toISOString(), resolutionNote: resolveNote,
-      history: [...(resolveO.history || []), { date: new Date().toISOString(), event: `Resolved by ${currentUser.name} — ${resolveNote}` }]
-    }
-    await save('observations', upd, { logAction: 'Resolved observation', logDetail: `${upd.title} — ${resolveNote}`, logRemarks: resolveNote })
-    await notify([...caoIds, ((coordinatorFor(upd) || {}).id)].filter(Boolean), 'Compliance', `Observation resolved — ${upd.title}`, resolveNote, '#/compliance', resolveNote)
-    setResolveO(null); setView(null); setResolveNote('')
-    toast('Observation resolved')
+  const doResolve=async(form)=>{
+    try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setView(upd);toast('Observation resolved');await notify([...caoIds,coordinatorFor(upd)?.id].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
   }
 
   const tabs = hasCompliance
@@ -118,7 +114,7 @@ export default function Compliance() {
           <StatCard label="Open" value={stats.total - stats.resolved} strip="#d97706" onClick={() => { setTab('open'); setOverdueOnly(false) }} foot="awaiting compliance" />
           <StatCard label="Overdue" value={stats.overdue} strip="#e0364f" onClick={() => { setTab('open'); setOverdueOnly(true) }} foot="past due date" />
           <StatCard label="Escalated" value={stats.escalated} strip="#cc004e" onClick={() => { setTab('escalated'); setOverdueOnly(false) }} foot="at department / board level" />
-          <StatCard label="Compliance Rate" value={`${stats.rate}%`} strip="#0f9d6e" foot={`${stats.resolved} resolved`} />
+          <StatCard label="Verified Compliance" value={`${stats.rate}%`} strip="#0f9d6e" foot={`${stats.verified} verified compliant`} />
         </div>
       )}
 
@@ -217,6 +213,7 @@ export default function Compliance() {
             <div className="mb-3">
               <CommsHistory logs={obsLogs(view)} users={data.users} />
             </div>
+            <ComplianceResponsePanel key={view.id} id={view.id}/>
             <SectionTitle>Follow-up History</SectionTitle>
             <div className="timeline">
               {(view.history || []).map((h, i) => (
@@ -277,18 +274,10 @@ export default function Compliance() {
       {/* resolve modal */}
       <Modal
         open={!!resolveO} onClose={() => setResolveO(null)} title="Resolve Observation" sub={resolveO ? resolveO.title : ''}
-        footer={
-          <>
-            <div style={{ flex: 1, marginRight: 10 }}>
-              <textarea className="textarea" value={resolveNote} onChange={(e) => setResolveNote(e.target.value)} placeholder="Resolution note (required) — verified compliance position, certificates checked…" />
-            </div>
-            <button className="btn btn-success" disabled={!resolveNote.trim()} onClick={doResolve}>Resolve</button>
-          </>
-        }
+        footer={null}
       >
-        <p className="muted small" style={{ margin: 0 }}>
-          The resolution note is recorded in the follow-up history, the activity trail and sent with the notification to reviewers.
-        </p>
+        {resolveO&&<ResolutionForm key={resolveO.id} onResolve={doResolve}/>}
+
       </Modal>
     </div>
   )

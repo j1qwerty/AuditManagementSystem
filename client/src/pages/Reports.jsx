@@ -1,3 +1,5 @@
+import { requireAction } from '../lib/planningRules.js'
+import { assertScope } from '../lib/scopeRules.js'
 // Reports - report registry with draft → review → approve → final workflow,
 // template management with basic customisation, and PDF/Word/CSV export.
 import { useMemo, useState, useEffect } from 'react'
@@ -7,18 +9,20 @@ import {
   Badge, DataTable, PageHead, Modal, Tabs, StatCard, ConfirmDialog, InfoTip, Empty, SectionTitle, IconActionMenu, MenuButton, PrintButton
 } from '../components/ui'
 import { uid, fmtDate, fmtDateTime } from '../lib/utils'
-import { printDocument, exportWord } from '../lib/exporters'
+import { printDocument, exportWord, exportXLSX } from '../lib/exporters'
 import { buildReportBody } from '../lib/reportBody'
-import { transitionReport } from '../lib/reportWorkflow.js'
+import { transitionReport, reviseReport } from '../lib/reportWorkflow.js'
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text'
 
 const STATUS_FLOW = ['Draft', 'In Review', 'Approved', 'Final']
 
 export default function Reports() {
-  const { data, save, updateRecord, remove, currentUser, notify, can, toast } = useData()
+  const { data, save, updateRecord, guardedRecord, remove, currentUser, notify, can, toast } = useData()
   const [tab, setTab] = useTabMemory('reports')
   const [generateOpen, setGenerateOpen] = useState(getQuery().get('tab') === 'generate')
   const [viewReport, setViewReport] = useState(null)
+  const [revision,setRevision]=useState(null)
+  const [revisionBusy,setRevisionBusy]=useState(false)
   const [viewTemplate, setViewTemplate] = useState(null)
   const [editTemplate, setEditTemplate] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
@@ -77,6 +81,19 @@ export default function Reports() {
   const exportPdf = (r) => printDocument(r.title, reportBody(r))
   const exportDoc = (r) => exportWord(r.title.replace(/[^\w -]/g, ''), r.title, reportBody(r))
 
+  const exportExcel = r => {
+    const html = new DOMParser().parseFromString(reportBody(r), 'text/html')
+    const rows=[]
+    for(const node of html.body.querySelectorAll('h1,h2,p,li,tr,.meta,.box')) {
+      if(node.closest('tr') && node.tagName!=='TR')continue
+      if(node.tagName==='TR')rows.push([...node.cells].map(cell=>cell.textContent.trim()))
+      else rows.push([node.textContent.trim()])
+    }
+    const width=Math.max(1,...rows.map(row=>row.length))
+    exportXLSX('audit-report-'+r.id,rows,Array.from({length:width},(_,i)=>i===0?'Report content':'Column '+(i+1)),'Audit report')
+  }
+  const saveRevision=async()=>{if(revisionBusy)return;setRevisionBusy(true);try{const updated=await guardedRecord('reports',revision.id,['users','rolePermissions'],(old,rows)=>{const actor=requireAction(rows,currentUser.id,'report.create');if(!old)throw new Error('Report not found.');assertScope(actor,old);return reviseReport(old,revision,actor)},{logAction:'Revised report draft',logDetail:revision.title});setRevision(null);setViewReport(updated);toast('Draft revised')}catch(e){toast(e.message,'error')}finally{setRevisionBusy(false)}}
+
   const tabs = [
     { key: 'reports', label: 'Reports', count: data.reports.length },
     { key: 'templates', label: 'Templates', count: data.templates.length }
@@ -123,7 +140,8 @@ export default function Reports() {
                       title={`Download “${r.title}” — choose format`}
                       items={[
                         { label: 'PDF (print / save)', icon: <DocumentTextIcon size={15} />, onClick: () => exportPdf(r) },
-                        { label: 'Word (.doc)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(r) }
+                        { label: 'Word (.doc)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(r) },
+                        { label: 'Excel (.xlsx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportExcel(r) }
                       ]}
                     />
                     {can('report.create') && r.status === 'Draft' && <button className="btn-icon" title="Send for review" onClick={() => { setStatusChange({ report: r, newStatus: 'In Review' }); setRemarks('') }}>➤</button>}
@@ -220,9 +238,11 @@ export default function Reports() {
                 drop="up"
                 items={[
                   { label: 'PDF (print / save)', icon: <DocumentTextIcon size={15} />, onClick: () => exportPdf(viewReport) },
-                  { label: 'Word (.doc)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(viewReport) }
+                  { label: 'Word (.doc)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(viewReport) },
+                  { label: 'Excel (.xlsx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportExcel(viewReport) }
                 ]}
               />
+              {can('report.create')&&viewReport.status==='Draft'&&<button className="btn btn-secondary" onClick={()=>setRevision({id:viewReport.id,title:viewReport.title,summary:viewReport.summary||'',version:viewReport.version||1})}>Edit / revise draft</button>}
               {can('report.create') && viewReport.status === 'Draft' && <button className="btn btn-secondary" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'In Review' }); setRemarks('') }}>➤ Send for Review</button>}
               {can('report.approve') && viewReport.status === 'In Review' && <button className="btn btn-secondary" onClick={()=>{setStatusChange({report:viewReport,newStatus:'Draft'});setRemarks('')}}>Return for Correction</button>}
               {can('report.approve') && viewReport.status === 'In Review' && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Approved' }); setRemarks('') }}>✓ Approve</button>}
@@ -231,6 +251,8 @@ export default function Reports() {
           </div>
         )}
       </Modal>
+
+      {revision&&<Modal open title="Revise draft report" onClose={()=>!revisionBusy&&setRevision(null)} footer={<><button className="btn btn-secondary" disabled={revisionBusy} onClick={()=>setRevision(null)}>Cancel</button><button className="btn btn-primary" disabled={revisionBusy||!revision.title.trim()} onClick={saveRevision}>Save revision</button></>}><div className="field"><label htmlFor="revision-title">Title</label><input id="revision-title" className="input" value={revision.title} onChange={e=>setRevision(v=>({...v,title:e.target.value}))}/></div><div className="field"><label htmlFor="revision-summary">Summary / corrections</label><textarea id="revision-summary" className="textarea" rows={6} value={revision.summary} onChange={e=>setRevision(v=>({...v,summary:e.target.value}))}/></div></Modal>}
 
       {/* status change */}
       <Modal

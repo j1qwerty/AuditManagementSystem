@@ -65,8 +65,8 @@ function decodeFile(file) {
 }
 const ARRAY_FIELDS = {
   audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
-  departments:['units'],documents:['versions','sharedWith','tags'],
-  findings:['responses'],observations:['history'],templates:['sections'],
+  departments:['units','systemStudies'],documents:['versions','sharedWith','tags'],
+  findings:['responses','recoveries'],observations:['history','departmentResponses'],templates:['sections'],
   teams:['memberIds'],messages:['to','readBy'],notifications:['readBy'],rolePermissions:['actions']
 }
 const REQUIRED_STRINGS = {

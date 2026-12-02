@@ -1,3 +1,4 @@
+import { RecoveryPanel } from '../components/ParaFollowup'
 import { FINDING_CATEGORIES } from '../lib/tenderRules.js'
 // Findings registry - all findings across audits with full lifecycle actions.
 import { useMemo, useState } from 'react'
@@ -188,6 +189,7 @@ export default function Findings() {
               <div><span className="muted tiny">LINKED OBSERVATION</span><div className="small bold">{(() => { const o = data.observations.find((x) => x.findingId === view.id); return o ? <EscalationBadge level={o.escalationLevel} /> : '—' })()}</div></div>
               <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</div></div>
             </div>
+            <RecoveryPanel key={view.id} id={view.id}/>
             <SectionTitle>Responses & History</SectionTitle>
             <div className="timeline">
               {(view.responses || []).length === 0 && <div className="muted small mb-2">No responses yet.</div>}

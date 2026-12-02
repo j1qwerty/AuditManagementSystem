@@ -1,3 +1,5 @@
+import { RecoveryPanel, ComplianceResponsePanel, ResolutionForm } from '../components/ParaFollowup'
+import { resolveCompliance } from '../lib/paraRules.js'
 import { FINDING_CATEGORIES, PARA_EXAMPLES } from '../lib/tenderRules.js'
 // Audit detail - the core workspace of the platform.
 // Tabs: Overview, Checklist, Evidence, Findings, Observations, Work Papers,
@@ -858,6 +860,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div><span className="muted tiny">RESPONSE DUE</span><div className="small bold">{fmtDate(viewF.dueDate)}</div></div>
               <div><span className="muted tiny">DEPARTMENT</span><div className="small bold">{(data.departments.find((d) => d.id === viewF.departmentId) || {}).name || '—'}</div></div>
             </div>
+            <RecoveryPanel key={viewF.id} id={viewF.id}/>
             <SectionTitle>Department Responses & Action History</SectionTitle>
             {(viewF.responses || []).length === 0 && <div className="muted small">No responses yet.</div>}
             <div className="timeline">
@@ -969,6 +972,7 @@ function FindingModal({ open, onClose, onSave, audit, initial }) {
 /* Observations                                                              */
 /* ======================================================================== */
 function ObservationsTab({ audit, observations, findings, data, canUpdate, canResolve, canEscalate, canRemind, save, notify, sendEmail, commitCommunication, currentUser, coordinatorId, caoIds, directorIds, toast, logActivity, commsLogs }) {
+  const {guardedRecord}=useData()
   const [showAdd, setShowAdd] = useState(false)
   const [viewO, setViewO] = useState(null)
   const [remindO, setRemindO] = useState(null)
@@ -1003,16 +1007,8 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
     setEscalateO(null);setViewO(updated);setAltDept('');toast('Escalation recorded and notices delivered locally')
   }
 
-  const doResolve = async (note) => {
-    const upd = {
-      ...resolveO,
-      status: 'Resolved', resolvedAt: new Date().toISOString(), resolutionNote: note,
-      history: [...(resolveO.history || []), { date: new Date().toISOString(), event: `Resolved by ${currentUser.name} — ${note}` }]
-    }
-    await save('observations', upd, { logAction: 'Resolved observation', logDetail: `${upd.title} — ${note}`, logRemarks: note })
-    await notify([...caoIds, coordinatorId].filter(Boolean), 'Compliance', `Observation resolved — ${upd.title}`, note, '#/compliance', note)
-    setResolveO(null)
-    toast('Observation resolved')
+  const doResolve=async(form)=>{
+    try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setViewO(upd);toast('Observation resolved');await notify([...caoIds,coordinatorId].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
   }
 
   const obsLogs = (o) => (commsLogs || []).filter((l) => l.contextType === 'Observation' && l.contextId === o.id)
@@ -1090,6 +1086,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
             <div className="mb-3">
               <CommsHistory logs={obsLogs(viewO)} users={data.users} />
             </div>
+            <ComplianceResponsePanel key={viewO.id} id={viewO.id}/>
             <SectionTitle>Follow-up History</SectionTitle>
             <div className="timeline">
               {(viewO.history || []).map((h, i) => (
@@ -1148,25 +1145,14 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
       {/* resolve */}
       <Modal
         open={!!resolveO} onClose={() => setResolveO(null)} title="Resolve Observation" sub={resolveO ? `${resolveO.title} — verified compliance position required` : ''}
-        footer={<ConfirmResolve onResolve={doResolve} />}
+        footer={null}
       >
         <p className="muted small" style={{ margin: 0 }}>
           The resolution note is recorded in the follow-up history, the activity trail and sent to reviewers with the notification.
         </p>
+        {resolveO&&<ResolutionForm key={resolveO.id} onResolve={doResolve}/>}
       </Modal>
     </div>
-  )
-}
-
-function ConfirmResolve({ onResolve }) {
-  const [note, setNote] = useState('')
-  return (
-    <>
-      <div style={{ flex: 1, marginRight: 10 }}>
-        <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note (required) — verified compliance position…" />
-      </div>
-      <button className="btn btn-success" disabled={!note.trim()} onClick={() => onResolve(note.trim())}>Resolve</button>
-    </>
   )
 }
 

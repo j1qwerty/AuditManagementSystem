@@ -42,7 +42,7 @@ export function buildReportBody(r, data, currentUser) {
       'Risk-Based Selection Rationale': '<p>Audits were selected using the department risk score — unresolved findings, compliance posture, budget exposure and time since last audit.</p>'
     }
     const toc = tpl.showTOC ? `<h2>Contents</h2><ul>${tpl.sections.map((s, i) => `<li>${i + 1}. ${escapeHtml(s)}</li>`).join('')}</ul>` : ''
-    return head + toc + tpl.sections.map((s, i) => `<h2>${i + 1}. ${escapeHtml(s)}</h2>${(Object.hasOwn(sectionHtml, s) ? sectionHtml[s] : '<p>—</p>')}`).join('') +
+    return head + (r.summary ? '<h2>Executive summary</h2><p>'+escapeHtml(r.summary)+'</p>' : '') + toc + tpl.sections.map((s, i) => `<h2>${i + 1}. ${escapeHtml(s)}</h2>${(Object.hasOwn(sectionHtml, s) ? sectionHtml[s] : '<p>—</p>')}`).join('') +
       `<div class="box"><b>${escapeHtml(tpl.footer || '')}</b><br/>${r.status==='Final'&&!snapshot?'Legacy final: original issued contents were not retained.<br/>':''}${snapshot?'Issued':'Generated'} ${fmtDateTime(renderedAt)} by ${escapeHtml(attribution)}${snapshot?'<br/>Approved '+escapeHtml(r.approvedBy)+' · '+fmtDateTime(r.approvedAt):''}</div>`
   }
 
