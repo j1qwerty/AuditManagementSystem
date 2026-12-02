@@ -1,3 +1,4 @@
+import { DownloadIcon } from '@solar-icons/react/linear/download'
 import idb from '../lib/db'
 import {evidenceVersions,evidenceFileIds,reuploadEvidence,downloadEvidence} from '../lib/evidenceFiles.js'
 import EvidenceLocationMap from '../components/EvidenceLocationMap.jsx'
@@ -677,8 +678,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
                   </div>
                 </div>
                 <p className="small" style={{ color: 'var(--text-2)', margin: '8px 0 10px', minHeight: 34 }}>{ev.description || <span className="muted">No description</span>}</p>
-                {ev.location&&<p className="small muted">Device location: {ev.location.latitude.toFixed(5)}, {ev.location.longitude.toFixed(5)} · accuracy ±{Math.round(ev.location.accuracy)} m · {fmtDateTime(ev.location.capturedAt)}</p>}
-                {ev.location&&<EvidenceLocationMap location={ev.location}/>}
+                {ev.location&&<EvidenceLocationMap location={ev.location} showDetails/>}
                 {version&&<p className="small muted">Version {version.v} · {version.name} · {version.by} · {fmtDateTime(version.uploadedAt)}</p>}
                 {version?.note&&<p className="small" style={{overflowWrap:'anywhere',whiteSpace:'pre-wrap'}}><b>Re-upload remark:</b> {version.note}</p>}
                 {state==='missing'&&<p className="small" style={{color:'var(--danger-strong)'}} role="status">Document missing from local storage.</p>}
@@ -687,7 +687,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
                 {ev.fileId&&!state&&<p className="small muted">Checking document…</p>}
                 {state==='missing'&&!canEdit&&<p className="small muted">Re-upload requires editable fieldwork and upload permission.</p>}
                 <div className="flex" style={{ gap: 6,flexWrap:'wrap' }}>
-                  {fileReady&&<><button className="btn btn-secondary btn-sm" onClick={()=>onPreview({...ev,name:ev.fileName||ev.name})}>👁 Preview</button><button className="btn btn-secondary btn-sm" onClick={()=>onPreview({...ev,name:ev.fileName||ev.name,expanded:true})}>Expand preview</button><button className="btn btn-secondary btn-sm" onClick={()=>download(ev.fileId,ev.fileName||ev.name)}>Download</button></>}
+                  {fileReady&&<><button className="btn btn-secondary btn-sm" onClick={()=>onPreview({...ev,name:ev.fileName||ev.name})}>👁 Preview</button><button className="btn-icon" title="Download" aria-label="Download" onClick={()=>download(ev.fileId,ev.fileName||ev.name)}><DownloadIcon size={16}/></button></>}
                   {canEdit&&<button className="btn btn-secondary btn-sm" onClick={()=>setReplacement({evidence:ev,file:null,remark:''})}>{state==='none'?'Attach document':'Re-upload document'}</button>}
                   {versions.length>0&&<button className="btn btn-secondary btn-sm" onClick={()=>setHistory(ev.id)}>Version history ({versions.length})</button>}
                   {canEdit && <button className="btn btn-secondary btn-sm" onClick={() => setEditEv(ev)}>✎ Edit</button>}
@@ -707,7 +707,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
       {history&&<Modal open title="Evidence version history" size="lg" onClose={()=>setHistory(null)}>{evidenceVersions(audit.evidence.find(e=>e.id===history)||{}).slice().reverse().map(v=><div key={v.v} className="card card-pad mb-2">
         <div className="bold small">Version {v.v} · {v.name}</div><p className="small muted">{v.by} · {fmtDateTime(v.uploadedAt)} · {fmtBytes(v.size)}</p>
         {v.note&&<p className="small" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}><b>Remark:</b> {v.note}</p>}
-        {v.missing||!v.fileId||availability[v.fileId]==='missing'?<p className="small" style={{color:'var(--danger-strong)'}}>Document missing from local storage.</p>:availability[v.fileId]==='present'?<div className="flex wrap" style={{gap:6}}><button className="btn btn-secondary btn-sm" onClick={()=>{setHistory(null);onPreview({fileId:v.fileId,name:v.name,expanded:true})}}>Preview</button><button className="btn btn-secondary btn-sm" onClick={()=>download(v.fileId,v.name)}>Download</button></div>:<p className="small muted">{availability[v.fileId]==='error'?'Could not check document.':'Checking document…'}</p>}
+        {v.missing||!v.fileId||availability[v.fileId]==='missing'?<p className="small" style={{color:'var(--danger-strong)'}}>Document missing from local storage.</p>:availability[v.fileId]==='present'?<div className="flex wrap" style={{gap:6}}><button className="btn btn-secondary btn-sm" onClick={()=>{setHistory(null);onPreview({fileId:v.fileId,name:v.name})}}>Preview</button><button className="btn-icon" title="Download" aria-label="Download" onClick={()=>download(v.fileId,v.name)}><DownloadIcon size={16}/></button></div>:<p className="small muted">{availability[v.fileId]==='error'?'Could not check document.':'Checking document…'}</p>}
       </div>)}</Modal>}
       <EvidenceModal open={showAdd} onClose={() => setShowAdd(false)} onSave={addEvidence} />
 

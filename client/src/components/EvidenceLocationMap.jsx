@@ -1,11 +1,13 @@
 import {useState} from 'react'
+import {fmtDateTime} from '../lib/utils.js'
 import {evidenceMapUrls} from '../lib/evidenceMap.js'
-export default function EvidenceLocationMap({location}){
+export default function EvidenceLocationMap({location,showDetails=false}){
  const [open,setOpen]=useState(false)
  const urls=evidenceMapUrls(location)
  if(!urls)return null
- return <div className="mb-2">
-  <button type="button" className="btn btn-secondary btn-sm" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Hide location map':'View location map'}</button>
+ return <div className={showDetails?"evidence-location mb-2":"mb-2"}>
+  {showDetails&&<div className="evidence-location-details"><div className="bold small">Recorded location</div><div className="small"><span className="muted">Latitude:</span> {location.latitude.toFixed(5)} <span className="muted">Longitude:</span> {location.longitude.toFixed(5)}</div><div className="small muted">{Number.isFinite(location.accuracy)?`Accuracy ±${Math.round(location.accuracy)} m`:"Accuracy not recorded"}{location.capturedAt?` · Captured ${fmtDateTime(location.capturedAt)}`:""}</div></div>}
+  <button type="button" className="btn btn-secondary btn-sm" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Hide location map':showDetails?'Open on map':'View location map'}</button>
   {!open&&<p className="help">Opening the map sends these coordinates to OpenStreetMap.</p>}
   {open&&<div className="mt-1">
    <iframe title="Evidence location on OpenStreetMap" src={urls.embed} loading="lazy" referrerPolicy="no-referrer" style={{width:'100%',height:240,border:'1px solid var(--border)',borderRadius:8}}/>

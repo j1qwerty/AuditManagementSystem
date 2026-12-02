@@ -703,7 +703,7 @@ export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded 
       footer={<>
         <button className="btn btn-secondary" onClick={()=>setExpanded(v=>!v)}>{expanded?"Normal size":"Expand preview"}</button>
         <button className="btn btn-secondary" onClick={onClose}>Close</button>
-        <button className="btn btn-primary" onClick={download} disabled={!current?.blob}>⇩ Download ({current?.blob ? fmtBytes(current.blob.size) : '-'})</button>
+        <button className="btn btn-primary" onClick={download} disabled={!current?.blob}><DownloadIcon size={16}/> Download ({current?.blob ? fmtBytes(current.blob.size) : '-'})</button>
       </>}
     >
       {!current && <div role="status" className="muted small">Loading preview…</div>}
@@ -717,7 +717,7 @@ export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded 
       {current?.kind === 'text' && <div className="preview-frame"><div className="preview-text">{current.text}</div></div>}
       {csv && (csv.rows.length ? <CsvTable csv={csv} /> : <Empty title="Empty CSV" sub="This file has no data rows." />)}
       {current?.kind === 'download' && <Empty icon="📦" title="Preview not available for this format" sub="Download the original file to open it in its native application.">
-        <button className="btn btn-primary btn-sm" onClick={download}>⇩ Download file</button>
+        <button className="btn btn-primary btn-sm" onClick={download}><DownloadIcon size={16}/> Download file</button>
       </Empty>}
     </Modal>
   )

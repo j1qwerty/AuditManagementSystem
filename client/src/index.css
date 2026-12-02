@@ -811,3 +811,8 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .modal.preview-expanded .preview-frame iframe {height:calc(94vh - 150px);min-height:200px;}
 .modal.preview-expanded .preview-frame img,.modal.preview-expanded .preview-text,.modal.preview-expanded .table-scroll {max-height:calc(94vh - 150px)!important;}
 .modal.preview-expanded .modal-foot {flex-wrap:wrap;}
+
+/* Evidence coordinates stay visible whether or not the external map is opened. */
+.evidence-location {padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);}
+.evidence-location-details {display:grid;gap:4px;margin-bottom:8px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.evidence-location .help {margin:6px 0 0;}
