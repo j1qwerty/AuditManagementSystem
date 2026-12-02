@@ -120,7 +120,7 @@ export const DEMOS = {
     action(report,'Send for review'), remarks('Ready for quality review.'), b('Confirm'), role(admin), nav('/reports','Reports'), tab('Reports'), find(report), action(report,'Approve'), remarks('Approved after independent review.'), b('Confirm'), role(director), nav('/reports','Reports'), tab('Reports'), find(report), action(report,'Mark final'), remarks('Final report issued.'), b('Confirm'), show('Final','tr',main)
   ],
   'flagged-payments': () => [
-    role(cao), nav('/analytics','Analytics & Risk'), tab('Flagged Payments'), c('button[title="View details"]',null,main), b('Confirm Anomaly'), remarks('Sample payment requires further verification.'), b('Confirm'), tab('Overview'), tab('Risk Matrix'), c('.heat-cell.clickable',null,main)
+    role(cao), nav('/analytics','Analytics & Risk'), tab('Flagged Payments'), c('button[title="View details"]',null,main), b('Confirm Anomaly'), remarks('Sample payment requires further verification.'), b('Confirm'), show('Sample payment requires further verification.','div',main), tab('Overview'), tab('Risk Matrix'), c('.heat-cell.clickable',null,main)
   ],
   'transaction-import': () => [
     role(admin), nav('/settings','Settings'), tab('Developer'), b('Import transaction JSON',main), fileJSON('demo-feed.json',[{departmentCode:'HFW',refNo:'DEMO-FEED-01',vendor:'Demo vendor',amount:10000,date:'2026-01-01'}]), b('Validate and import'), show('1 transactions imported locally','div',{q:'body'}), nav('/analytics','Analytics & Risk'), tab('Flagged Payments')
