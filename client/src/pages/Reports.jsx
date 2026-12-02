@@ -429,7 +429,7 @@ function TemplateModal({ template, onClose, onSave }) {
           <label>Accent colour</label>
           <div className="flex" style={{ gap: 8 }}>
             {['#8b53ac', '#036dc9', '#0f9d6e', '#d97706', '#ff3381', '#70428a'].map((c) => (
-              <span key={c} onClick={() => set('accent', c)} style={{ width: 26, height: 26, borderRadius: 8, background: c, cursor: 'pointer', outline: f.accent === c ? '2.5px solid var(--text)' : 'none', outlineOffset: 2 }} />
+              <span key={c} data-demo-accent={c} onClick={() => set('accent', c)} style={{ width: 26, height: 26, borderRadius: 8, background: c, cursor: 'pointer', outline: f.accent === c ? '2.5px solid var(--text)' : 'none', outlineOffset: 2 }} />
             ))}
           </div>
         </div>

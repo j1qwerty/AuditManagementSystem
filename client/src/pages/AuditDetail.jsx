@@ -495,7 +495,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
         <div className="flex-col" style={{ gap: 10 }}>
           {templates.length === 0 && <Empty icon="☑" title="No templates yet" sub="Save the current checklist as a template to reuse it." />}
           {templates.map((t) => (
-            <div key={t.id} className="card card-pad card-hover" style={{ cursor: 'default' }}>
+            <div key={t.id} className="card card-pad card-hover demo-template" style={{ cursor: 'default' }}>
               <div className="flex-between">
                 <div>
                   <div className="bold small">{t.name} {!t.system && <span className="badge purple">custom</span>}</div>
@@ -652,7 +652,7 @@ function EvidenceTab({ audit, canEdit, mutate, saveFile, currentUser, onPreview,
           {audit.evidence.map((ev) => {
             const kind = fileKind(ev.name)
             return (
-              <div key={ev.id} className="card card-pad card-hover" style={{ cursor: 'default' }}>
+              <div key={ev.id} className="card card-pad card-hover demo-evidence-row" style={{ cursor: 'default' }}>
                 <div className="flex-between mb-1">
                   <div className="flex" style={{ gap: 9, minWidth: 0 }}>
                     <span className="tag" style={{ background: 'var(--thistle-50)', color: 'var(--thistle-700)', borderColor: 'var(--thistle-200)' }}>{kind.toUpperCase()}</span>
