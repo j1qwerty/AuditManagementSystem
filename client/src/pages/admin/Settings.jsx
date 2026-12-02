@@ -1,3 +1,4 @@
+import TransactionFeedPanel from '../../components/TransactionFeedPanel'
 // Settings - workspace preferences, notifications, data backup/restore and a
 // developer section (integration + environment) as the last tab.
 import { useMemo, useState, useEffect } from 'react'
@@ -160,30 +161,21 @@ export default function Settings() {
         <div className="flex-col" style={{ gap: 16 }}>
           <div className="card">
             <div className="card-head">
-              <h3>Integrations</h3>
-              <span className="hint">identity & data connections</span>
+              <h3>Integration readiness</h3>
+              <span className="hint">Local prototype; no live connections</span>
             </div>
             <div className="card-pad">
               {sso ? (
                 <div style={{ borderLeft: '3px solid var(--success)', paddingLeft: 14 }}>
                   <div className="flex-between">
                     <div>
-                      <div className="bold">{sso.name} <Badge kind={sso.status}>{sso.status}</Badge></div>
-                      <div className="muted small" style={{ margin: '4px 0' }}>{sso.description}</div>
+                      <div className="bold">{sso.name} <span className="tag">Simulation</span></div>
+                      <div className="muted small" style={{ margin: '4px 0' }}>Local demonstration of sign-in only. Not authenticated against an office identity provider.</div>
                       <div className="muted tiny">Endpoint: <span className="mono">{sso.endpoint}</span></div>
                     </div>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={async () => {
-                        const status = sso.status === 'Connected' ? 'Disconnected' : 'Connected'
-                        await save('integrations', { ...sso, status }, { logAction: `SSO ${status.toLowerCase()}`, logDetail: sso.name })
-                        toast(`SSO marked ${status.toLowerCase()}`)
-                      }}
-                    >
-                      {sso.status === 'Connected' ? 'Disconnect' : 'Connect'}
-                    </button>
+                    <span className="tag">{config.ssoEnabled?'Demo sign-in enabled':'Demo sign-in disabled'}</span>
                   </div>
-                  <SectionTitle>Sync Log</SectionTitle>
+                  <SectionTitle>Sample identity log (not live)</SectionTitle>
                   <div className="timeline">
                     {sso.logs.map((l, i) => (
                       <div key={i} className="tl-item">
@@ -195,10 +187,11 @@ export default function Settings() {
                   </div>
                 </div>
               ) : <Empty icon="⇄" title="No integrations configured" />}
-              <p className="muted tiny mt-2">Additional connectors (payment feeds, treasury, e-office) are not enabled in this build.</p>
+              <div className="mt-3"><SectionTitle>Government connector configuration</SectionTitle>{Object.entries(config.endpoints).map(([name,endpoint])=><div className="flex-between mt-2" key={name} style={{gap:8,flexWrap:'wrap'}}><div><b className="small">{name.toUpperCase()}</b><div className="muted tiny" style={{overflowWrap:'anywhere'}}>{endpoint}</div></div><span className="tag">Production not connected</span></div>)}<p className="muted tiny mt-2">Endpoint values are placeholders or configuration only. No connection tests, credentials or network sync are performed from the browser.</p></div>
             </div>
           </div>
 
+          <TransactionFeedPanel/>
           <div className="card">
             <div className="card-head"><h3>Environment Configuration</h3><span className="hint">values from the .env file</span></div>
             <div className="card-pad grid grid-2" style={{ gap: 20 }}>

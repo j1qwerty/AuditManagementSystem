@@ -86,7 +86,7 @@ export default function Analytics() {
   }, [data.audits])
 
   const vendorFlags = useMemo(() => {
-    const byVendor = {}
+    const byVendor = Object.create(null)
     flags.forEach((f) => {
       byVendor[f.txn.vendor] = (byVendor[f.txn.vendor] || 0) + f.txn.amount
     })

@@ -97,7 +97,7 @@ export function detectAnomalies(transactions, departmentId) {
     // 3. split purchases: 2+ payments of ₹4.5-5.0 lakh to same vendor within 10 days
   })
 
-  const vendorWindow = {}
+  const vendorWindow = Object.create(null)
   txns.forEach((t) => {
     if (t.amount >= 450000 && t.amount < 500000) {
       const k = `${t.vendor}`
@@ -121,9 +121,9 @@ export function detectAnomalies(transactions, departmentId) {
   })
 
   // 5. vendor concentration (> 40% of department spend, departments spending ₹2 Cr+)
-  const deptGroups = {}
+  const deptGroups = Object.create(null)
   txns.forEach((t) => {
-    ;(deptGroups[t.departmentId] = deptGroups[t.departmentId] || { total: 0, vendors: {} })
+    ;(deptGroups[t.departmentId] = deptGroups[t.departmentId] || { total: 0, vendors: Object.create(null) })
     deptGroups[t.departmentId].total += t.amount
     deptGroups[t.departmentId].vendors[t.vendor] = (deptGroups[t.departmentId].vendors[t.vendor] || 0) + t.amount
   })
