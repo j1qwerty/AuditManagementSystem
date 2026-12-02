@@ -35,3 +35,17 @@ test('valid XLSX package with named tabs, numeric amounts, literal user strings,
  const py="import sys,io,zipfile,xml.etree.ElementTree as E\nz=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))\nassert z.testzip() is None\nfor n in z.namelist():\n if n.endswith(('.xml','.rels')): E.fromstring(z.read(n))\nassert 'xl/worksheets/sheet11.xml' in z.namelist()"
  execFileSync('python3',['-c',py],{input:bytes})
 })
+
+test('summary excludes presentation metadata, duplicate title and empty fields while retaining zero totals',()=>{
+ const draft=reportSheets({...report,templateName:'Internal template'}, {...data,templates:[{...data.templates[0],footer:'Internal footer'}]}, {role:'coordinator'},now)[0]
+ const labels=draft.rows.map(r=>r[0])
+ for(const label of ['Footer','Template sections','Report template','Report ID','Report title','Approved by','Issued by','Issued (UTC)','Data source'])assert.ok(!labels.includes(label),label)
+ assert.equal(draft.title,report.title)
+ assert.equal(draft.rows.find(r=>r[0]==='Audit reference')[1],'0012')
+ assert.equal(draft.rows.find(r=>r[0]==='Verified compliant')[1],0)
+ assert.deepEqual(draft.rows.find(r=>r[0]==='Amount involved (INR)')[1],{money:12500.5})
+ const final=reportSheets({...report,status:'Final',issuedBy:'Director',issuedAt:now,snapshot:{version:1,renderedAt:now,inputs:data}},data,{role:'admin'},now)[0]
+ assert.equal(final.rows.find(r=>r[0]==='Data source')[1],'Frozen issued snapshot')
+ assert.equal(final.rows.find(r=>r[0]==='Issued by')[1],'Director')
+ assert.deepEqual(final.rows.find(r=>r[0]==='Issued (UTC)')[1],{date:now})
+})
