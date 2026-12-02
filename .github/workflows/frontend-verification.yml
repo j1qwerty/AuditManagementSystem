@@ -20,6 +20,11 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm --prefix client ci
       - run: npm test
+      - name: Verify synchronized Word and Markdown guides
+        run: |
+          node client/scripts/generate-guide.mjs
+          git diff --exit-code -- Guide.docx client/Guide.docx client/GUIDE.md
+          python -c "import zipfile, xml.etree.ElementTree as E; z=zipfile.ZipFile('Guide.docx'); assert z.testzip() is None; E.fromstring(z.read('word/document.xml')); E.fromstring(z.read('word/styles.xml'))"
       - id: production_build
         run: npm --prefix client run build
       - name: Install isolated browser test runner
