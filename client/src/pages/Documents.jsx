@@ -80,6 +80,7 @@ export default function Documents() {
     try{
       const updated=await guardedRecord('documents',captured.id,stores,(old,rows,write)=>{
         const actor=authorize(rows,old,'edit','document.upload')
+        if(old.archivedAt)throw new Error('Restore the archived document before uploading a revision.')
         const next=appendVersion(old,captured.fileId,file,actor,fileId,note,now)
         write('files',{id:fileId,name:file.name,blob:file});return next
       },{logAction:'Uploaded new version',logDetail:captured.name})
@@ -117,6 +118,7 @@ export default function Documents() {
   const saveEdit=form=>run(async()=>{
     await guardedRecord('documents',editDoc.id,['users','rolePermissions'],(old,rows)=>{
       const actor=authorize(rows,old,'edit','document.upload')
+      if(old.archivedAt)throw new Error('Restore the archived document before editing it.')
       if(actor.role==='coordinator'&&form.departmentId&&form.departmentId!==actor.departmentId)throw new Error('Choose your own department.')
       const metadata=recordMetadata(form);validateRetentionChange(old,metadata,actor)
       return {...old,...metadata,name:form.name.trim(),category:form.category,departmentId:form.departmentId||null,description:form.description,tags:form.tags.split(',').map(t=>t.trim()).filter(Boolean)}
@@ -173,7 +175,7 @@ export default function Documents() {
             render: (d) => (
               <span className="flex" style={{ gap: 6 }} title={d.versions.map((v) => `v${v.v} — ${v.by} — ${v.note}`).join('\n')}>
                 <button className="btn btn-secondary btn-sm" title="View version history" onClick={()=>setHistory(d.id)}>v{d.versions.length}</button>
-                {allowed(d,'edit') && (
+                {allowed(d,'edit') && !d.archivedAt && (
                   <button
                     className="btn-icon" style={{ width: 24, height: 24, fontSize: 11 }} title="Upload new version"
                     onClick={() => setVersionDoc(d)}
@@ -199,7 +201,7 @@ export default function Documents() {
               <div className="row-actions">
                 <button className="btn-icon" title="Preview" onClick={() => openPreview(d)}>👁</button>
                 {allowed(d,'share') && <button className="btn-icon" title="Share" onClick={() => setShareDoc(d)}>↗</button>}
-                {allowed(d,'edit') && <button className="btn-icon" title="Edit details" onClick={() => setEditDoc(d)}>✎</button>}
+                {allowed(d,'edit') && !d.archivedAt && <button className="btn-icon" title="Edit details" onClick={() => setEditDoc(d)}>✎</button>}
                 {allowed(d,'delete')&&<button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>setArchived(d)}>{d.archivedAt?'Restore':'Archive'}</button>}
                 {allowed(d,'delete') && !retentionProtected(d) && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(d)}>🗑</button>}
               </div>

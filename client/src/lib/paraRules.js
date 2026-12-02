@@ -7,7 +7,7 @@ export function recordRecovery(finding,rows,actorId,form,now=new Date().toISOStr
   assertScope(actor,finding)
   if(['Closed','Resolved'].includes(finding.status))throw new Error('Record recovery before closing the finding.')
   const amount=Number(form.amount),reference=String(form.reference||'').trim(),note=String(form.note||'').trim()
-  if(!Number.isFinite(amount)||amount<=0||!Number.isSafeInteger(Math.round(amount*100))||!reference)throw new Error('Enter a positive recovery amount and receipt reference.')
+  if(!Number.isFinite(amount)||Math.round(amount*100)<=0||!Number.isSafeInteger(Math.round(amount*100))||!reference)throw new Error('Enter a positive recovery amount and receipt reference.')
   const recoveries=finding.recoveries||[]
   if(recoveries.some(r=>r.id===form.id||r.reference.toLowerCase()===reference.toLowerCase()))throw new Error('This recovery reference already exists.')
   return {...finding,recoveries:[...recoveries,{id:form.id,amount:Math.round(amount*100)/100,reference,note,by:actor.name,userId:actor.id,at:now}]}

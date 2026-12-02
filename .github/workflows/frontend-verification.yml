@@ -26,3 +26,6 @@ jobs:
       - name: Verify browser workspace recovery
         working-directory: client
         run: node browser-tests/seed-check.mjs
+      - name: Verify tender workflows in browser
+        working-directory: client
+        run: node browser-tests/tender-check.mjs

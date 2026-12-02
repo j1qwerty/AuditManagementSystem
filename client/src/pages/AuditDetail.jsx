@@ -63,7 +63,7 @@ export default function AuditDetail({ id }) {
   const mutate = async (patch, event, action, extraNotify, fileOps) => {
     const updated = await guardedRecord('audits', audit.id, ['users','rolePermissions',...(fileOps?['files','documents']:[])], (latest,rows,write) => {
       if(!latest)throw new Error('Audit no longer exists.')
-      const changes = typeof patch === 'function' ? patch(latest) : patch
+      const changes = typeof patch === 'function' ? patch(latest,rows) : patch
       if(Object.keys(changes).some(k=>['checklist','evidence','workpapers','leadAuditorId','team'].includes(k)))assertFieldworkEditable(latest)
       if(Object.keys(changes).some(k=>['checklist','evidence'].includes(k)))requireAction(rows,currentUser.id,'audit.execute')
       if (typeof patch !== 'function' && Object.keys(changes).some(key => JSON.stringify(latest[key]) !== JSON.stringify(audit[key]))) throw new Error('This audit changed in another tab. Refresh the form before saving.')
@@ -399,10 +399,10 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
     setShowTemplate(false);toast('Template applied')
   }
   const saveItem=async item=>{
-    try{await mutate(latest=>{
+    try{await mutate((latest,rows)=>{
       const list=latest.checklist||[],old=list.find(c=>c.id===item.id),original=(audit.checklist||[]).find(c=>c.id===item.id)
       if(JSON.stringify(old)!==JSON.stringify(original))throw new Error('Checklist item changed. Reopen the editor.')
-      const next={...checklistFields(old,item,currentUser),...fieldAssignment(latest,item,old,data.users)}
+      const next={...checklistFields(old,item,currentUser),...fieldAssignment(latest,item,old,rows.users)}
       return {checklist:old?list.map(c=>c.id===item.id?next:c):[...list,next]}
     },'Checklist item saved — '+item.item,'Saved checklist item')}catch(error){toast(error.message,'error');return}
     setShowItem(null);toast('Checklist saved')
