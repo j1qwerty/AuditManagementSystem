@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {annualPlanCommand} from '../src/lib/annualPlanRules.js'
 const rows={departments:[{id:'d',name:'Dept',units:[{id:'o',name:'Office'}]}],auditees:[{id:'a',departmentId:'d',unitId:'o',fiscalYear:'2026-27',eligibility:'Eligible'},{id:'b',departmentId:'d',unitId:'o',fiscalYear:'2026-27',eligibility:'Eligible'}],audits:[],workspaceMeta:[],users:[],rolePermissions:[]}
 const author={id:'cao',name:'Author',role:'cao',status:'Active'},director={id:'dir',name:'Director',role:'director',status:'Active'}
-const item={type:'Financial',auditPeriod:'2025-26',riskRationale:'Risk',riskScore:50,priority:'Medium',startDate:'2026-12-10',duration:10,budgetLakh:0,teamIds:[]}
+const item={title:'Fixture audit',type:'Financial',auditPeriod:'2025-26',riskRationale:'Risk',riskScore:50,priority:'Medium',startDate:'2026-12-10',duration:10,budgetLakh:0,teamIds:[]}
 test('annual programme has independent return and approval, two exact engagements and stale rejection',()=>{
  let p=annualPlanCommand(null,{id:'p',action:'save',revision:0,departmentId:'d',fiscalYear:'2026-27',items:[{...item,id:'i1',auditeeId:'a'},{...item,id:'i2',auditeeId:'b'}]},rows,author).plan
  p=annualPlanCommand(p,{action:'submit',revision:p.revision},rows,author).plan

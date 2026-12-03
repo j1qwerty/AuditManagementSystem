@@ -492,3 +492,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - 4402f43 diagnostics confirm the fixture landed on Dashboard after the audit route was requested, with no browser error; the login redirect was still completing. Wait for the sign-in success toast before deep-link navigation. The same application code passed the full suite in 47100901477 (B02), including A05 and A06 changes.
 
 - V-0.3 C01 candidate: draft/return/submit/independent approve annual programme, stable auditee links, risk rationale, atomic two-engagement creation and sequence, revision lock and legacy label. Reviewed appointments must use the programme approval workflow; existing direct legacy workflow remains for demo compatibility. Approved edits/deletes locked pending C03 amendment. Tests pending.
+
+- C01 check 47101863744 failed because the new test fixture omitted the required audit title. Corrected fixture, not production validation; rerun pending.
