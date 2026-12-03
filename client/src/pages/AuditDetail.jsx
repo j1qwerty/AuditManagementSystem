@@ -81,7 +81,7 @@ export default function AuditDetail({ id }) {
       if(permission)assertAccess(actor,permission,latest,rows)
       const changes=typeof patch==='function'?patch(latest,rows,actor):patch
       const keys=Object.keys(changes)
-      if(keys.some(k=>['checklist','evidence','workpapers','leadAuditorId','team'].includes(k)))assertFieldworkEditable(latest)
+      if(keys.some(k=>['checklist','evidence','workpapers','leadAuditorId','team'].includes(k))&&!(permission==='audit.approve'&&latest.status==='Under Review'&&changes.status==='In Progress'))assertFieldworkEditable(latest)
       if(!permission){
         const required=keys.some(k=>['leadAuditorId','team'].includes(k))?'audit.edit':keys.includes('comments')&&!canAction(actor,'audit.execute',rows.rolePermissions)?'audit.approve':'audit.execute'
         assertAccess(actor,required,latest,rows)
@@ -422,13 +422,13 @@ function ChecklistTab({ audit, canEdit, canApprove, data, mutate, toast, current
 
   const applyTemplate=async(tpl,replace)=>{
     const newItems=tpl.items.map(it=>({id:uid('cl'),category:it.category,item:it.item,status:'Pending',notes:'',completedBy:null,completedAt:null}))
-    try{await mutate((latest,rows,actor)=>{if(managedFieldwork(latest)&&(!fieldLead(latest,actor)||replace&&latest.checklist?.length))throw Error('Only the lead may append templates; existing tasks cannot be replaced.');const added=newItems.map(i=>taskMetadata(latest,null,i,actor,rows.users));return {checklist:replace?added:[...(latest.checklist||[]),...added]}},'Applied checklist template '+tpl.name,'Applied checklist template')}catch(error){toast(error.message,'error');return}
+    try{await mutate((latest,rows,actor)=>{if(managedFieldwork(latest)&&(!fieldLead(latest,actor)||replace&&latest.checklist?.length))throw Error('Only the lead may append templates; existing tasks cannot be replaced.');const added=newItems.map(i=>taskMetadata(latest,null,{...i,assignedTo:managedFieldwork(latest)?latest.leadAuditorId:undefined},actor,rows.users));return {checklist:replace?added:[...(latest.checklist||[]),...added]}},'Applied checklist template '+tpl.name,'Applied checklist template')}catch(error){toast(error.message,'error');return}
     setShowTemplate(false);toast('Template applied')
   }
   const saveItem=async item=>{
     try{await mutate((latest,rows,actor)=>{
       const list=latest.checklist||[],old=list.find(c=>c.id===item.id),original=(audit.checklist||[]).find(c=>c.id===item.id)
-      if(JSON.stringify(old)!==JSON.stringify(original))throw new Error('Checklist item changed. Reopen the editor.')
+      if(JSON.stringify(old)!==JSON.stringify(original)||old?.revision!==item.revision)throw new Error('Checklist item changed. Reopen the editor.')
       const next=taskMetadata(latest,old,{...checklistFields(old,item,actor),...fieldAssignment(latest,item,old,rows.users),dueDate:item.dueDate,handoverReason:item.handoverReason},actor,rows.users)
       return {checklist:old?list.map(c=>c.id===item.id?next:c):[...list,next]}
     },'Checklist item saved — '+item.item,'Saved checklist item')}catch(error){toast(error.message,'error');return}
@@ -1381,7 +1381,7 @@ function WorkpapersTab({ audit, canEdit, canApprove, data, mutate, currentUser, 
                 {canApprove && w.status === 'Submitted' && canReviewTask(audit,w,currentUser) && <button className="btn-icon" title="Review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Reviewed', remarks: '' }) }}>👁</button>}
                 {canApprove && w.status === 'Reviewed' && canReviewTask(audit,w,currentUser) && <button className="btn-icon" title="Approve" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Approved', remarks: '' }) }}>✓</button>}
                 {canEdit && ['Draft','Returned'].includes(w.status)&&canEditTask(audit,w,currentUser) && <button className="btn-icon" title="Edit" onClick={() => setEditWp(w)}>✎</button>}
-                {canEdit && ['Draft','Returned'].includes(w.status)&&canEditTask(audit,w,currentUser) && <button className="btn-icon danger" title="Delete" onClick={() => deleteWp(w)}>🗑</button>}
+                {canEdit && ['Draft','Returned'].includes(w.status)&&canEditTask(audit,w,currentUser)&&(!managedFieldwork(audit)||fieldLead(audit,currentUser)) && <button className="btn-icon danger" title="Delete" onClick={() => deleteWp(w)}>🗑</button>}
               </div>
             )
           }

@@ -15,11 +15,12 @@ export function dateField(v){if(!v)return '';if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||
 export function taskMetadata(a,old,next,actor,users,now=new Date().toISOString()){
  if(!managedFieldwork(a))return next
  if(!canEditTask(a,old,actor))throw Error('Only the assigned officer or lead may edit this unlocked task.')
- const assignee=next.assignedTo||old?.assignedTo||actor.id
+ const assignee=next.assignedTo||old?.assignedTo||(participants(a).has(actor.id)?actor.id:a.leadAuditorId)
  const target=resolveActor(users.find(u=>u.id===assignee&&u.status==='Active'))
  if(!target||!participants(a).has(assignee)||!['cao','senior','junior'].includes(target.role))throw Error('Select an active assigned audit officer.')
  if(assignee!==actor.id&&(!old||old.assignedTo!==assignee)&&!fieldLead(a,actor))throw Error('Only the lead can assign or hand over a task.')
  if(old?.assignedTo&&old.assignedTo!==assignee&&(!fieldLead(a,actor)||!clean(next.handoverReason)))throw Error('Task handover needs lead authority and a reason.')
+ if(old?.assignedTo&&old.assignedTo!==actor.id&&['item','category','notes','status'].some(k=>JSON.stringify(next[k])!==JSON.stringify(old[k])))throw Error('Only the assigned officer can change task contents or status; hand over first.')
  if(terminal(next.status)&&(a.status!=='In Progress'||assignee!==actor.id||!fieldMember(a,actor)))throw Error('Only the assigned officer can sign off after authorized fieldwork starts.')
  const changed=old?.assignedTo&&old.assignedTo!==assignee
  const dueDate=dateField(next.dueDate||old?.dueDate||a.endDate?.slice(0,10))
