@@ -1,3 +1,4 @@
+import {liveCommandActor,commandNotifications} from '../lib/commandRules.js'
 import {resolveActor,changeAppointments,indiaDay} from '../lib/appointmentRules.js'
 import { prepareTransactionFeed } from '../lib/transactionFeed.js'
 import { requireAction } from '../lib/planningRules.js'
@@ -191,13 +192,28 @@ export function DataProvider({ children }) {
     return obj
   },[broadcast,logActivity,scopedWrite])
 
+  // A guarded command commits its record, activity and notification outbox in one
+  // IndexedDB transaction. A failed validation aborts every write, including blobs.
   const guardedRecord=useCallback(async(store,id,readStores,updater,opts={})=>{
-    const obj=await scopedWrite(store,id,readStores,updater)
-    setData(d=>({...d,[store]:obj?(d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]):d[store].filter(row=>row.id!==id)}))
-    broadcast(store)
-    if(opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
+    const stores=[...new Set([...readStores,'users','rolePermissions',...(opts.logAction?['activity']:[]),...(opts.notifications?['notifications','audits','departments']:[])])]
+    const obj=await scopedWrite(store,id,stores,(old,rows,write)=>{
+      const actor=liveCommandActor(rows,currentUser,opts.actions||[])
+      const next=updater(old,rows,write,actor)
+      const now=todayISO()
+      if(opts.logAction)write('activity',{id:uid('act'),userId:actor.id,userName:actor.name,action:opts.logAction,entityType:store,entityId:id,details:opts.logDetail||'',remarks:opts.logRemarks||'',timestamp:now,location:'Local browser',ip:'Not collected'})
+      if(opts.notifications){
+        const specs=opts.notifications(next,old,rows,actor)
+        commandNotifications(specs,rows,actor,next||old,uid,now).forEach(n=>write('notifications',n))
+      }
+      return next
+    })
+    const refresh=[store,...(opts.logAction?['activity']:[]),...(opts.notifications?['notifications']:[])]
+    // Refresh committed stores rather than merging an outdated in-memory snapshot.
+    const values=await Promise.all(refresh.map(name=>idb.getAll(name)))
+    setData(d=>({...d,...Object.fromEntries(refresh.map((name,i)=>[name,values[i]]))}))
+    refresh.forEach(broadcast)
     return obj
-  },[broadcast,logActivity,scopedWrite])
+  },[broadcast,scopedWrite,currentUser])
 
   const setRolePermissions = useCallback(async (role, actions, expectedActions) => {
     const record = data.rolePermissions.find(p => p.role === role)

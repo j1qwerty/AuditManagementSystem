@@ -24,7 +24,10 @@ import { CommsActionModal, CommsHistory } from '../components/comms'
 import config from '../lib/config'
 import {validateAttachment,fileReferenced} from '../lib/documentRules'
 import { auditTransition, workpaperNext, transitionWorkpaper, fieldworkEditable, assertFieldworkEditable, reviewReadiness, checklistFields } from '../lib/workflow.js'
-import { requireAction } from '../lib/planningRules.js'
+import { requireAction, validateMembers } from '../lib/planningRules.js'
+import {canAction} from '../lib/permissions.js'
+import {assertAccess} from '../lib/scopeRules.js'
+import {resolveActor} from '../lib/appointmentRules.js'
 import { eligibleIssuedReports } from '../lib/reportWorkflow.js'
 import { lakhToRupees, findingForm, editFindingFields, appendFindingResponse, transitionFinding } from '../lib/findings.js'
 
@@ -65,18 +68,23 @@ export default function AuditDetail({ id }) {
 
   // central mutation helper - patches the audit, appends a timeline event,
   // logs to the activity trail.
-  const mutate = async (patch, event, action, extraNotify, fileOps) => {
-    const updated = await guardedRecord('audits', audit.id, ['users','rolePermissions',...(fileOps?['files','documents']:[])], (latest,rows,write) => {
-      if(!latest)throw new Error('Audit no longer exists.')
-      const changes = typeof patch === 'function' ? patch(latest,rows) : patch
-      if(Object.keys(changes).some(k=>['checklist','evidence','workpapers','leadAuditorId','team'].includes(k)))assertFieldworkEditable(latest)
-      if(Object.keys(changes).some(k=>['checklist','evidence'].includes(k)))requireAction(rows,currentUser.id,'audit.execute')
-      if (typeof patch !== 'function' && Object.keys(changes).some(key => JSON.stringify(latest[key]) !== JSON.stringify(audit[key]))) throw new Error('This audit changed in another tab. Refresh the form before saving.')
+  const mutate = async (patch, event, action, extraNotify, fileOps, permission) => {
+    return guardedRecord('audits',audit.id,['reports',...(fileOps?['files','documents']:[])],(latest,rows,write,actor)=>{
+      if(!latest)throw Error('Audit no longer exists.')
+      if(permission)assertAccess(actor,permission,latest,rows)
+      const changes=typeof patch==='function'?patch(latest,rows,actor):patch
+      const keys=Object.keys(changes)
+      if(keys.some(k=>['checklist','evidence','workpapers','leadAuditorId','team'].includes(k)))assertFieldworkEditable(latest)
+      if(!permission){
+        const required=keys.some(k=>['leadAuditorId','team'].includes(k))?'audit.edit':keys.includes('comments')&&!canAction(actor,'audit.execute',rows.rolePermissions)?'audit.approve':'audit.execute'
+        assertAccess(actor,required,latest,rows)
+        if(keys.some(k=>!['checklist','evidence','workpapers','leadAuditorId','leadAuditorName','team','comments'].includes(k)))throw Error('Use the audit transition command for lifecycle changes.')
+      }
+      if(typeof patch!=='function'&&keys.some(k=>JSON.stringify(latest[k])!==JSON.stringify(audit[k])))throw Error('This audit changed in another tab. Refresh the form before saving.')
+      if(keys.some(k=>['leadAuditorId','team'].includes(k)))validateMembers(rows.users,changes.leadAuditorId??latest.leadAuditorId,(changes.team||latest.team).map(t=>t.userId))
       if(fileOps)fileOps(latest,changes,rows,write)
-      return {...latest,...changes,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:currentUser.name,userId:currentUser.id}]}
-    }, { logAction: action, logDetail: `${audit.code} — ${event}`, logRemarks:extraNotify?.remarks })
-    if (extraNotify) await notifyTeam(`${audit.code}: ${event}`, extraNotify.body || event, extraNotify.remarks, extraNotify.to || [])
-    return updated
+      return {...latest,...changes,revision:(latest.revision||0)+1,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:actor.name,userId:actor.id,appointmentId:actor.appointment?.id||null}]}
+    },{logAction:action,logDetail:audit.code+' · '+event,logRemarks:extraNotify?.remarks,notifications:extraNotify?(next,old,rows,actor)=>[{userIds:[next.leadAuditorId,...(next.team||[]).map(t=>t.userId),...rows.users.filter(u=>resolveActor(u).role==='cao').map(u=>u.id),...(extraNotify.to||[])],type:'Review',title:next.code+': '+event,body:extraNotify.body||event,remarks:extraNotify.remarks,link:'#/audit/'+next.id}]:undefined})
   }
 
   useEffect(() => { window.scrollTo(0, 0) }, [tab])
@@ -1309,11 +1317,11 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
     toast('Work paper removed')
   }
   const changeStatus = async () => {
-    try {await mutate(latest=>{
+    try {await mutate((latest,rows,actor)=>{
       const papers=latest.workpapers||[], old=papers.find(w=>w.id===statusWp.id)
-      if(!old)throw new Error('Work paper no longer exists.')
-      return {workpapers:papers.map(w=>w.id===old.id?transitionWorkpaper(old,statusForm.status,statusForm.remarks,currentUser,canEdit,canApprove):w)}
-    },'Work paper '+statusWp.ref+' marked '+statusForm.status,'Work paper '+statusForm.status.toLowerCase())}catch(error){toast(error.message,'error');return}
+      if(!old||old.status!==statusWp.status)throw Error('Work paper changed. Reopen the review.')
+      return {workpapers:papers.map(w=>w.id===old.id?transitionWorkpaper(old,statusForm.status,statusForm.remarks,actor,canAction(actor,'audit.execute',rows.rolePermissions),canAction(actor,'audit.approve',rows.rolePermissions)):w)}
+    },'Work paper '+statusWp.ref+' marked '+statusForm.status,'Work paper '+statusForm.status.toLowerCase(),null,null,statusForm.status==='Submitted'?'audit.execute':'audit.approve')}catch(error){toast(error.message,'error');return}
     setStatusWp(null);toast('Work paper marked '+statusForm.status)
   }
 
@@ -1447,15 +1455,17 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
     try {
     if (['start','submit','approve','reject'].includes(type)) {
       const labels={start:'Fieldwork started',submit:'Submitted audit for review',approve:'Approved audit',reject:'Requested changes on audit'}
-      await mutate(latest=>auditTransition(latest,type,currentUser,remarks,new Date().toISOString(),{execute:canStart,submit:canSubmit,approve:canApprove}),labels[type]+(remarks?' — '+remarks:''),labels[type],{body:audit.code+': '+labels[type],remarks})
+      const permission={start:'audit.execute',submit:'audit.submitReview',approve:'audit.approve',reject:'audit.approve'}[type]
+      await mutate((latest,rows,actor)=>auditTransition(latest,type,actor,remarks,new Date().toISOString(),{execute:canAction(actor,'audit.execute',rows.rolePermissions),submit:canAction(actor,'audit.submitReview',rows.rolePermissions),approve:canAction(actor,'audit.approve',rows.rolePermissions)}),labels[type]+(remarks?' · '+remarks:''),labels[type],{body:audit.code+': '+labels[type],remarks},null,permission)
     }
     if (type === 'finalise') {
       const report=eligibleIssuedReports(reports,audit.id).find(r=>r.id===issuedReportId)
       if(!report||!canFinalise)throw new Error('Select a matching issued report before closing the audit.')
-      await mutate(latest=>{
-        if(latest.status!=='Completed')throw new Error('This audit is no longer eligible for closure.')
-        return {status:'Closed',issuedReportId:report.id,issuedReportVersion:report.version,issuedAt:report.issuedAt,reviewHistory:[...(latest.reviewHistory||[]),{action:'Finalised against issued report '+report.title,by:currentUser.name,userId:currentUser.id,date:new Date().toISOString(),notes:remarks,reportId:report.id,reportVersion:report.version}]}
-      },'Audit closed against issued report '+report.title,'Finalised audit',{body:audit.code+' closed against issued report '+report.title,remarks})
+      await mutate((latest,rows,actor)=>{
+        const issued=eligibleIssuedReports(rows.reports,latest.id).find(r=>r.id===report.id&&r.version===report.version&&r.departmentId===latest.departmentId)
+        if(latest.status!=='Completed'||!issued)throw Error('The audit or issued report changed. Reopen the closure form.')
+        return {status:'Closed',issuedReportId:issued.id,issuedReportVersion:issued.version,issuedAt:issued.issuedAt,reviewHistory:[...(latest.reviewHistory||[]),{action:'Finalised against issued report '+issued.title,by:actor.name,userId:actor.id,date:new Date().toISOString(),notes:remarks,reportId:issued.id,reportVersion:issued.version,appointmentId:actor.appointment?.id||null}]}
+      },'Audit closed against issued report '+report.title,'Finalised audit',{body:audit.code+' closed against issued report '+report.title,remarks},null,'audit.finalise')
     }
     } catch(error) { toast(error.message,'error'); return }
     setAction(null); setRemarks('')
@@ -1587,7 +1597,7 @@ function DiscussionTab({ audit, mutate, currentUser, canPost }) {
       text: text.trim(), timestamp: new Date().toISOString()
     }
     await mutate(
-      { comments: [...(audit.comments || []), comment] },
+      latest=>({comments:[...(latest.comments||[]),comment]}),
       `Discussion: ${currentUser.name} commented on ${audit.code}`,
       'Commented on audit',
       { body: `${currentUser.name}: ${text.trim().slice(0, 80)}`, to: [] }
