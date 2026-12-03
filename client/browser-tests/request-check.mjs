@@ -27,7 +27,7 @@ try{
  const get=()=>admin.evaluate(async()=> (await import('/src/lib/db.js')).idb.getAll('recordRequests'))
  const btn=(p,name)=>p.getByRole('button',{name,exact:true})
  const modal=p=>p.locator('.modal').last()
- const field=(p,label,tag='input')=>modal(p).locator('.field').filter({has:modal(p).locator('label').filter({hasText:label})}).locator(tag)
+ const field=(p,label,tag='input')=>modal(p).locator('.field').filter({has:p.locator('label').filter({hasText:label})}).locator(tag)
  await route(admin)
  await btn(admin,'+ Draft request').click()
  await field(admin,'Record period').fill('2026-27')

@@ -510,3 +510,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - C05 follow-up: verified syntax-fix unit suite in 47148764620; revalidated exact live office scope for recipient projection, audit-side assignment check, draft ownership, attachment preview, office inbox in Audits and dashboard link. Full browser acceptance still required.
 
 - C05: syntax repair passed full frontend 47148764620. Added dedicated browser acceptance covering draft, dispatch, two offices, draft receipt privacy, correction, retained attachment versions and partial acceptance. Fixed same-audit query tab navigation. Follow-up CI pending.
+
+- C05 dedicated browser check 47149370367 timed out before form entry because its field selector incorrectly nested a modal-relative locator inside another modal locator. Corrected the test locator to match the established harness; production assertions unchanged. Unit/build/role/office/appointment/audience checks passed before that test.
