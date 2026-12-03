@@ -27,7 +27,11 @@ export function prepareDispatch(record,rows,options,now){
  const title=record.title||record.code,link=audit?'#/audit/'+audit.id:'#/compliance'
  const event=kind+' by '+actor.name+' to '+recipients.map(r=>r.name).join(', ')+' — '+note
  const next={...record}
- if(contextType==='Audit')next.timeline=[...(record.timeline||[]),{date:timestamp,event,by:actor.name,userId:actor.id}]
+ if(contextType==='Finding'){
+ if(kind!=='Reminder')throw Error('Only reminders are supported for findings.')
+ Object.assign(next,{revision:(record.revision||0)+1,remindersSent:(record.remindersSent||0)+1,lastRemindedAt:timestamp,responses:[...(record.responses||[]),{by:actor.name,userId:actor.id,role:actor.role,type:'Reminder',text:event,date:timestamp}]})
+ }
+ else if(contextType==='Audit')next.timeline=[...(record.timeline||[]),{date:timestamp,event,by:actor.name,userId:actor.id}]
  else{
  next.history=[...(record.history||[]),{date:timestamp,event,by:actor.name,userId:actor.id}]
  if(kind==='Reminder')Object.assign(next,{remindersSent:(record.remindersSent||0)+1,lastRemindedAt:timestamp,...(automatic?{lastAutoReminderAt:timestamp}:{})})
@@ -36,6 +40,6 @@ export function prepareDispatch(record,rows,options,now){
  const log={id,kind,mode,contextType,contextId,auditId:audit?.id||null,title,fromUserId:actor.id,fromName:actor.name,fromRole:actor.role,recipients:recipients.map(({email,...r})=>r),remark:note,level:actualLevel,escalatedTo,parallelDepartmentId:altDeptId||null,link,timestamp}
  const notices=recipients.filter(r=>notificationAllowed(rows.users.find(u=>u.id===r.userId),kind)).map(r=>({id:id+':notice:'+r.userId,userId:r.userId,type:kind,title:kind+': '+title,body:event,remarks:note,link,timestamp,readBy:[]}))
  const emails=!automatic&&options.email?recipients.filter(r=>r.email).map(r=>({id:id+':email:'+r.userId,to:r.email,subject:kind+': '+title,body:event,timestamp,via:'Simulated email gateway'})):[]
- const activity={id:id+':activity',userId:actor.id,userName:actor.name,action:kind+' recorded',entityType:contextType==='Audit'?'audits':'observations',entityId:contextId,details:event,remarks:note,timestamp,ip:'',location:''}
+ const activity={id:id+':activity',userId:actor.id,userName:actor.name,action:kind+' recorded',entityType:contextType==='Audit'?'audits':contextType==='Finding'?'findings':'observations',entityId:contextId,details:event,remarks:note,timestamp,ip:'',location:''}
  return {next,log,notices,emails,activity}
 }

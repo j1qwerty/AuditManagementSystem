@@ -337,10 +337,12 @@ export function DataProvider({ children }) {
 
   // ---------------- transactional communications ----------------
   const commitCommunication=useCallback(async options=>{
-    const store=options.contextType==='Audit'?'audits':'observations'
+    const store=({Audit:'audits',Finding:'findings',Observation:'observations'})[options.contextType]
+    if(!store)throw Error('Unsupported communication context.')
     let applied=false
     const result=await idb.guardedMutation(store,options.contextId,['users','rolePermissions','audits','departments','commsLogs','notifications','activity','emailOutbox'],(old,rows,write)=>{
-      const plan=prepareDispatch(old,rows,{...options,email:config.emailSimulation},options.now??Date.now())
+      if(options.mode!=='Automatic')liveCommandActor(rows,currentUser,[options.kind==='Escalation'?'observation.escalate':'reminders.send'])
+      const plan=prepareDispatch(old,rows,{...options,actorId:currentUser?.id,email:config.emailSimulation},options.now??Date.now())
       if(!plan){if(!old)throw new Error('Record unavailable.');return old}
       applied=true;write('commsLogs',plan.log);write('activity',plan.activity)
       plan.notices.forEach(n=>write('notifications',n));plan.emails.forEach(e=>write('emailOutbox',e))
@@ -353,7 +355,7 @@ export function DataProvider({ children }) {
       names.forEach(broadcast)
     }
     return result
-  },[broadcast])
+  },[broadcast,currentUser])
   useEffect(()=>{
     if(!ready||!currentUser)return
     let running=false,cancelled=false

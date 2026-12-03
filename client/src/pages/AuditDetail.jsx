@@ -1,3 +1,4 @@
+import {assertAuditParent,assertSameRevision} from '../lib/commandRules.js'
 import { DownloadIcon } from '@solar-icons/react/linear/download'
 import { EyeIcon } from '@solar-icons/react/linear/eye'
 import idb from '../lib/db'
@@ -825,15 +826,18 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
       description: f.description, raisedBy: currentUser.id, raisedByName: currentUser.name,
       raisedDate: new Date().toISOString(), dueDate: f.dueDate, responses: []
     }
-    await save('findings', rec, { logAction: 'Raised finding', logDetail: `${audit.code} — ${f.title}` })
-    if (coordinatorId) await notify([coordinatorId], 'Finding', `New finding on ${audit.code}`, f.title, '#/findings')
-    await notify([...caoIds], 'Finding', `New finding on ${audit.code}`, f.title, '#/findings')
+    try{await guardedRecord('findings',rec.id,['audits'],(old,rows,write,actor)=>{
+      if(old)throw Error('Finding ID already exists.')
+      const parent=assertAuditParent(rows,rec,audit.id);assertFieldworkEditable(parent)
+      if(!rec.title.trim())throw Error('Enter a finding title.')
+      return {...rec,raisedBy:actor.id,raisedByName:actor.name,appointmentId:actor.appointment?.id||null,revision:1}
+    },{actions:['finding.create'],logAction:'Raised finding',logDetail:audit.code+' · '+f.title,notifications:(next,old,rows)=>[{userIds:rows.users.filter(u=>u.role==='cao'||u.role==='coordinator'&&u.departmentId===next.departmentId).map(u=>u.id),type:'Finding',title:'New finding on '+audit.code,body:next.title,link:'#/findings'}]})}catch(e){toast(e.message,'error');return}
     setShowAdd(false)
     toast('Finding raised and department notified')
   }
 
   const updateFinding = async (f) => {
-    try { await updateRecord('findings', f.id, old => editFindingFields(old, f), { logAction: 'Updated finding', logDetail: `${audit.code} — ${f.title}` }) } catch (error) { toast(error.message, 'error'); return }
+    try { await guardedRecord('findings',f.id,['audits'],(old,rows)=>{assertSameRevision(old,editF,['revision','title','description','status']);assertFieldworkEditable(assertAuditParent(rows,old,audit.id));if(['Resolved','Closed'].includes(old.status))throw Error('Finding is closed.');return {...editFindingFields(old,f),revision:(old.revision||0)+1}},{actions:['finding.create'],logAction:'Updated finding',logDetail:audit.code+' · '+f.title}) } catch (error) { toast(error.message, 'error'); return }
     setEditF(null)
     toast('Finding updated')
   }
@@ -852,17 +856,15 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
   }
   const changeStatus=async()=>{
     const {finding:f,status}=statusChange,remarks=statusRemarks
-    try{await guardedRecord('findings',f.id,['users','rolePermissions'],(old,rows)=>{requireAction(rows,currentUser.id,'finding.close');if(!old)throw new Error('Finding no longer exists.');return transitionFinding(old,status,currentUser,remarks,f.status)},{logAction:'Finding marked '+status,logDetail:f.title,logRemarks:remarks})}catch(error){toast(error.message,'error');return}
-    await notify([f.raisedBy,coordinatorId,...caoIds].filter(Boolean),'Finding','Finding '+status.toLowerCase(),f.title,'#/findings',remarks)
+    try{await guardedRecord('findings',f.id,['audits'],(old,rows,write,actor)=>{assertAuditParent(rows,old,audit.id);return {...transitionFinding(old,status,actor,remarks,f.status),revision:(old.revision||0)+1}},{actions:['finding.close'],logAction:'Finding marked '+status,logDetail:f.title,logRemarks:remarks,notifications:(next,old,rows)=>[{userIds:[next.raisedBy,...rows.users.filter(u=>u.role==='cao'||u.role==='coordinator'&&u.departmentId===next.departmentId).map(u=>u.id)],type:'Finding',title:'Finding '+status.toLowerCase(),body:next.title,remarks,link:'#/findings'}]})}catch(error){toast(error.message,'error');return}
     setStatusChange(null);setStatusRemarks('');setViewF(null);toast('Finding marked '+status)
   }
   const requestStatus=(finding,status)=>{setStatusRemarks('');setStatusChange({finding,status})}
 
   const submitResponse = async () => {
     try {
-      await updateRecord('findings', respondF.id, old => appendFindingResponse(old, currentUser, response), { logAction: 'Responded to finding', logDetail: respondF.title })
+      await guardedRecord('findings',respondF.id,['audits'],(old,rows,write,actor)=>{assertAuditParent(rows,old,audit.id);return {...appendFindingResponse(old,actor,response),revision:(old.revision||0)+1}},{actions:['finding.respond'],logAction:'Responded to finding',logDetail:respondF.title,notifications:(next,old,rows)=>[{userIds:[next.raisedBy,...rows.users.filter(u=>u.role==='cao').map(u=>u.id)],type:'Finding',title:'Department response received',body:next.title,link:'#/findings'}]})
     } catch (error) { toast(error.message, 'error'); return }
-    await notify([respondF.raisedBy, ...caoIds], 'Finding', 'Department response received', `${respondF.title} — ${response.slice(0, 90)}…`, '#/findings')
     setRespondF(null); setResponse('')
     toast('Response submitted to the audit team')
   }
@@ -1067,8 +1069,13 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
       escalationRemarks: '', remindersSent: 0, resolvedAt: null, resolutionNote: '',
       history: [{ date: new Date().toISOString(), event: `Observation raised on ${audit.code} by ${currentUser.name}` }]
     }
-    await save('observations', rec, { logAction: 'Raised observation', logDetail: `${audit.code} — ${o.title}` })
-    if (coordinatorId) await notify([coordinatorId], 'Compliance', `New compliance observation on ${audit.code}`, o.title, '#/compliance')
+    try{await guardedRecord('observations',rec.id,['audits','findings'],(old,rows,write,actor)=>{
+      if(old)throw Error('Observation ID already exists.')
+      assertAuditParent(rows,rec,audit.id)
+      if(rec.findingId&&!rows.findings.some(f=>f.id===rec.findingId&&f.auditId===rec.auditId&&f.departmentId===rec.departmentId))throw Error('The finding belongs to another audit.')
+      if(!rec.title.trim()||!rec.requirement.trim())throw Error('Enter the title and requirement.')
+      return {...rec,revision:1,history:[{date:new Date().toISOString(),event:'Observation raised on '+audit.code+' by '+actor.name,userId:actor.id}]}
+    },{actions:['observation.update'],logAction:'Raised observation',logDetail:audit.code+' · '+o.title,notifications:(next,old,rows)=>[{userIds:rows.users.filter(u=>u.role==='coordinator'&&u.departmentId===next.departmentId).map(u=>u.id),type:'Compliance',title:'New compliance observation on '+audit.code,body:next.title,link:'#/compliance'}]})}catch(e){toast(e.message,'error');return}
     setShowAdd(false)
     toast('Observation raised')
   }

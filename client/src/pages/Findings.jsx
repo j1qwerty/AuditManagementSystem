@@ -1,3 +1,4 @@
+import {assertAuditParent} from '../lib/commandRules.js'
 import { RecoveryPanel } from '../components/ParaFollowup'
 import { FINDING_CATEGORIES } from '../lib/tenderRules.js'
 // Findings registry - all findings across audits with full lifecycle actions.
@@ -8,14 +9,12 @@ import { appendFindingResponse, transitionFinding } from '../lib/findings.js'
 import { Badge, DataTable, PageHead, Modal, SeverityBadge, TypeBadge, StatCard, SectionTitle, EscalationBadge, PrintButton } from '../components/ui'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import { fmtDate, fmtDateTime, fmtINR, daysFromNow } from '../lib/utils'
-import { requireAction } from '../lib/planningRules.js'
-import { dispatchComms } from '../lib/comms'
 
 const CATEGORIES = FINDING_CATEGORIES
 const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed']
 
 export default function Findings() {
-  const { data, save, updateRecord, guardedRecord, notify, sendEmail, currentUser, can, toast } = useData()
+  const { data, guardedRecord, commitCommunication, currentUser, can, toast } = useData()
   const q0 = getQuery()
   const [sevF, setSevF] = useState(q0.get('severity') || 'all')
   const [statusF, setStatusF] = useState(q0.get('status') || 'all')
@@ -58,46 +57,23 @@ export default function Findings() {
   const auditOf = (f) => data.audits.find((a) => a.id === f.auditId)
 
   // ---- manual reminder on a finding: remark + recipients, fully logged ----
-  const sendFindingReminder = async ({ recipients, remark }) => {
-    const f = remindF
-    const audit = auditOf(f)
-    const names = recipients.map((r) => r.name).join(', ')
-    const upd = {
-      ...f,
-      remindersSent: (f.remindersSent || 0) + 1,
-      lastRemindedAt: new Date().toISOString(),
-      responses: [...(f.responses || []), { by: `${currentUser.name} (Audit)`, role: currentUser.role, type: 'Reminder', text: `Reminder sent to ${names} — ${remark}`, date: new Date().toISOString() }]
-    }
-    await save('findings', upd, { logAction: 'Sent reminder', logDetail: `${f.title} → ${names}`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Reminder', mode: 'Manual', contextType: 'Finding', contextId: f.id,
-        auditId: f.auditId, title: f.title, recipients, remark,
-        link: '#/findings',
-        notifyTitle: `Reminder: ${f.title}`,
-        notifyBody: `${audit ? audit.code + ' · ' : ''}Department response due ${fmtDate(f.dueDate)} — reminder from ${currentUser.name}.`
-      }
-    )
-    setRemindF(null); setView(upd)
-    toast(`Reminder sent to ${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'} and recorded in the log`)
+  const sendFindingReminder=async({recipients,remark,operationId})=>{
+    const updated=await commitCommunication({kind:'Reminder',contextType:'Finding',contextId:remindF.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,operationId})
+    setRemindF(null);setView(updated);toast('Reminder recorded and notices delivered locally')
   }
 
   const submitResponse = async () => {
     let upd
     try {
-      upd = await updateRecord('findings', view.id, old => appendFindingResponse(old, currentUser, response), { logAction: 'Responded to finding', logDetail: view.title })
+      upd=await guardedRecord('findings',view.id,['audits'],(old,rows,write,actor)=>{assertAuditParent(rows,old);return {...appendFindingResponse(old,actor,response),revision:(old.revision||0)+1}},{actions:['finding.respond'],logAction:'Responded to finding',logDetail:view.title,notifications:(next,old,rows)=>[{userIds:[next.raisedBy,...rows.users.filter(u=>u.role==='cao').map(u=>u.id)],type:'Finding',title:'Department response received',body:next.title,link:'#/findings'}]})
     } catch (error) { toast(error.message, 'error'); return }
-    await notify([view.raisedBy, ...caoIds].filter(Boolean), 'Finding', 'Department response received', `${view.title}`, '#/findings')
     setView(upd); setRespondOpen(false); setResponse('')
     toast('Response submitted')
   }
 
   const applyStatus = async () => {
     const { finding, newStatus } = statusChange
-    try{await guardedRecord('findings',finding.id,['users','rolePermissions'],(old,rows)=>{requireAction(rows,currentUser.id,'finding.close');if(!old)throw new Error('Finding no longer exists.');return transitionFinding(old,newStatus,currentUser,remarks,finding.status)},{logAction:'Finding marked '+newStatus,logDetail:finding.title,logRemarks:remarks})}catch(error){toast(error.message,'error');return}
-    const targets = [finding.raisedBy, (coordinatorFor(finding) || {}).id, ...caoIds].filter(Boolean)
-    await notify(targets, 'Finding', `Finding marked ${newStatus}`, `${finding.title}${remarks ? ` — remarks: ${remarks}` : ''}`, '#/findings', remarks)
+    try{await guardedRecord('findings',finding.id,['audits'],(old,rows,write,actor)=>{assertAuditParent(rows,old);return {...transitionFinding(old,newStatus,actor,remarks,finding.status),revision:(old.revision||0)+1}},{actions:['finding.close'],logAction:'Finding marked '+newStatus,logDetail:finding.title,logRemarks:remarks,notifications:(next,old,rows)=>[{userIds:[next.raisedBy,...rows.users.filter(u=>u.role==='cao'||u.role==='coordinator'&&u.departmentId===next.departmentId).map(u=>u.id)],type:'Finding',title:'Finding marked '+newStatus,body:next.title,remarks,link:'#/findings'}]})}catch(error){toast(error.message,'error');return}
     setView(null); setStatusChange(null); setRemarks('')
     toast(`Finding marked ${newStatus}`)
   }
