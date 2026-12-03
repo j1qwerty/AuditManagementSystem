@@ -1,9 +1,9 @@
 name: Frontend verification
 on:
   pull_request:
-    branches: [main, gap-implementation, gap]
+    branches: [main, gap-implementation, gap, V-0.3]
   push:
-    branches: [gap]
+    branches: [gap, V-0.3]
   workflow_dispatch:
 permissions:
   contents: read

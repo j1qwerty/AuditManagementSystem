@@ -25,7 +25,7 @@ try {
  await route(admin,'/department/d_hfw')
  await button(admin,'+ Add unit').click()
  await admin.getByLabel('Unit name',{exact:true}).fill('Tender test district office')
- await admin.getByLabel('District',{exact:true}).fill('Lucknow')
+ await admin.getByLabel('District',{exact:true}).selectOption('Lucknow')
  await admin.getByLabel('Staff count',{exact:true}).fill('10')
  await button(admin,'Save unit').click()
  await admin.locator('tr').filter({hasText:'Tender test district office'}).waitFor()

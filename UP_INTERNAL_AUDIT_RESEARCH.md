@@ -2,6 +2,13 @@
 
 > **Implementation handoff, 3 December 2026.** Reviewed against `gap` at `a25608c19b67cc8bfb42e85a2d2700729d141d75`. This is a research and implementation plan, not a statement that the proposed features are already implemented or approved government procedure. Retain the existing research below. The current phase is React + browser-local IndexedDB only; no backend, live integration, actual government communication or real employee data. Before implementing any new feature or changed authority, ask the owner once for all decisions in the consolidated decision table; record the answers. Fix existing correctness/authorization defects separately. See PROJECT_GAP_REPORT.md and TENDER_REQUIREMENTS.md; do not reopen completed tickets merely because this report references them.
 
+## V-0.3 implementation log
+
+- Base: V-0.2.1, `d1e18bc1976652e3e89839441e8ff13ece68c920`. Working branch: V-0.3. Direct incremental commits as requested; no release or merge. Lead-only self-review, no subagents. GitHub connector and Actions are available; local git remote failed DNS resolution.
+- Owner requested all report improvements for the browser-local prototype. DEC-01–11 are approved for development as proposals, not confirmed government orders; exact statutory powers, actual masters, deadlines, quorum and formats remain unverified and must stay configurable or pending. DEC-12 / G01–G03 deferred per scope. No production data or live integrations.
+- Baseline: V-0.2.1 prior run 47087075607 failed at tender-check.mjs:28 (fill on district select); unit/build/guide/recovery/offline passed, workflow demos passed. New branch CI initially not configured.
+- **UP-BASE01 (prerequisite)**: enable existing verification on V-0.3 and update district test to select the real option, preserving the assertion. Acceptance: existing CI suites execute on V-0.3; tender test continues past district selection. Status: committed, CI not yet verified. Revisit before UP-A01. No app behavior changed.
+
 ## Primary sources
 - [UP Finance Department, Vitt Path 2011, internal audit section, pp. 340–344](https://budget.up.nic.in/vittapath/pdfs/28P328-343.pdf). Historical government orders and internal audit committee model.
 - [Directorate transfer circular, 31 May 2025](https://upidadv.up.gov.in/upload/PublicationRequest/169390/Adobe%20Scan%2031%20May%202025638843130590873394.pdf). Confirms Director, Additional Director, audit, accounts and assistant accounts officer cadres and district/office postings.
