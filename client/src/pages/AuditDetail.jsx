@@ -1,3 +1,4 @@
+import {auditSections,isAuditee} from '../lib/audienceRules.js'
 import {assertAuditParent,assertSameRevision} from '../lib/commandRules.js'
 import { DownloadIcon } from '@solar-icons/react/linear/download'
 import { EyeIcon } from '@solar-icons/react/linear/eye'
@@ -42,9 +43,11 @@ export const REVIEW_LEVEL_DEFAULTS = {
 }
 
 export default function AuditDetail({ id }) {
-  const { data, save, updateRecord, guardedRecord, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, commitCommunication, toast } = useData()
+  const { data, save, updateRecord, guardedRecord, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, commitCommunication, toast, readFile } = useData()
   const audit = data.audits.find((a) => a.id === id)
-  const [tab, setTab] = useTabMemory('overview')
+  const [requestedTab, setRequestedTab] = useTabMemory('overview')
+  const allowedTabs=auditSections(currentUser), tab=allowedTabs.includes(requestedTab)?requestedTab:'overview'
+  const setTab=key=>{if(allowedTabs.includes(key))setRequestedTab(key)}
   const [previewFile, setPreviewFile] = useState(null)
   const [confirm, setConfirm] = useState(null)
 
@@ -111,7 +114,7 @@ export default function AuditDetail({ id }) {
     { key: 'workpapers', label: 'Work Papers', count: (audit.workpapers || []).length },
     { key: 'review', label: 'Review' },
     { key: 'discussion', label: 'Discussion', count: (audit.comments || []).length }
-  ]
+  ].filter(t=>allowedTabs.includes(t.key))
 
   return (
     <div>
@@ -129,7 +132,8 @@ export default function AuditDetail({ id }) {
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
-      {tab === 'overview' && <Overview audit={audit} progress={progress} dept={dept} data={data} onGoto={setTab} canManage={fieldworkEditable(audit)&&can('audit.edit')} mutate={mutate} toast={toast} currentUser={currentUser} />}
+      {tab==='overview'&&isAuditee(currentUser)&&<div className="card card-pad"><h3>Office audit summary</h3><KV rows={[["Audit status",audit.status],["Period",audit.auditPeriod],["Office",audit.unitName||'Department-wide'],["Start",fmtDate(audit.startDate)],["End",fmtDate(audit.endDate)]]}/><p className="muted small">Internal audit preparation and working records are not shared. Use Findings and Observations to respond to released records.</p></div>}
+      {tab === 'overview' && !isAuditee(currentUser) && <Overview audit={audit} progress={progress} dept={dept} data={data} onGoto={setTab} canManage={fieldworkEditable(audit)&&can('audit.edit')} mutate={mutate} toast={toast} currentUser={currentUser} />}
       {tab === 'checklist' && (
         <ChecklistTab
           audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')} data={data} mutate={mutate} toast={toast}
@@ -152,7 +156,7 @@ export default function AuditDetail({ id }) {
       {tab === 'observations' && (
         <ObservationsTab
           audit={audit} observations={auditObservations} findings={auditFindings} data={data}
-          canUpdate={can('observation.update')} canResolve={can('observation.resolve')} canEscalate={can('observation.escalate')}
+          canUpdate={!isAuditee(currentUser)&&can('observation.update')} canResolve={can('observation.resolve')} canEscalate={can('observation.escalate')}
           canRemind={can('reminders.send')} save={save} notify={notify} sendEmail={sendEmail} commitCommunication={commitCommunication} currentUser={currentUser}
           coordinatorId={coordinatorId} caoIds={caoIds} directorIds={directorIds} toast={toast} logActivity={logActivity}
           commsLogs={data.commsLogs}
@@ -178,7 +182,7 @@ export default function AuditDetail({ id }) {
         />
       )}
 
-      {previewFile && <FilePreviewModal open onClose={() => setPreviewFile(null)} fileId={previewFile.fileId} name={previewFile.name} initialExpanded={previewFile.expanded} />}
+      {previewFile && !isAuditee(currentUser) && <FilePreviewModal readFile={readFile} open onClose={() => setPreviewFile(null)} fileId={previewFile.fileId} name={previewFile.name} initialExpanded={previewFile.expanded} />}
       {confirm && <ConfirmDialog {...confirm} open onConfirm={async remarks=>{await confirm.onConfirm(remarks);setConfirm(null)}} onClose={() => setConfirm(null)} />}
     </div>
   )
@@ -620,6 +624,7 @@ function SaveTemplateModal({ open, onClose, onSave, audit }) {
 /* Evidence                                                                  */
 /* ======================================================================== */
 function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, confirm }) {
+  const {readFile}=useData()
   const [showAdd,setShowAdd]=useState(false),[editEv,setEditEv]=useState(null)
   const [replacement,setReplacement]=useState(null),[history,setHistory]=useState(null),[map,setMap]=useState(null)
   const [addTo,setAddTo]=useState(null),[availability,setAvailability]=useState({})
@@ -628,13 +633,13 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
     let active=true
     const ids=[...new Set((audit.evidence||[]).flatMap(evidenceFileIds))]
     const check=async()=>{
-      const pairs=await Promise.all(ids.map(async id=>{try{const record=await idb.get('files',id);return [id,record?.blob instanceof Blob?'present':'missing']}catch{return [id,'error']}}))
+      const pairs=await Promise.all(ids.map(async id=>{try{const record=await readFile(id);return [id,record?.blob instanceof Blob?'present':'missing']}catch{return [id,'error']}}))
       if(active)setAvailability(Object.fromEntries(pairs))
     }
     check();window.addEventListener('focus',check)
     return()=>{active=false;window.removeEventListener('focus',check)}
   },[audit.evidence,refresh])
-  const download=async(fileId,name)=>{try{await downloadEvidence(await idb.get('files',fileId),name)}catch(e){toast(e.message,'error');setRefresh(v=>v+1)}}
+  const download=async(fileId,name)=>{try{await downloadEvidence(await readFile(fileId),name)}catch(e){toast(e.message,'error');setRefresh(v=>v+1)}}
   const makeBatch=(blobs,location,remark='')=>{
     const now=new Date().toISOString()
     return blobs.map(file=>{validateAttachment(file,config.maxUploadMb);return {file,attachment:makeEvidenceAttachment(file,currentUser,uid('eva'),uid('evf'),location,now,remark)}})

@@ -132,7 +132,7 @@ export function activeRole(user,asOf=Date.now()) {
 
 export function canModule(user, moduleKey) {
   const actor=resolveActor(user)
-  if(actor?.status==='Active' && actor.role==='unassigned')return ['profile','guide'].includes(moduleKey)
+  if(actor?.status==='Active' && actor.role==='unassigned')return ['profile','guide','notices'].includes(moduleKey)
   return activeRole(actor) && Object.hasOwn(MODULES, moduleKey) && MODULES[moduleKey].includes(actor.role)
 }
 

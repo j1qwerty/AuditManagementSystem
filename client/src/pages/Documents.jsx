@@ -24,7 +24,7 @@ const KIND_META = {
 }
 
 export default function Documents() {
-  const { data, guardedRecord, notify, currentUser, can, toast } = useData()
+  const { data, guardedRecord, notify, currentUser, can, toast, readFile } = useData()
   const [catF, setCatF] = useState('all')
   const [kindF, setKindF] = useState('all')
   const [deptF, setDeptF] = useState('all')
@@ -223,7 +223,7 @@ export default function Documents() {
       />
 
       {/* preview */}
-      {currentPreview && fileIds(currentPreview).includes(preview.fileId) && <FilePreviewModal open onClose={() => setPreview(null)} fileId={preview.fileId} name={preview.name} />}
+      {currentPreview && fileIds(currentPreview).includes(preview.fileId) && <FilePreviewModal readFile={readFile} open onClose={() => setPreview(null)} fileId={preview.fileId} name={preview.name} />}
 
       {currentHistory && !preview && <Modal open title={'Version history — '+currentHistory.name} onClose={()=>setHistory(null)}><div className="timeline">{[...currentHistory.versions].reverse().map(v=><div className="tl-item" key={v.fileId}><div className="tl-title">v{v.v} · {v.name||currentHistory.name}</div><div className="tl-meta">{v.by} · {fmtDateTime(v.uploadedAt)} · {v.note}</div><button className="btn btn-secondary btn-sm" onClick={()=>setPreview({id:currentHistory.id,fileId:v.fileId,name:v.name||currentHistory.name})}>Preview / download</button></div>)}</div></Modal>}
       {/* upload */}

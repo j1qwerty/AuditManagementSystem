@@ -35,13 +35,13 @@ export default function Dashboard() {
 
   // ---------------- my scope ----------------
   const myAudits = useMemo(() => {
-    if (isCoordinator) return data.audits.filter((a) => a.departmentId === currentUser.departmentId)
+    if (isCoordinator) return data.audits
     return data.audits.filter((a) => a.leadAuditorId === currentUser.id || a.team.some((t) => t.userId === currentUser.id))
   }, [data.audits, currentUser, isCoordinator])
 
   const myDeptFindings = useMemo(() => {
     if (!isCoordinator) return []
-    return data.findings.filter((f) => f.departmentId === currentUser.departmentId && !['Resolved', 'Closed'].includes(f.status))
+    return data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status))
   }, [data.findings, currentUser, isCoordinator])
 
   // charts ------------------------------------------------------------------

@@ -1,3 +1,4 @@
+import {publicUser,fileVisible} from '../lib/audienceRules.js'
 import {messageParticipant} from '../lib/scopeRules.js'
 import {liveCommandActor,commandNotifications} from '../lib/commandRules.js'
 import {resolveActor,changeAppointments,indiaDay} from '../lib/appointmentRules.js'
@@ -123,11 +124,11 @@ export function DataProvider({ children }) {
   const [permissionClock,setPermissionClock]=useState(indiaDay)
   useEffect(()=>{const timer=setInterval(()=>setPermissionClock(indiaDay()),1000);return()=>clearInterval(timer)},[])
   const rawUser=data.users.find(u=>u.id===session?.userId&&u.status==='Active')||null
-  const currentUser=useMemo(()=>resolveActor(rawUser),[rawUser,permissionClock])
+  const currentUser=useMemo(()=>publicUser(resolveActor(rawUser)),[rawUser,permissionClock])
 
   // users get a resolved deptName for pickers/filters
   const usersNamed = useMemo(
-    () => data.users.map((u) => ({ ...u, deptName: (data.departments.find((d) => d.id === u.departmentId) || {}).name || null })),
+    () => data.users.map((u) => ({ ...publicUser(u), deptName: (data.departments.find((d) => d.id === u.departmentId) || {}).name || null })),
     [data.users, data.departments]
   )
 
@@ -500,8 +501,13 @@ export function DataProvider({ children }) {
     return JSON.stringify(backup, null, 2)
   }, [currentUser?.id])
 
+  const readFile=useCallback(async fileId=>{
+    const snapshot=await idb.snapshot(), actor=resolveActor(snapshot.users.find(u=>u.id===currentUser?.id))
+    if(!actor||actor.status!=='Active'||!fileVisible(fileId,visibleWorkspace(snapshot,actor),actor))throw Error('File is outside your authorized workspace.')
+    return idb.get('files',fileId)
+  },[currentUser?.id])
   const value = {
-    data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,
+    readFile, data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions, selectAppointment,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, commitCommunication, noticeMutation, toast, toasts,

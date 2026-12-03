@@ -676,7 +676,7 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
 // ==========================================================================
 // FilePreview - preview a stored file (pdf / image / text / word / csv)
 // ==========================================================================
-export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded = false }) {
+export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded = false, readFile = null }) {
   const [expanded,setExpanded]=useState(initialExpanded)
   // The active selection owns both its object URL and its content. A slow
   // read from a previous selection must never replace the current preview.
@@ -689,7 +689,7 @@ export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded 
     if (open && fileId) {
       ;(async () => {
         try {
-          const record = await idb.get('files', fileId)
+          const record = await (readFile?readFile(fileId):idb.get('files',fileId))
           if (cancelled) return
           if (!record?.blob) { setLoaded({ fileId, name, error: true }); return }
           const content = await classifyPreview(record.blob, record.name||name)
@@ -702,10 +702,11 @@ export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded 
       })()
     }
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [open, fileId, name])
+  }, [open, fileId, name, readFile])
 
-  const download = () => {
+  const download = async () => {
     if (!current?.url) return
+    if(readFile){try{await readFile(fileId)}catch{setLoaded({fileId,name,error:true});return}}
     const a = document.createElement('a')
     a.href = current.url
     a.download = current.downloadName || name || 'file'

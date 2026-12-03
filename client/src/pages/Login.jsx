@@ -10,7 +10,7 @@ import { Avatar, ConfirmDialog } from '../components/ui'
 import BackupRestoreDialog from '../components/BackupRestoreDialog'
 
 export default function Login() {
-  const { login, loginWithSSO, sessionNotice, clearSessionNotice } = useAuth()
+  const { login, loginDemo, loginWithSSO, sessionNotice, clearSessionNotice } = useAuth()
   const { data, toast, ready, workspaceEmpty, loadError, resetWorkspaceData, importData } = useData()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -52,7 +52,7 @@ export default function Login() {
     setPicked(acc.user.id)
     setError('')
     setBusy(true)
-    const res = await login(acc.user.email, acc.user.password)
+    const res = await loginDemo(acc.user.id)
     setBusy(false)
     if (res.ok) {
       if(res.warning)toast(res.warning,'error')
@@ -144,7 +144,7 @@ export default function Login() {
             </>
           )}
 
-          {!dbIssue && ready && (
+          {config.seedDemoData && !dbIssue && ready && (
             <div className="mt-3" style={{ marginTop: 22 }}>
               <div className="muted small bold" style={{ marginBottom: 8 }}>Quick access by role</div>
               <div className="flex-col" style={{ gap: 7 }}>

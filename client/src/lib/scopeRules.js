@@ -1,3 +1,4 @@
+import {projectAudience,publicUser} from './audienceRules.js'
 import {noticeVisible} from './noticeRules.js'
 import {documentAccess} from './documentRules.js'
 import {canAction,activeRole} from './permissions.js'
@@ -105,16 +106,16 @@ function reviewedWorkspace(data,user,messages,documents,notices){
   commsLogs:rowsOwn(data.commsLogs,r=>ids.has(r.auditId)),activity:[],emailOutbox:[],loginEvents:[]}
 }
 export function visibleWorkspace(data,user){
- if(!user)return data
+ if(!user)return {...data,users:list(data.users).map(publicUser)}
  const actor=resolveActor(user)
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
  const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n))
- if(actor.appointmentMode==='Reviewed')return reviewedWorkspace(data,actor,messages,documents,notices)
- if(actor.role!=='coordinator')return {...data,messages,documents,notices}
+ if(actor.appointmentMode==='Reviewed')return projectAudience(reviewedWorkspace(data,actor,messages,documents,notices),actor)
+ if(actor.role!=='coordinator')return projectAudience({...data,messages,documents,notices},actor)
  const own=rows=>rowsOwn(rows,r=>inDepartmentScope(actor,r))
  const audits=own(data.audits),ids=new Set(audits.map(a=>a.id))
- return {...data,messages,documents,notices,departments:rowsOwn(data.departments,d=>d.id===actor.departmentId),audits,findings:own(data.findings),observations:own(data.observations),reports:own(data.reports),transactions:own(data.transactions),commsLogs:rowsOwn(data.commsLogs,l=>ids.has(l.auditId)||(l.recipients||[]).some(r=>r.userId===actor.id)),activity:[],emailOutbox:[],loginEvents:[]}
+ return projectAudience({...data,messages,documents,notices,departments:rowsOwn(data.departments,d=>d.id===actor.departmentId),audits,findings:own(data.findings),observations:own(data.observations),reports:own(data.reports),transactions:own(data.transactions),commsLogs:rowsOwn(data.commsLogs,l=>ids.has(l.auditId)||(l.recipients||[]).some(r=>r.userId===actor.id)),activity:[],emailOutbox:[],loginEvents:[]},actor)
 }
 export function threadParticipants(messages,threadId,userId){const thread=messages.filter(m=>m.threadId===threadId);if(!thread.length||!thread.some(m=>messageParticipant(userId,m)))throw new Error('Conversation unavailable.');return [...new Set(thread.filter(m=>messageParticipant(userId,m)).flatMap(m=>[m.from,...(m.to||[])]))]}
 export function mergeReader(record,userId){return {...record,readBy:[...new Set([...(record.readBy||[]),userId])]}}

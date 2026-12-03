@@ -100,7 +100,7 @@ export function AuthProvider({ children }) {
       let warning
       try{await recordLoginEvent(current,via,'Success')}catch{warning='Signed in, but the sign-in history could not be saved.'}
       if(typeof BroadcastChannel!=='undefined'){const channel=new BroadcastChannel(config.syncChannel);channel.postMessage({store:'users'});channel.postMessage({store:'loginEvents'});channel.close()}
-      return {ok:true,user:current,warning}
+      const {password:discard,...safe}=current;return {ok:true,user:safe,warning}
     }catch(error){clearStoredSession();setSession(null);return {ok:false,error:error.message||'Could not save your session.'}}
   }
   const login=async(email,password)=>{
@@ -112,6 +112,10 @@ export function AuthProvider({ children }) {
       if(user.status!=='Active')return {ok:false,error:'This account is deactivated.'}
       return completeLogin(user,'Password',password)
     }catch{return {ok:false,error:'Could not read your account. Try again.'}}
+  }
+  const loginDemo=async(id)=>{
+    if(!config.seedDemoData)return {ok:false,error:'Demo sign-in disabled.'}
+    try{const user=await idb.get('users',id);if(!user||user.status!=='Active')return {ok:false,error:'Demo account unavailable.'};return completeLogin(user,'Password',user.password)}catch{return {ok:false,error:'Could not read demo account.'}}
   }
   const loginWithSSO=async()=>{
     if(!config.ssoEnabled)return {ok:false,error:'Simulated SSO is disabled.'}
@@ -129,7 +133,7 @@ export function AuthProvider({ children }) {
     setSessionNotice(null)
   }
 
-  const value = { session, booted, sessionNotice, clearSessionNotice, login, loginWithSSO, logout, setSession, invalidateSession }
+  const value = { session, booted, sessionNotice, clearSessionNotice, login, loginDemo, loginWithSSO, logout, setSession, invalidateSession }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
