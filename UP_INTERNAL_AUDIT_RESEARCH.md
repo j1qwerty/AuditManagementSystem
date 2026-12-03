@@ -494,3 +494,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - V-0.3 C01 candidate: draft/return/submit/independent approve annual programme, stable auditee links, risk rationale, atomic two-engagement creation and sequence, revision lock and legacy label. Reviewed appointments must use the programme approval workflow; existing direct legacy workflow remains for demo compatibility. Approved edits/deletes locked pending C03 amendment. Tests pending.
 
 - C01 check 47101863744 failed because the new test fixture omitted the required audit title. Corrected fixture, not production validation; rerun pending.
+
+- V-0.3 C02 candidate: reviewed versioned risk factors with sources and override justification, versioned manuals/checkpoints and exact programme snapshots for risk, manual and approved study references. Existing suggested scores remain advisory. Unit and cumulative CI pending; independent browser review not yet verified.

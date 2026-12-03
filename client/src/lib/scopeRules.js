@@ -62,7 +62,7 @@ export function assertAccess(user,action,record,workspace,asOf=Date.now()){
 export function assertScope(user,record,workspace={}){
  if(!inDepartmentScope(user,record,workspace))throw Error('This record is outside your department or appointment scope.')
 }
-export const SCOPED_STORES=['audits','findings','observations','reports','documents','transactions','departments','commsLogs','auditees','coverageSnapshots','annualPlans']
+export const SCOPED_STORES=['audits','findings','observations','reports','documents','transactions','departments','commsLogs','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals']
 export function scopedStores(store,readStores){
  return SCOPED_STORES.includes(store)?[...new Set([...readStores,'users','rolePermissions','audits','departments'])]:readStores
 }
@@ -102,7 +102,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
  const state=selectedAppointment(user)?.scopeKind==='state'
  const contacts=new Set([user.id,...audits.flatMap(a=>[a.leadAuditorId,...list(a.team).map(t=>t.userId)]),...messages.flatMap(m=>[m.from,...list(m.to)])])
  const users=rowsOwn(data.users,u=>contacts.has(u.id)||u.status==='Active'&&(state||audits.some(a=>canAccess(u,'view',a,data)&&u.appointmentMode==='Reviewed')||departments.some(d=>u.departmentId===d.id&&(!u.officeId||d.units?.some(unit=>unit.id===u.officeId)))))
- return {...data,users,departments,audits,auditees:rowsOwn(data.auditees,view),coverageSnapshots:rowsOwn(data.coverageSnapshots,view),annualPlans:rowsOwn(data.annualPlans,view),findings:rowsOwn(data.findings,view),observations:rowsOwn(data.observations,view),reports,
+ return {...data,users,departments,audits,auditees:rowsOwn(data.auditees,view),coverageSnapshots:rowsOwn(data.coverageSnapshots,view),annualPlans:rowsOwn(data.annualPlans,view),riskAssessments:rowsOwn(data.riskAssessments,view),auditManuals:rowsOwn(data.auditManuals,view),findings:rowsOwn(data.findings,view),observations:rowsOwn(data.observations,view),reports,
   documents:documents.filter(view),transactions:rowsOwn(data.transactions,view),messages,notices,
   notifications:rowsOwn(data.notifications,notificationVisible),teams:state?data.teams:[],
   commsLogs:rowsOwn(data.commsLogs,r=>ids.has(r.auditId)),activity:[],emailOutbox:[],loginEvents:[]}

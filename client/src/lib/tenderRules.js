@@ -33,7 +33,7 @@ export function planningContext(form,department,previous) {
   if(unitId&&(!unit||((unit.status||'Active')!=='Active'&&previous?.unitId!==unitId)))throw new Error('Select an active unit in the selected department.')
   const study=(department.systemStudies||[]).find(s=>s.id===studyId)
   if(studyId&&(!study||study.status!=='Approved'||(study.unitId&&study.unitId!==unitId)))throw new Error('Select an approved study for the selected department and unit.')
-  return {unitId,unitName:unit?.name||'',studyId,studyProcess:study?.process||''}
+  return {unitId,unitName:unit?.name||'',studyId,studyProcess:study?.process||'',studyVersion:study?.revision??null}
 }
 const preChecks=[
  ['Bills & Vouchers','Check the payment claim, supporting vouchers and competent sanction before payment.'],

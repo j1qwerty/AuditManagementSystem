@@ -1,3 +1,4 @@
+import RiskManualLibrary from '../components/RiskManualLibrary.jsx'
 import AnnualProgramme from '../components/AnnualProgramme.jsx'
 import AuditUniverse from '../components/AuditUniverse.jsx'
 import { AUDIT_MODES } from '../lib/tenderRules.js'
@@ -72,7 +73,7 @@ export default function Planning() {
   const tabs = [
     { key: 'plan', label: 'Annual Plan', count: data.audits.length },
     {key:'universe',label:'Audit universe'},
-    {key:'programme',label:'Programme approval'},
+    {key:'programme',label:'Programme approval'},{key:'riskmanual',label:'Risk & manuals'},
     { key: 'calendar', label: 'Calendar' },
     { key: 'risk', label: 'Risk Assessment' },
     { key: 'resources', label: 'Resources' }
@@ -97,7 +98,7 @@ export default function Planning() {
         />
       )}
       {tab==='universe'&&<AuditUniverse/>}
-      {tab==='programme'&&<AnnualProgramme/>}
+      {tab==='programme'&&<AnnualProgramme/>}{tab==='riskmanual'&&<RiskManualLibrary/>}
       {tab === 'calendar' && <CalendarTab data={data} />}
       {tab === 'risk' && <RiskTab data={data} canRecalc={can('risk.recalculate')} logActivity={logActivity} toast={toast} />}
       {tab === 'resources' && <ResourcesTab data={data} />}
