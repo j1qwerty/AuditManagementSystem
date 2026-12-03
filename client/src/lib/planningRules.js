@@ -29,7 +29,9 @@ export function planFields(form,rows,previous){
  if(!Number.isFinite(budget)||budget<0||!Number.isSafeInteger(Math.round(budget*100000)))throw new Error('Enter a valid non-negative budget.')
  if(form.riskScore===''||!Number.isFinite(risk)||risk<0||risk>100)throw new Error('Enter a risk score between 0 and 100.')
  const {lead,members}=validateMembers(rows.users,form.leadAuditorId,form.teamIds||[])
- return {title:form.title.trim(),type:form.type,auditMode:auditMode(form.auditMode),...planningContext(form,dept,previous),departmentId:dept.id,departmentName:dept.name,priority:form.priority,startDate:start.toISOString(),endDate:new Date(start.getTime()+duration*86400000).toISOString(),auditPeriod:form.auditPeriod?.trim()||'As per audit programme',leadAuditorId:lead?.id||null,leadAuditorName:lead?.name||null,team:members.map((u,i)=>({userId:u.id,name:u.name,role:i===0?'Co-lead':'Auditor'})),allocatedBudget:Math.round(budget*100000),estimatedDays:duration,riskScore:risk,objectives:form.objectives||'',scope:form.scope||''}
+ const auditee=form.auditeeId&&(rows.auditees||[]).find(a=>a.id===form.auditeeId&&a.departmentId===dept.id&&a.unitId===form.unitId&&a.eligibility==='Eligible')
+ if(form.auditeeId&&!auditee)throw Error('Choose a verified eligible auditee in this office.')
+ return {auditeeId:auditee?.id||'',title:form.title.trim(),type:form.type,auditMode:auditMode(form.auditMode),...planningContext(form,dept,previous),departmentId:dept.id,departmentName:dept.name,priority:form.priority,startDate:start.toISOString(),endDate:new Date(start.getTime()+duration*86400000).toISOString(),auditPeriod:form.auditPeriod?.trim()||'As per audit programme',leadAuditorId:lead?.id||null,leadAuditorName:lead?.name||null,team:members.map((u,i)=>({userId:u.id,name:u.name,role:i===0?'Co-lead':'Auditor'})),allocatedBudget:Math.round(budget*100000),estimatedDays:duration,riskScore:risk,objectives:form.objectives||'',scope:form.scope||''}
 }
 export function nextAuditSequence(audits,meta,prefix,year){
  const stem=prefix+'-'+year+'-',id='audit-sequence:'+stem

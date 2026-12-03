@@ -29,5 +29,5 @@ export function projectAudience(workspace,user){
  const reports=(workspace.reports||[]).filter(r=>r.status==='Final'&&(user.appointmentMode!=='Reviewed'||r.audience==='auditee'))
  const findings=(workspace.findings||[]).filter(f=>publishedPara(f,user))
  const observations=(workspace.observations||[]).filter(o=>publishedPara(o,user)||findings.some(f=>f.id===o.findingId))
- return {...clean,audits:(workspace.audits||[]).filter(a=>a.programmeKind!=='surprise'||a.releasedAt).map(a=>publicAudit(a,user)),findings,observations,reports,templates:[],checklistTemplates:[],teams:[],transactions:[],departments:(workspace.departments||[]).map(d=>({...d,systemStudies:(d.systemStudies||[]).filter(s=>s.publishedToAuditee===true)}))}
+ return {...clean,audits:(workspace.audits||[]).filter(a=>a.programmeKind!=='surprise'||a.releasedAt).map(a=>publicAudit(a,user)),findings,observations,reports,auditees:[],coverageSnapshots:[],templates:[],checklistTemplates:[],teams:[],transactions:[],departments:(workspace.departments||[]).map(d=>({...d,systemStudies:(d.systemStudies||[]).filter(s=>s.publishedToAuditee===true)}))}
 }

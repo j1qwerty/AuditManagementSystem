@@ -1,3 +1,4 @@
+import AuditUniverse from '../components/AuditUniverse.jsx'
 import { AUDIT_MODES } from '../lib/tenderRules.js'
 // Audit Planning - annual plan, calendar, risk-based selection, resources.
 import { useMemo, useState, useEffect } from 'react'
@@ -25,7 +26,7 @@ export default function Planning() {
   const caoIds = data.users.filter((u) => u.role === 'cao').map((u) => u.id)
   const directorIds = data.users.filter((u) => u.role === 'director').map((u) => u.id)
 
-  const planStores=['users','rolePermissions','departments','findings','observations','reports','documents','workspaceMeta']
+  const planStores=['auditees','users','rolePermissions','departments','findings','observations','reports','documents','workspaceMeta']
   const createAudit=async form=>{
     const id=uid('a')
     try{
@@ -69,6 +70,7 @@ export default function Planning() {
 
   const tabs = [
     { key: 'plan', label: 'Annual Plan', count: data.audits.length },
+    {key:'universe',label:'Audit universe'},
     { key: 'calendar', label: 'Calendar' },
     { key: 'risk', label: 'Risk Assessment' },
     { key: 'resources', label: 'Resources' }
@@ -92,6 +94,7 @@ export default function Planning() {
           onEdit={(a) => setEditing(a)} onDelete={(a) => setConfirmDel(a)}
         />
       )}
+      {tab==='universe'&&<AuditUniverse/>}
       {tab === 'calendar' && <CalendarTab data={data} />}
       {tab === 'risk' && <RiskTab data={data} canRecalc={can('risk.recalculate')} logActivity={logActivity} toast={toast} />}
       {tab === 'resources' && <ResourcesTab data={data} />}
@@ -817,7 +820,7 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
     title: audit ? audit.title : '',
     type: audit ? audit.type : 'Financial',
     auditMode: audit?.auditMode || '',
-    unitId:audit?.unitId||'',studyId:audit?.studyId||'',
+    unitId:audit?.unitId||'',studyId:audit?.studyId||'',auditeeId:audit?.auditeeId||'',
     departmentId: audit ? audit.departmentId : (data.departments[0] || {}).id || '',
     priority: audit ? audit.priority : 'Medium',
     startDate: audit ? String(audit.startDate).slice(0, 10) : new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
@@ -874,13 +877,13 @@ function AuditFormModal({ audit, data, onClose, onSave }) {
           <span className="help">Pre-audit examines a proposed payment; post-audit examines expenditure already incurred.</span>
         </div><div className="field">
           <label>Department <span className="req">*</span></label>
-          <select className="select" value={f.departmentId} onChange={e=>setF(x=>({...x,departmentId:e.target.value,unitId:'',studyId:''}))}>
+          <select className="select" value={f.departmentId} onChange={e=>setF(x=>({...x,departmentId:e.target.value,unitId:'',studyId:'',auditeeId:''}))}>
             {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </div>
         <div className="field">
-          <label>Office / unit (optional)</label><select className="select" value={f.unitId} onChange={e=>setF(x=>({...x,unitId:e.target.value,studyId:''}))}><option value="">Department-wide</option>{(data.departments.find(d=>d.id===f.departmentId)?.units||[]).filter(u=>(u.status||'Active')==='Active'||u.id===audit?.unitId).map(u=><option key={u.id} value={u.id}>{u.name}{u.district?' · '+u.district:''}</option>)}</select>
-        </div><div className="field"><label>Approved system study (optional)</label><select className="select" value={f.studyId} onChange={e=>set('studyId',e.target.value)}><option value="">No study linked</option>{(data.departments.find(d=>d.id===f.departmentId)?.systemStudies||[]).filter(s=>s.status==='Approved'&&(!s.unitId||s.unitId===f.unitId)).map(s=><option key={s.id} value={s.id}>{s.process}</option>)}</select>
+          <label>Office / unit (optional)</label><select className="select" value={f.unitId} onChange={e=>setF(x=>({...x,unitId:e.target.value,studyId:'',auditeeId:''}))}><option value="">Department-wide</option>{(data.departments.find(d=>d.id===f.departmentId)?.units||[]).filter(u=>(u.status||'Active')==='Active'||u.id===audit?.unitId).map(u=><option key={u.id} value={u.id}>{u.name}{u.district?' · '+u.district:''}</option>)}</select>
+        </div><div className="field"><label>Registered auditee (optional)</label><select className="select" value={f.auditeeId} onChange={e=>set('auditeeId',e.target.value)}><option value="">Unregistered / legacy scope</option>{data.auditees.filter(a=>a.departmentId===f.departmentId&&a.unitId===f.unitId&&a.fiscalYear===config.fiscalYear&&a.eligibility==='Eligible').map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div><div className="field"><label>Approved system study (optional)</label><select className="select" value={f.studyId} onChange={e=>set('studyId',e.target.value)}><option value="">No study linked</option>{(data.departments.find(d=>d.id===f.departmentId)?.systemStudies||[]).filter(s=>s.status==='Approved'&&(!s.unitId||s.unitId===f.unitId)).map(s=><option key={s.id} value={s.id}>{s.process}</option>)}</select>
         </div><div className="field">
           <label>Priority</label>
           <select className="select" value={f.priority} onChange={(e) => set('priority', e.target.value)}>

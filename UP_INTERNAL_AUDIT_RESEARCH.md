@@ -486,3 +486,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - V-0.3 B02 candidate: effective-day transfer review, posting history and atomic handover of open audit assignments, explicit replacement authority and backup preservation. Existing completed attribution remains. Conflict-of-interest declaration remains to be implemented with team review. Tests pending.
 
 - A06 run 47100567363: unit/build passed; repeat A05 browser fixture timed out at Office audit summary. Updated fixture to sign in with exact modified coordinator rather than whichever demo role shortcut is first; additional diagnostics retained. Cumulative verification required.
+
+- V-0.3 B03 candidate: auditee register by registered office/FY, eligibility and mandate/exclusion, immutable department denominator, distinct completed coverage and plan linking. New stores initialize additively; older complete backups may omit them. Coverage percentage is not assumed from district count. Unit and cumulative checks pending.
