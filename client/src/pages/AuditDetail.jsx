@@ -1,3 +1,4 @@
+import ParaReply from '../components/ParaReply.jsx'
 import {closureCommand} from '../lib/closureRules.js'
 import ParaClassification from '../components/ParaClassification.jsx'
 import {draftParaFields,assertParaEdit,managedPara} from '../lib/officialParaRules.js'
@@ -972,7 +973,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div><span className="muted tiny">DEPARTMENT</span><div className="small bold">{(data.departments.find((d) => d.id === viewF.departmentId) || {}).name || '—'}</div></div>
             </div>
             {(viewF.paraReference||viewF.ruleReference||viewF.recommendation)&&<KV rows={ [['Para reference',viewF.paraReference||'—'],['Rule / evidence',viewF.ruleReference||'—'],['Recommendation',viewF.recommendation||'—']] }/>}
-            <ParaClassification id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/>
+            <ParaClassification id={viewF.id}/><ParaReply id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/>
             <SectionTitle>Department Responses & Action History</SectionTitle>
             {(viewF.responses || []).length === 0 && <div className="muted small">No responses yet.</div>}
             <div className="timeline">
@@ -1129,7 +1130,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
   }
 
   const doResolve=async(form)=>{
-    try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setViewO(upd);toast('Observation resolved');await notify([...caoIds,coordinatorId].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
+    try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions','findings'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setViewO(upd);toast('Observation resolved');await notify([...caoIds,coordinatorId].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
   }
 
   const obsLogs = (o) => (commsLogs || []).filter((l) => l.contextType === 'Observation' && l.contextId === o.id)
@@ -1167,7 +1168,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
                 <button className="btn-icon" title="View details" onClick={() => setViewO(o)}>👁</button>
                 {canRemind && o.status !== 'Resolved' && <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindO(o)}>🔔</button>}
                 {canEscalate && o.status !== 'Resolved' && <button className="btn-icon danger" title="Escalate" onClick={() => { setEscalateO(o); setEscLevel(Math.min(4, (o.escalationLevel || 0) + 1)); setAltDept('') }}>↑</button>}
-                {canResolve && o.status !== 'Resolved' && <button className="btn-icon" title="Resolve" onClick={() => setResolveO(o)}>✓</button>}
+                {canResolve && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Resolve" onClick={() => setResolveO(o)}>✓</button>}
               </div>
             )
           }
@@ -1224,7 +1225,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
               {canEscalate && viewO.status !== 'Resolved' && (
                 <button className="btn btn-danger" onClick={() => { setEscalateO(viewO); setEscLevel(Math.min(4, (viewO.escalationLevel || 0) + 1)); setAltDept('') }}>↑ Escalate</button>
               )}
-              {canResolve && viewO.status !== 'Resolved' && <button className="btn btn-success" onClick={() => setResolveO(viewO)}>✓ Resolve</button>}
+              {canResolve && !viewO.canonicalParaId && viewO.status !== 'Resolved' && <button className="btn btn-success" onClick={() => setResolveO(viewO)}>✓ Resolve</button>}
             </div>
           </div>
         )}

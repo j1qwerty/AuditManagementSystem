@@ -15,6 +15,7 @@ export function recordRecovery(finding,rows,actorId,form,now=new Date().toISOStr
 export function submitComplianceResponse(observation,rows,actorId,form,now=new Date().toISOString()){
   const actor=requireAction(rows,actorId,'observation.update')
   if(!observation)throw new Error('Observation not found.')
+  if((rows.findings||[]).some(f=>f.id===observation.findingId&&f.lifecycleVersion===1))throw Error('Use the linked official para response workflow.')
   assertScope(actor,observation,rows)
   if(!['admin','coordinator'].includes(actor.role))throw new Error('Only the department coordinator or administrator can submit a departmental response.')
   if(observation.status==='Resolved')throw new Error('This observation is already resolved.')
@@ -25,6 +26,7 @@ export function submitComplianceResponse(observation,rows,actorId,form,now=new D
 export function resolveCompliance(observation,rows,actorId,form,now=new Date().toISOString()){
   const actor=requireAction(rows,actorId,'observation.resolve')
   if(!observation)throw new Error('Observation not found.')
+  if((rows.findings||[]).some(f=>f.id===observation.findingId&&f.lifecycleVersion===1))throw Error('Use the linked official para response workflow.')
   assertScope(actor,observation,rows)
   if(observation.status==='Resolved')throw new Error('This observation is already resolved.')
   const note=String(form.note||'').trim(),reference=String(form.reference||'').trim()

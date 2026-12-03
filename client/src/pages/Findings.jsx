@@ -1,3 +1,4 @@
+import ParaReply from '../components/ParaReply.jsx'
 import ParaClassification from '../components/ParaClassification.jsx'
 import {partOf,managedPara,PARTS} from '../lib/officialParaRules.js'
 import {assertAuditParent} from '../lib/commandRules.js'
@@ -178,7 +179,7 @@ export default function Findings() {
               <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</div></div>
             </div>
             {(view.paraReference||view.ruleReference||view.recommendation)&&<div className="card-pad"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
-            <ParaClassification id={view.id}/><RecoveryPanel key={view.id} id={view.id}/>
+            <ParaClassification id={view.id}/><ParaReply id={view.id}/><RecoveryPanel key={view.id} id={view.id}/>
             <SectionTitle>Responses & History</SectionTitle>
             <div className="timeline">
               {(view.responses || []).length === 0 && <div className="muted small mb-2">No responses yet.</div>}

@@ -83,7 +83,7 @@ export default function Compliance() {
   }
 
   const doResolve=async(form)=>{
-    try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setView(upd);toast('Observation resolved');await notify([...caoIds,coordinatorFor(upd)?.id].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
+    try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions','findings'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setView(upd);toast('Observation resolved');await notify([...caoIds,coordinatorFor(upd)?.id].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
   }
 
   const tabs = hasCompliance
@@ -167,7 +167,7 @@ export default function Compliance() {
                   {can('observation.escalate') && o.status !== 'Resolved' && (
                     <button className="btn-icon danger" title="Escalate" onClick={() => { setEscalateO(o); setEscLevel(Math.min(4, (o.escalationLevel || 0) + 1)); setAltDept('') }}>↑</button>
                   )}
-                  {can('observation.resolve') && o.status !== 'Resolved' && <button className="btn-icon" title="Resolve" onClick={() => { setResolveO(o); setResolveNote('') }}>✓</button>}
+                  {can('observation.resolve') && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Resolve" onClick={() => { setResolveO(o); setResolveNote('') }}>✓</button>}
                 </div>
               )
             }
@@ -230,7 +230,7 @@ export default function Compliance() {
               {can('observation.escalate') && view.status !== 'Resolved' && (
                 <button className="btn btn-danger" onClick={() => { setEscalateO(view); setEscLevel(Math.min(4, (view.escalationLevel || 0) + 1)); setAltDept('') }}>↑ Escalate</button>
               )}
-              {can('observation.resolve') && view.status !== 'Resolved' && <button className="btn btn-success" onClick={() => { setResolveO(view); setResolveNote('') }}>✓ Resolve</button>}
+              {can('observation.resolve') && !view.canonicalParaId && view.status !== 'Resolved' && <button className="btn btn-success" onClick={() => { setResolveO(view); setResolveNote('') }}>✓ Resolve</button>}
             </div>
           </div>
         )}

@@ -1,3 +1,4 @@
+import ParaReply from './ParaReply.jsx'
 import {useState} from 'react'
 import {useData} from '../context/DataContext'
 import {uid,fmtINR,fmtDateTime} from '../lib/utils'
@@ -21,7 +22,8 @@ export function ComplianceResponsePanel({id}){
  const [form,setForm]=useState(null),[busy,setBusy]=useState(false)
  const obs=data.observations.find(o=>o.id===id)
  if(!obs)return null
- const save=async()=>{if(busy)return;setBusy(true);try{await guardedRecord('observations',id,['users','rolePermissions'],(old,rows)=>submitComplianceResponse(old,rows,currentUser.id,form),{logAction:'Submitted compliance response',logDetail:obs.title});setForm(null);toast('Department response saved');await notify(data.users.filter(u=>u.role==='cao'&&u.id!==currentUser.id).map(u=>u.id),'Compliance','Department response received — '+obs.title,'Review the response in Compliance Tracking.','#/compliance')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
+ if(obs.canonicalParaId)return <ParaReply id={obs.canonicalParaId}/>
+ const save=async()=>{if(busy)return;setBusy(true);try{await guardedRecord('observations',id,['users','rolePermissions','findings'],(old,rows)=>submitComplianceResponse(old,rows,currentUser.id,form),{logAction:'Submitted compliance response',logDetail:obs.title});setForm(null);toast('Department response saved');await notify(data.users.filter(u=>u.role==='cao'&&u.id!==currentUser.id).map(u=>u.id),'Compliance','Department response received — '+obs.title,'Review the response in Compliance Tracking.','#/compliance')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
  return <div className="mt-3 mb-3"><SectionTitle>Department compliance responses</SectionTitle>{!(obs.departmentResponses||[]).length&&<p className="muted small">No response recorded yet.</p>}
  {(obs.departmentResponses||[]).map((r,i)=><div key={i} className="tl-body mb-2"><div className="muted tiny">{r.by} · {fmtDateTime(r.at)}</div><p style={{whiteSpace:'pre-wrap'}}>{r.text}</p>{r.reference&&<div className="small">Evidence reference: {r.reference}</div>}</div>)}
  {obs.status!=='Resolved'&&can('observation.update')&&['admin','coordinator'].includes(currentUser.role)&&<button className="btn btn-secondary" onClick={()=>setForm({text:'',reference:''})}>Submit compliance response</button>}

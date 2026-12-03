@@ -532,3 +532,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - D05 candidate: template-level optional/required detached-signature policy with governing authority and optional certificate fingerprint; frozen issue policy with signer designation and appointment; v2 payload excludes only mutable acknowledgments, revision and explicitly recorded unsigned exception, preserving v1 verification. Director exception and closure gate, export warning. No trusted certificate or legally signed PDF claim. Checks pending.
 
 - D03 through D05 cumulative frontend checks 47153128453, 47153282204, 47153452467 and 47153648457 passed. E02a candidate: canonical reply transition rules, independent assessment, extensions and overdue non-response, private draft attachment audience and backup validation. E02b UI to follow.
+
+- E02b candidate: same response/extension/verification panel in finding register, audit finding and linked corrective-action views; local attachment previews/downloads; legacy observation commands reject direct mutation of managed linked paras. Checks pending.
