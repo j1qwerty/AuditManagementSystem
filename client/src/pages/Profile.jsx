@@ -79,6 +79,8 @@ export default function Profile() {
                 ['Email', currentUser.email],
                 ['Phone', currentUser.phone || '—'],
                 ['Role', ROLES[currentUser.role].label],
+                ['District', currentUser.district||'Not assigned'],
+                ['Office / posting',currentUser.officeName||'Not assigned'],
                 ['Department', currentUser.departmentId ? (data.departments.find((d) => d.id === currentUser.departmentId) || {}).name : 'Not department-linked'],
                 ['Member since', fmtDate(currentUser.joined)],
                 ['Last sign-in', currentUser.lastLogin ? fmtDateTime(currentUser.lastLogin) : '—'],

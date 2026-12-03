@@ -4,6 +4,7 @@
 import config from './config.js'
 import { uid, isoDaysAgo, clamp, makePdf, stableIp as ipFor } from './utils.js'
 import { seededRandom } from './utils.js'
+import { buildUPDemoDirectory } from './upDemoDirectory.js'
 import { defaultRolePermissions } from './permissions.js'
 
 const fy = config.fiscalYear                       // e.g. "2026-27"
@@ -958,13 +959,14 @@ export function buildAllSeedData() {
   })
   const loginEvents = buildLoginEvents().map((le) => ({ ...le, ip: ipFor(le.userId, le.timestamp) }))
 
+  const upDemo=buildUPDemoDirectory(config.defaultPassword)
   return {
-    users: WORKSPACE_USERS.map((u) => ({
+    users: [...WORKSPACE_USERS.map((u) => ({
       id: u[0], name: u[1], email: u[2], password: config.defaultPassword, role: u[3],
-      designation: u[4], departmentId: u[5], phone: '+91 9' + String(100000000 + Math.abs(u[0].split('').reduce((s, c) => s + c.charCodeAt(0), 0)) % 899999999),
+      designation: u[4], departmentId: u[5], district:'Lucknow', phone: '+91 9' + String(100000000 + Math.abs(u[0].split('').reduce((s, c) => s + c.charCodeAt(0), 0)) % 899999999),
       status: 'Active', avatarColor: u[6], joined: ago(300 + (u[0].length * 40)), lastLogin: ago(1, 9, 30)
-    })),
-    departments: DEPARTMENTS.map((d) => ({
+    })),...upDemo.users],
+    departments: [...DEPARTMENTS.map((d) => ({
       id: d[0], code: d[1], name: d[2], headName: d[3], headDesignation: d[4],
       annualBudget: d[5], employeeCount: d[6],
       units: d[7].map((u, i) => ({ id: `${d[0]}_u${i + 1}`, name: u[0], head: u[1], staffCount: u[2] })),
@@ -974,7 +976,7 @@ export function buildAllSeedData() {
       established: 1950 + ((d[0].charCodeAt(2) * 13) % 60),
       lastAuditDate: null,
       status: 'Active'
-    })),
+    })),...upDemo.departments],
     audits,
     findings,
     observations,

@@ -1,4 +1,6 @@
 // Users & Roles - user management plus an editable role-permission matrix.
+import DistrictSelect from '../../components/DistrictSelect'
+import {districtOptions,districtKey,divisionOf,DESIGNATIONS} from '../../lib/upDirectory'
 import { useMemo, useState } from 'react'
 import { useData } from '../../context/DataContext'
 import {
@@ -11,13 +13,16 @@ import { accountFields, validateAccount, assertActiveAdmin, referencesToUser } f
 import { useTabMemory } from '../../lib/router'
 
 export default function Users() {
-  const { data, usersNamed, save, updateRecord, guardedRecord, remove, setRolePermissions, currentUser, toast, can, notify } = useData()
+  const { data, usersNamed, save, updateRecord, guardedRecord, remove, setRolePermissions, currentUser, toast, can, notify, addUPDemoDirectory } = useData()
   const [tab, setTab] = useTabMemory('users')
   const [editing, setEditing] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
   const [roleF, setRoleF] = useState('all')
   const [statusF, setStatusF] = useState('all')
   const [deptF, setDeptF] = useState('all')
+  const [districtF,setDistrictF]=useState('all')
+  const [demoConfirm,setDemoConfirm]=useState(false)
+  const [demoBusy,setDemoBusy]=useState(false)
   const [permTab, setPermTab] = useState(ROLE_ORDER[1])
 
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
@@ -28,8 +33,9 @@ export default function Users() {
       usersNamed
         .filter((u) => roleF === 'all' || (roleF === '__officer' ? ['senior', 'junior'].includes(u.role) : u.role === roleF))
         .filter((u) => statusF === 'all' || u.status === statusF)
-        .filter((u) => deptF === 'all' || u.departmentId === deptF),
-    [usersNamed, roleF, statusF, deptF]
+        .filter((u) => deptF === 'all' || u.departmentId === deptF)
+        .filter(u=>districtF==='all'||districtKey(u.district)===districtF),
+    [usersNamed, roleF, statusF, deptF, districtF]
   )
 
   const adminStores=['users','departments','audits','findings','observations','documents','messages','notifications','activity','reports','teams','loginEvents','commsLogs','notices']
@@ -83,7 +89,7 @@ export default function Users() {
 
   return (
     <div>
-      <PageHead title="Users & Roles" sub="Accounts, role assignment and the editable permission matrix" actions={tab === 'users' && can('user.manage')&&<button className="btn btn-primary" onClick={()=>setEditing({new:true})}>+ Add User</button>} />
+      <PageHead title="Users & Roles" sub="Accounts, role assignment and the editable permission matrix" actions={tab === 'users' && can('user.manage')&&<><button className="btn btn-secondary" onClick={()=>setDemoConfirm(true)}>Add UP demo directory</button><button className="btn btn-primary" onClick={()=>setEditing({new:true})}>+ Add User</button></>} />
 
       <Tabs
         tabs={[{ key: 'users', label: 'Users', count: data.users.length }, { key: 'roles', label: 'Roles & Permissions' }]}
@@ -120,7 +126,8 @@ export default function Users() {
               },
               { key: 'designation', label: 'Designation', sortable: true, render: (u) => <span className="small">{u.designation}</span> },
               { key: 'departmentId', label: 'Department', sortable: true, sort: (u) => deptName(u.departmentId), render: (u) => <span className="small">{u.departmentId ? deptName(u.departmentId) : '—'}</span> },
-              { key: 'district', label: 'District', sortable: true, render: u=><span className="small">{u.district || '—'}</span> },
+              { key: 'district', label: 'District', sortable: true, render: u=><div className="small">{u.district || '—'}<div className="cell-sub">{divisionOf(u.district)}</div></div> },
+              {key:'officeName',label:'Office / posting',sortable:true,render:u=><span className="small">{u.officeName||'—'}</span>},
               { key: 'status', label: 'Status', sortable: true, render: (u) => <Badge kind={u.status}>{u.status}</Badge> },
               { key: 'lastLogin', label: 'Last Login', sortable: true, sort: (u) => u.lastLogin || '', render: (u) => <span className="small nowrap">{u.lastLogin ? fmtRelative(u.lastLogin) : 'never'}</span> },
               {
@@ -134,11 +141,12 @@ export default function Users() {
                 )
               }
             ]}
-            searchKeys={['name', 'email', 'designation', 'district', (u) => ROLES[u.role].label, (u) => deptName(u.departmentId)]}
+            searchKeys={['name', 'email', 'designation', 'district', 'officeName', (u) => ROLES[u.role].label, (u) => deptName(u.departmentId)]}
             searchPlaceholder="Search users…"
             filters={[
               { value: roleF, onChange: setRoleF, options: [{ value: 'all', label: 'All roles' }, ...ROLE_ORDER.map((r) => ({ value: r, label: ROLES[r].label })), { value: '__officer', label: 'Audit Officers (senior + junior)' }] },
               { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }] },
+              {value:districtF,onChange:setDistrictF,options:[{value:'all',label:'All districts'},...districtOptions(data.users.map(u=>u.district)).map(d=>({value:districtKey(d),label:d}))]},
               { value: deptF, onChange: setDeptF, options: [{ value: 'all', label: 'All departments' }, ...data.departments.map((d) => ({ value: d.id, label: d.name }))] }
             ]}
             rowClick={(u) => setEditing(u)}
@@ -147,6 +155,7 @@ export default function Users() {
             actionsLabel="Manage"
           />
 
+          {demoConfirm&&<Modal open title="Add synthetic UP directory?" onClose={()=>!demoBusy&&setDemoConfirm(false)} footer={<><button className="btn btn-secondary" disabled={demoBusy} onClick={()=>setDemoConfirm(false)}>Cancel</button><button className="btn btn-primary" disabled={demoBusy} onClick={async()=>{setDemoBusy(true);try{const result=await addUPDemoDirectory();toast(result.users+' demo users and '+result.departments+' departments added');setDemoConfirm(false)}catch(e){toast(e.message,'error')}finally{setDemoBusy(false)}}}>Add demo data</button></>}>Adds fictional accounts and offices for all 75 districts without replacing existing records. These are local prototype accounts, not actual government postings.</Modal>}
           {editing && <UserModal user={editing.new ? null : editing} data={data} onClose={() => setEditing(null)} onSave={saveUser} />}
           <ConfirmDialog
             open={!!confirmDel} onClose={() => setConfirmDel(null)}
@@ -237,6 +246,7 @@ function UserModal({ user, data, onClose, onSave }) {
     designation: user ? user.designation : 'Junior Audit Officer',
     departmentId: user ? user.departmentId || '' : '',
     district: user?.district || '',
+    officeName:user?.officeName||'',
     phone: user ? user.phone : '',
     status: user ? user.status : 'Active'
   }))
@@ -275,12 +285,16 @@ function UserModal({ user, data, onClose, onSave }) {
         </div>
         <div className="field">
           <label>District</label>
-          <input className="input" value={f.district} onChange={e=>set('district',e.target.value)} list="user-districts" placeholder="Not assigned" />
-          <datalist id="user-districts">{[...new Set(data.users.map(u=>u.district).filter(Boolean))].sort().map(d=><option key={d} value={d}/>)}</datalist>
+          <DistrictSelect value={f.district} onChange={v=>set('district',v)} extra={data.users.map(u=>u.district)}/>
+          {divisionOf(f.district)&&<div className="muted small">Division: {divisionOf(f.district)}</div>}
         </div>
         <div className="field">
           <label>Designation</label>
-          <input className="input" value={f.designation} onChange={(e) => set('designation', e.target.value)} />
+          <input className="input" list="government-designations" value={f.designation} onChange={(e) => set('designation', e.target.value)} />
+          <datalist id="government-designations">{DESIGNATIONS.map(([name,hindi])=><option key={name} value={name}>{hindi}</option>)}</datalist>
+          <div className="muted small">Designation does not change application permissions.</div>
+        </div>
+        <div className="field"><label>Office / posting</label><input className="input" list="posting-offices" value={f.officeName} onChange={e=>set('officeName',e.target.value)}/><datalist id="posting-offices">{(data.departments.find(d=>d.id===f.departmentId)?.units||[]).filter(u=>!f.district||!u.district||districtKey(u.district)===districtKey(f.district)).map(u=><option key={u.id} value={u.name}/>)}</datalist>
         </div>
         <div className="field">
           <label>Phone</label>

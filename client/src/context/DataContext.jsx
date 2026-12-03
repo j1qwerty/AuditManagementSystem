@@ -15,13 +15,14 @@ import config from '../lib/config'
 import {visibleWorkspace,mergeReader} from '../lib/scopeRules'
 import {validateAttachment} from '../lib/documentRules'
 import { prepareNotice, deliverNotice, cancelNotice, noticeVisible } from '../lib/noticeRules'
+import {buildUPDemoDirectory,planUPDemoAdditions} from '../lib/upDemoDirectory'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
 import { canDefault } from '../lib/permissions'
 import { autoEligibility,prepareDispatch,notificationAllowed } from '../lib/communicationRules'
 import { useAuth } from './AuthContext'
 
-const SEED_VERSION = '7' // records the demo seed used on a new workspace
+const SEED_VERSION = '8' // records the demo seed used on a new workspace
 const DATA_STORES = [
   'users', 'departments', 'audits', 'findings', 'observations', 'documents', 'messages',
   'notifications', 'activity', 'transactions', 'reports', 'templates', 'integrations',
@@ -401,6 +402,26 @@ export function DataProvider({ children }) {
     return()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',resume)}
   },[ready,currentUser?.id,noticeMutation])
 
+  const addUPDemoDirectory=useCallback(async()=>{
+    if(!config.seedDemoData)throw new Error('Demo directory is disabled for this workspace.')
+    const fixtures=buildUPDemoDirectory(config.defaultPassword)
+    const id=uid('act')
+    let counts={users:0,departments:0}
+    await idb.guardedMutation('activity',id,['users','departments'],(old,rows,write)=>{
+      const actor=rows.users.find(u=>u.id===currentUser?.id&&u.role==='admin'&&u.status==='Active')
+      if(!actor)throw new Error('Administrator access required.')
+      const additions=planUPDemoAdditions(rows,fixtures)
+      counts={users:additions.users.length,departments:additions.departments.length}
+      for(const d of additions.departments)write('departments',d)
+      for(const u of additions.users)write('users',u)
+      return {id,userId:actor.id,userName:actor.name,action:'Added synthetic UP demo directory',entityType:'users',entityId:id,details:counts.users+' accounts; '+counts.departments+' departments',remarks:'Local prototype fixtures only',timestamp:todayISO(),location:'Local browser',ip:''}
+    })
+    const names=['users','departments','activity']
+    const updates=await Promise.all(names.map(n=>idb.getAll(n)))
+    setData(d=>({...d,...Object.fromEntries(names.map((n,i)=>[n,updates[i]]))}))
+    names.forEach(broadcast)
+    return counts
+  },[currentUser?.id,broadcast])
   // ---------------- workspace data reset ----------------
   const resetWorkspaceData = useCallback(async () => {
     const seed = buildAllSeedData()
@@ -450,7 +471,7 @@ export function DataProvider({ children }) {
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, commitCommunication, noticeMutation, toast, toasts,
-    resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed
+    resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed, addUPDemoDirectory
   }
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>

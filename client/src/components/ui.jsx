@@ -1,3 +1,4 @@
+import {districtOptions,districtKey} from '../lib/upDirectory'
 // Shared UI primitives (no UI library - clean, dependency-free components).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { initials, cx, fmtBytes } from '../lib/utils'
@@ -557,20 +558,23 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
   const [deptF, setDeptF] = useState('all')
   const [teamF, setTeamF] = useState('all')
   const [districtF, setDistrictF] = useState('all')
+  const [customDistrict,setCustomDistrict]=useState('')
+  const [designationF,setDesignationF]=useState('all')
+  const [officeF,setOfficeF]=useState('all')
   const [picked, setPicked] = useState([])
   const searchRef = useRef(null)
 
   useEffect(() => {
     if (open) {
       setPicked(initialSelected || [])
-      setQ(''); setRoleF('all'); setDeptF('all'); setTeamF('all'); setDistrictF('all')
+      setQ(''); setRoleF('all'); setDeptF('all'); setTeamF('all'); setDistrictF('all'); setCustomDistrict(''); setDesignationF('all'); setOfficeF('all')
       setTimeout(() => searchRef.current && searchRef.current.focus(), 50)
     }
   }, [open])
 
   const roles = useMemo(() => Array.from(new Set(users.map((u) => u.role))), [users])
   const depts = useMemo(() => Array.from(new Set(users.map((u) => u.departmentId).filter(Boolean))), [users])
-  const districts = [...new Map(users.filter(u=>u.district?.trim()).map(u=>[u.district.trim().toLowerCase(),u.district.trim()])).entries()].sort((a,b)=>a[1].localeCompare(b[1]))
+  const districts = districtOptions(users.map(u=>u.district)).map(d=>[districtKey(d),d])
   const deptName = (id) => {
     const u = users.find((x) => x.departmentId === id)
     return u && u.deptName ? u.deptName : id
@@ -590,9 +594,11 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
       .filter((u) => roleF === 'all' || u.role === roleF)
       .filter((u) => deptF === 'all' || u.departmentId === deptF)
       .filter((u) => teamF === 'all' || inTeam(teamF, u.id))
-      .filter(u => !broadcastSelection || districtF==='all' || (u.district||'').trim().toLowerCase()===districtF)
+      .filter(u => !broadcastSelection || districtF==='all' || districtKey(u.district)===(districtF==='__other'?districtKey(customDistrict):districtF))
+      .filter(u=>!broadcastSelection||designationF==='all'||u.designation===designationF)
+      .filter(u=>!broadcastSelection||officeF==='all'||u.officeName===officeF)
       .filter((u) => !s || u.name.toLowerCase().includes(s) || u.email.toLowerCase().includes(s) || (u.designation || '').toLowerCase().includes(s))
-  }, [users, q, roleF, deptF, teamF, excludeIds, teams, districtF, broadcastSelection])
+  }, [users, q, roleF, deptF, teamF, excludeIds, teams, districtF, customDistrict, designationF, officeF, broadcastSelection])
 
   const toggle = (id) => {
     if (!multi) { onDone([id]); onClose(); return }
@@ -643,7 +649,10 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
         )}
       </div>
       {broadcastSelection && <div className="flex wrap mb-2" style={{gap:8}}>
-        <select aria-label="District filter" className="select" style={{width:'auto'}} value={districtF} onChange={e=>setDistrictF(e.target.value)}><option value="all">All districts</option>{districts.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+        <select aria-label="District filter" className="select" style={{width:'auto'}} value={districtF} onChange={e=>setDistrictF(e.target.value)}><option value="all">All districts</option>{districts.map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="__other">Other (manual)</option></select>
+        {districtF==='__other'&&<input className="input" aria-label="Manual district filter" style={{width:160}} value={customDistrict} onChange={e=>setCustomDistrict(e.target.value)}/>}
+        <select aria-label="Designation filter" className="select" style={{width:'auto',maxWidth:'100%'}} value={designationF} onChange={e=>setDesignationF(e.target.value)}><option value="all">All designations</option>{[...new Set(users.map(u=>u.designation).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}</select>
+        <select aria-label="Office filter" className="select" style={{width:'auto',maxWidth:'100%'}} value={officeF} onChange={e=>setOfficeF(e.target.value)}><option value="all">All offices</option>{[...new Set(users.map(u=>u.officeName).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}</select>
         <button type="button" className="btn btn-secondary btn-sm" disabled={!list.length} onClick={()=>setPicked(p=>[...new Set([...p,...list.map(u=>u.id)])])}>Select all matching ({list.length})</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={()=>setPicked([])}>Clear selection</button>
       </div>}
@@ -654,7 +663,7 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
             <Avatar name={u.name} color={u.avatarColor} />
             <div style={{ minWidth: 0 }}>
               <div className="pr-name ellipsis">{u.name}</div>
-              <div className="pr-meta ellipsis">{u.designation || u.role}{u.deptName ? ` · ${u.deptName}` : ''}{broadcastSelection && u.district ? ` · ${u.district}` : ''}</div>
+              <div className="pr-meta ellipsis">{u.designation || u.role}{u.deptName ? ` · ${u.deptName}` : ''}{broadcastSelection && u.district ? ` · ${u.district}` : ''}{broadcastSelection && u.officeName ? ` · ${u.officeName}` : ''}</div>
             </div>
             {picked.includes(u.id) && <span className="tick">✓</span>}
           </div>

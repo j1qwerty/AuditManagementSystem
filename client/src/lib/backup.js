@@ -1,6 +1,6 @@
 import {evidenceFileIds} from './evidenceFiles.js'
 // Account records exported from the browser are metadata, never credentials.
-const USER_FIELDS = ['id','name','email','role','designation','departmentId','district','phone','status','avatarColor','joined','lastLogin']
+const USER_FIELDS = ['id','name','email','role','designation','departmentId','district','officeName','demo','phone','status','avatarColor','joined','lastLogin']
 
 export function projectUser(user) {
   return Object.fromEntries(USER_FIELDS.filter(key => Object.hasOwn(user,key) &&
