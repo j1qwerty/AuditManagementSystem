@@ -1,3 +1,4 @@
+import {managedFieldwork,fieldLead,fieldMember,canPrepare,canEditTask,canReviewTask,taskMetadata,checklistDecision,workpaperFields,assertManagedPatch,qualityEvidenceException} from '../lib/fieldworkRules.js'
 import RecordRequests from '../components/RecordRequests.jsx'
 import AssignmentOrder from '../components/AssignmentOrder.jsx'
 import {auditSections,isAuditee} from '../lib/audienceRules.js'
@@ -88,6 +89,7 @@ export default function AuditDetail({ id }) {
       }
       if(typeof patch!=='function'&&keys.some(k=>JSON.stringify(latest[k])!==JSON.stringify(audit[k])))throw Error('This audit changed in another tab. Refresh the form before saving.')
       if(keys.some(k=>['leadAuditorId','team'].includes(k)))validateMembers(rows.users,Object.hasOwn(changes,'leadAuditorId')?changes.leadAuditorId:latest.leadAuditorId,(changes.team||latest.team).map(t=>t.userId))
+      if(!['audit.approve','audit.submitReview'].includes(permission)||!Object.hasOwn(changes,'status'))assertManagedPatch(latest,changes,actor,rows,permission)
       if(fileOps)fileOps(latest,changes,rows,write)
       return {...latest,...changes,revision:(latest.revision||0)+1,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:actor.name,userId:actor.id,appointmentId:actor.appointment?.id||null}]}
     },{logAction:action,logDetail:audit.code+' · '+event,logRemarks:extraNotify?.remarks,notifications:extraNotify?(next,old,rows,actor)=>[{userIds:[next.leadAuditorId,...(next.team||[]).map(t=>t.userId),...rows.users.filter(u=>resolveActor(u).role==='cao').map(u=>u.id),...(extraNotify.to||[])],type:'Review',title:next.code+': '+event,body:extraNotify.body||event,remarks:extraNotify.remarks,link:'#/audit/'+next.id}]:undefined})
@@ -141,7 +143,7 @@ export default function AuditDetail({ id }) {
       {tab==='requests'&&<RecordRequests audit={audit}/>}
       {tab === 'checklist' && (
         <ChecklistTab
-          audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')} data={data} mutate={mutate} toast={toast}
+          audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')&&canPrepare(audit,currentUser)} canApprove={can('audit.approve')} data={data} mutate={mutate} toast={toast}
           currentUser={currentUser} onPreview={setPreviewFile} saveStore={guardedRecord}
         />
       )}
@@ -169,7 +171,7 @@ export default function AuditDetail({ id }) {
       )}
       {tab === 'workpapers' && (
         <WorkpapersTab
-          audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')} canApprove={fieldworkEditable(audit)&&can('audit.approve')}
+          audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')&&canPrepare(audit,currentUser)} canApprove={fieldworkEditable(audit)&&can('audit.approve')} data={data}
           mutate={mutate} currentUser={currentUser} toast={toast}
         />
       )}
@@ -399,8 +401,10 @@ function Overview({ audit, progress, dept, data, onGoto, canManage, mutate, toas
 /* ======================================================================== */
 /* Checklist                                                                 */
 /* ======================================================================== */
-function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveStore }) {
+function ChecklistTab({ audit, canEdit, canApprove, data, mutate, toast, currentUser, saveStore }) {
   const [showTemplate, setShowTemplate] = useState(false)
+  const [decision,setDecision]=useState(null),[reviewRemarks,setReviewRemarks]=useState('')
+  const managed=managedFieldwork(audit)
   const [showItem, setShowItem] = useState(null) // {mode:'add'|'edit', item}
   const [showSaveTpl, setShowSaveTpl] = useState(false)
   const [catFilter, setCatFilter] = useState('all')
@@ -418,14 +422,14 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
 
   const applyTemplate=async(tpl,replace)=>{
     const newItems=tpl.items.map(it=>({id:uid('cl'),category:it.category,item:it.item,status:'Pending',notes:'',completedBy:null,completedAt:null}))
-    try{await mutate({checklist:replace?newItems:[...(audit.checklist||[]),...newItems]},'Applied checklist template '+tpl.name,'Applied checklist template')}catch(error){toast(error.message,'error');return}
+    try{await mutate((latest,rows,actor)=>{if(managedFieldwork(latest)&&(!fieldLead(latest,actor)||replace&&latest.checklist?.length))throw Error('Only the lead may append templates; existing tasks cannot be replaced.');const added=newItems.map(i=>taskMetadata(latest,null,i,actor,rows.users));return {checklist:replace?added:[...(latest.checklist||[]),...added]}},'Applied checklist template '+tpl.name,'Applied checklist template')}catch(error){toast(error.message,'error');return}
     setShowTemplate(false);toast('Template applied')
   }
   const saveItem=async item=>{
-    try{await mutate((latest,rows)=>{
+    try{await mutate((latest,rows,actor)=>{
       const list=latest.checklist||[],old=list.find(c=>c.id===item.id),original=(audit.checklist||[]).find(c=>c.id===item.id)
       if(JSON.stringify(old)!==JSON.stringify(original))throw new Error('Checklist item changed. Reopen the editor.')
-      const next={...checklistFields(old,item,currentUser),...fieldAssignment(latest,item,old,rows.users)}
+      const next=taskMetadata(latest,old,{...checklistFields(old,item,actor),...fieldAssignment(latest,item,old,rows.users),dueDate:item.dueDate,handoverReason:item.handoverReason},actor,rows.users)
       return {checklist:old?list.map(c=>c.id===item.id?next:c):[...list,next]}
     },'Checklist item saved — '+item.item,'Saved checklist item')}catch(error){toast(error.message,'error');return}
     setShowItem(null);toast('Checklist saved')
@@ -435,13 +439,14 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
   }
   const setItemStatus=async(item,status)=>{
     if(status==='N/A'&&!item.notes?.trim()){setShowItem({mode:'edit',item:{...item,status}});return}
-    try{await mutate(latest=>{
+    try{await mutate((latest,rows,actor)=>{
       const old=latest.checklist.find(c=>c.id===item.id)
-      if(!old||old.status!==item.status)throw new Error('Checklist item status has changed.')
-      return {checklist:latest.checklist.map(c=>c.id===item.id?checklistFields(old,{...old,status},currentUser):c)}
+      if(!old||JSON.stringify(old)!==JSON.stringify(item))throw new Error('Checklist item status has changed.')
+      return {checklist:latest.checklist.map(c=>c.id===item.id?taskMetadata(latest,old,checklistFields(old,{...old,status},actor),actor,rows.users):c)}
     },'Checklist item marked '+status+' — '+item.item,'Updated checklist item')}catch(error){toast(error.message,'error')}
   }
 
+  const reviewItem=async()=>{try{await mutate((latest,rows,actor)=>{const old=latest.checklist.find(c=>c.id===decision.item.id);assertSameRevision(old,decision.item,['revision','status','qualityStatus']);return {checklist:latest.checklist.map(c=>c.id===old.id?checklistDecision(latest,old,actor,decision.action,reviewRemarks):c)}},'Checklist quality '+decision.action,'Reviewed checklist item',null,null,'audit.approve');setDecision(null);toast('Checklist review recorded')}catch(e){toast(e.message,'error')}}
   const saveAsTemplate = async (name) => {
     const tpl = {
       id: uid('ctpl'), name, type: audit.type, description: `Custom checklist saved from ${audit.code}.`,
@@ -474,7 +479,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
         </div>
         {canEdit && (
           <div className="flex" style={{ gap: 8 }}>
-            <button className="btn btn-secondary" onClick={() => setShowTemplate(true)}>Apply Template</button>
+            {(!managed||fieldLead(audit,currentUser))&&<button className="btn btn-secondary" onClick={() => setShowTemplate(true)}>Apply Template</button>}
             <button className="btn btn-secondary" onClick={() => setShowSaveTpl(true)}>Save as Template</button>
             <button className="btn btn-primary" onClick={() => setShowItem({ mode: 'add', item: { id: uid('cl'), category: categories[0] || 'General', item: '', status: 'Pending', notes: '' } })}>+ Add Item</button>
           </div>
@@ -494,10 +499,10 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
               </div>
               {c.notes && <div className="muted small mt-1">{c.notes}</div>}
               {c.assignedTo&&<div className="muted tiny mt-1">Assigned to {c.assignedName||c.assignedTo}{!teamMembers.some(u=>u.id===c.assignedTo)&&' (former / inactive member)'}</div>}
-               {c.completedBy && <div className="muted tiny mt-1">Completed by {c.completedBy} · {fmtRelative(c.completedAt)}</div>}
+               {c.completedBy && <div className="muted tiny mt-1">Completed by {c.completedBy} · {fmtRelative(c.completedAt)}</div>}{managed&&<div className="small muted">Due {fmtDate(c.dueDate)} · Quality {c.qualityStatus||'Not submitted'}{c.reviewRemarks?' · '+c.reviewRemarks:''}</div>}
             </div>
             <div className="flex" style={{ gap: 6, flexShrink: 0 }}>
-              {canEdit && (
+              {canEdit && canEditTask(audit,c,currentUser) && (
                 <>
                   <select
                     className={`check-status-btn ${c.status === 'Completed' ? 'done' : c.status === 'In Progress' ? 'doing' : c.status === 'N/A' ? 'na' : ''}`}
@@ -508,15 +513,16 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
                     {['Pending', 'In Progress', 'Completed', 'N/A'].map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                   <button className="btn-icon" title="Edit item" onClick={() => setShowItem({ mode: 'edit', item: c })}>✎</button>
-                  <button className="btn-icon danger" title="Delete item" onClick={() => deleteItem(c)}>🗑</button>
+                  {(!managed||fieldLead(audit,currentUser)&&!['Completed','N/A'].includes(c.status))&&<button className="btn-icon danger" title="Delete item" onClick={() => deleteItem(c)}>🗑</button>}
                 </>
               )}
-              {!canEdit && <span className={`badge ${c.status === 'Completed' ? 'success' : c.status === 'In Progress' ? 'warning' : 'neutral'}`}>{c.status}</span>}
+              {(!canEdit||!canEditTask(audit,c,currentUser)) && <span className={`badge ${c.status === 'Completed' ? 'success' : c.status === 'In Progress' ? 'warning' : 'neutral'}`}>{c.status}</span>}{managed&&canApprove&&audit.status==='In Progress'&&c.qualityStatus==='Submitted'&&canReviewTask(audit,c,currentUser)&&<><button className="btn btn-primary btn-sm" onClick={()=>{setDecision({item:c,action:'approve'});setReviewRemarks('')}}>Approve task</button><button className="btn btn-secondary btn-sm" onClick={()=>{setDecision({item:c,action:'return'});setReviewRemarks('')}}>Return task</button></>}
             </div>
           </div>
         ))}
       </div>
 
+      {decision&&<Modal open title="Independent checklist review" onClose={()=>setDecision(null)} footer={<button className="btn btn-primary" disabled={!reviewRemarks.trim()} onClick={reviewItem}>Record review</button>}><p>{decision.item.item}</p><textarea className="textarea" placeholder="Review remarks" value={reviewRemarks} onChange={e=>setReviewRemarks(e.target.value)}/></Modal>}
       {/* template picker */}
       <Modal open={showTemplate} onClose={() => setShowTemplate(false)} title="Apply Checklist Template" sub="Standard and custom templates from the library" size="md">
         <div className="flex-col" style={{ gap: 10 }}>
@@ -550,6 +556,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
         mode={showItem && showItem.mode}
         categories={categories}
         teamMembers={teamMembers}
+        managed={managed}
         onSave={saveItem}
       />
 
@@ -559,7 +566,7 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
   )
 }
 
-function ItemModal({ open, onClose, item, mode, categories, teamMembers, onSave }) {
+function ItemModal({ open, onClose, item, mode, categories, teamMembers, managed, onSave }) {
   const [form, setForm] = useState(null)
   useEffect(() => { if (item) setForm({ ...item }) }, [item])
   if (!open || !form) return null
@@ -589,7 +596,7 @@ function ItemModal({ open, onClose, item, mode, categories, teamMembers, onSave 
         </div>
         <div className="field span-all">
           <label>Assigned auditor (optional)</label><select className="select" value={form.assignedTo||''} onChange={e=>set('assignedTo',e.target.value)}><option value="">Unassigned</option>{teamMembers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}{form.assignedTo&&!teamMembers.some(u=>u.id===form.assignedTo)&&<option value={form.assignedTo}>{form.assignedName||form.assignedTo} (former member)</option>}</select>
-        </div><div className="field span-all">
+        </div>{managed&&<><div className="field"><label>Due date</label><input type="date" className="input" value={form.dueDate||''} onChange={e=>set('dueDate',e.target.value)}/></div><div className="field"><label>Handover reason (if reassigned)</label><input className="input" value={form.handoverReason||''} onChange={e=>set('handoverReason',e.target.value)}/></div></>}<div className="field span-all">
           <label>Verification item <span className="req">*</span></label>
           <textarea className="textarea" value={form.item} onChange={(e) => set('item', e.target.value)} placeholder="What must be verified during the audit?" />
         </div>
@@ -1310,7 +1317,7 @@ function ObsModal({ open, onClose, onSave, findings }) {
 /* ======================================================================== */
 /* Work Papers                                                               */
 /* ======================================================================== */
-function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast }) {
+function WorkpapersTab({ audit, canEdit, canApprove, data, mutate, currentUser, toast }) {
   const [showAdd, setShowAdd] = useState(false)
   const [editWp, setEditWp] = useState(null)
   const [statusWp, setStatusWp] = useState(null)
@@ -1320,10 +1327,12 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
     if(!canEdit)return
     const exists=(audit.workpapers||[]).some(w=>w.id===wp.id)
     try {
-      await mutate(latest=>{
+      await mutate((latest,rows,actor)=>{
         const papers=latest.workpapers||[], old=papers.find(w=>w.id===wp.id)
-        if(exists&&(!old||old.status!=='Draft'))throw new Error('Only draft work papers can be edited.')
-        return {workpapers:exists?papers.map(w=>w.id===wp.id?{...old,ref:wp.ref,title:wp.title,date:wp.date,remarks:wp.remarks}:w):[...papers,{...wp,status:'Draft'}]}
+        if(exists)assertSameRevision(old,wp,['revision','status']);else if(old)throw Error('Work paper identity already exists.')
+        if(papers.some(w=>w.id!==wp.id&&w.ref===wp.ref.trim()))throw Error('Work paper reference already exists.')
+        const next=workpaperFields(latest,old,wp,actor,rows.users)
+        return {workpapers:exists?papers.map(w=>w.id===wp.id?next:w):[...papers,next]}
       },exists?'Work paper updated':'Work paper prepared',exists?'Updated work paper':'Prepared work paper')
     } catch(error){toast(error.message,'error');return}
     setShowAdd(false);setEditWp(null);toast('Work paper saved')
@@ -1332,7 +1341,7 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
     if(!canEdit)return
     try {await mutate(latest=>{
       const papers=latest.workpapers||[], old=papers.find(w=>w.id===wp.id)
-      if(!old||old.status!=='Draft')throw new Error('Only draft work papers can be deleted.')
+      if(!old||!['Draft','Returned'].includes(old.status)||old.revision!==wp.revision)throw new Error('Only unchanged draft or returned work papers can be deleted.')
       return {workpapers:papers.filter(w=>w.id!==wp.id)}
     },'Work paper removed — '+wp.ref,'Deleted work paper')}catch(error){toast(error.message,'error');return}
     toast('Work paper removed')
@@ -1340,7 +1349,7 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
   const changeStatus = async () => {
     try {await mutate((latest,rows,actor)=>{
       const papers=latest.workpapers||[], old=papers.find(w=>w.id===statusWp.id)
-      if(!old||old.status!==statusWp.status)throw Error('Work paper changed. Reopen the review.')
+      if(!old||old.status!==statusWp.status||old.revision!==statusWp.revision)throw Error('Work paper changed. Reopen the review.')
       return {workpapers:papers.map(w=>w.id===old.id?transitionWorkpaper(old,statusForm.status,statusForm.remarks,actor,canAction(actor,'audit.execute',rows.rolePermissions),canAction(actor,'audit.approve',rows.rolePermissions)):w)}
     },'Work paper '+statusWp.ref+' marked '+statusForm.status,'Work paper '+statusForm.status.toLowerCase(),null,null,statusForm.status==='Submitted'?'audit.execute':'audit.approve')}catch(error){toast(error.message,'error');return}
     setStatusWp(null);toast('Work paper marked '+statusForm.status)
@@ -1368,11 +1377,11 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
           {
             key: '__actions', label: '', render: (w) => (
               <div className="row-actions">
-                {canEdit && w.status === 'Draft' && <button className="btn-icon" title="Submit for review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Submitted', remarks: '' }) }}>➤</button>}
-                {canApprove && w.status === 'Submitted' && <button className="btn-icon" title="Review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Reviewed', remarks: '' }) }}>👁</button>}
-                {canApprove && w.status === 'Reviewed' && <button className="btn-icon" title="Approve" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Approved', remarks: '' }) }}>✓</button>}
-                {canEdit && w.status === 'Draft' && <button className="btn-icon" title="Edit" onClick={() => setEditWp(w)}>✎</button>}
-                {canEdit && w.status === 'Draft' && <button className="btn-icon danger" title="Delete" onClick={() => deleteWp(w)}>🗑</button>}
+                {canEdit && ['Draft','Returned'].includes(w.status)&&canEditTask(audit,w,currentUser) && <button className="btn-icon" title="Submit for review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Submitted', remarks: '' }) }}>➤</button>}
+                {canApprove && w.status === 'Submitted' && canReviewTask(audit,w,currentUser) && <button className="btn-icon" title="Review" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Reviewed', remarks: '' }) }}>👁</button>}
+                {canApprove && w.status === 'Reviewed' && canReviewTask(audit,w,currentUser) && <button className="btn-icon" title="Approve" onClick={() => { setStatusWp(w); setStatusForm({ status: 'Approved', remarks: '' }) }}>✓</button>}
+                {canEdit && ['Draft','Returned'].includes(w.status)&&canEditTask(audit,w,currentUser) && <button className="btn-icon" title="Edit" onClick={() => setEditWp(w)}>✎</button>}
+                {canEdit && ['Draft','Returned'].includes(w.status)&&canEditTask(audit,w,currentUser) && <button className="btn-icon danger" title="Delete" onClick={() => deleteWp(w)}>🗑</button>}
               </div>
             )
           }
@@ -1384,7 +1393,7 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
         pageSize={8}
       />
 
-      <WpModal open={showAdd || !!editWp} onClose={() => { setShowAdd(false); setEditWp(null) }} onSave={saveWp} initial={editWp} audit={audit} currentUser={currentUser} />
+      <WpModal data={data} open={showAdd || !!editWp} onClose={() => { setShowAdd(false); setEditWp(null) }} onSave={saveWp} initial={editWp} audit={audit} currentUser={currentUser} />
 
       <Modal
         open={!!statusWp} onClose={() => setStatusWp(null)} title={`Work paper ${statusForm.status}`}
@@ -1392,7 +1401,7 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
         footer={
           <>
             <button className="btn btn-secondary" onClick={() => setStatusWp(null)}>Cancel</button>
-            <button className="btn btn-primary" disabled={statusForm.status === 'Approved' && !statusForm.remarks.trim()} onClick={changeStatus}>Confirm</button>
+            <button className="btn btn-primary" disabled={['Approved','Returned'].includes(statusForm.status) && !statusForm.remarks.trim()} onClick={changeStatus}>Confirm</button>
           </>
         }
       >
@@ -1411,7 +1420,7 @@ function WorkpapersTab({ audit, canEdit, canApprove, mutate, currentUser, toast 
   )
 }
 
-function WpModal({ open, onClose, onSave, initial, audit, currentUser }) {
+function WpModal({ open, onClose, onSave, initial, audit, currentUser, data }) {
   const [w, setW] = useState(null)
   useEffect(() => {
     if (open) {
@@ -1447,6 +1456,7 @@ function WpModal({ open, onClose, onSave, initial, audit, currentUser }) {
           <label>Title <span className="req">*</span></label>
           <input className="input" value={w.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Sampling plan & sample list" />
         </div>
+        {managedFieldwork(audit)&&<><div className="field"><label>Assigned preparer</label><select className="select" value={w.assignedTo||currentUser.id} onChange={e=>set('assignedTo',e.target.value)}>{data.users.filter(u=>u.status==='Active'&&[audit.leadAuditorId,...audit.team.map(t=>t.userId)].includes(u.id)).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></div><div className="field"><label>Due date</label><input type="date" className="input" value={w.dueDate||audit.endDate?.slice(0,10)||''} onChange={e=>set('dueDate',e.target.value)}/></div></>}
         <div className="field span-all">
           <label>Remarks / contents note</label>
           <textarea className="textarea wide" value={w.remarks} onChange={(e) => set('remarks', e.target.value)} placeholder="What this work paper documents, cross-references to evidence…" />
@@ -1464,6 +1474,8 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
   const [remarks, setRemarks] = useState('')
   const [remindOpen, setRemindOpen] = useState(false)
   const [issuedReportId,setIssuedReportId]=useState('')
+  const [returnItems,setReturnItems]=useState([]),[exception,setException]=useState(null)
+  const managed=managedFieldwork(audit)
   const eligibleReports=eligibleIssuedReports(reports,audit.id)
 
   // ---- manual review reminder: remark + selected recipients, logged ----
@@ -1477,7 +1489,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
     if (['start','submit','approve','reject'].includes(type)) {
       const labels={start:'Fieldwork started',submit:'Submitted audit for review',approve:'Approved audit',reject:'Requested changes on audit'}
       const permission={start:'audit.execute',submit:'audit.submitReview',approve:'audit.approve',reject:'audit.approve'}[type]
-      await mutate((latest,rows,actor)=>auditTransition(latest,type,actor,remarks,new Date().toISOString(),{execute:canAction(actor,'audit.execute',rows.rolePermissions),submit:canAction(actor,'audit.submitReview',rows.rolePermissions),approve:canAction(actor,'audit.approve',rows.rolePermissions)}),labels[type]+(remarks?' · '+remarks:''),labels[type],{body:audit.code+': '+labels[type],remarks},null,permission)
+      await mutate((latest,rows,actor)=>auditTransition(latest,type,actor,remarks,new Date().toISOString(),{execute:canAction(actor,'audit.execute',rows.rolePermissions),submit:canAction(actor,'audit.submitReview',rows.rolePermissions),approve:canAction(actor,'audit.approve',rows.rolePermissions)},returnItems),labels[type]+(remarks?' · '+remarks:''),labels[type],{body:audit.code+': '+labels[type],remarks},null,permission)
     }
     if (type === 'finalise') {
       const report=eligibleIssuedReports(reports,audit.id).find(r=>r.id===issuedReportId)
@@ -1493,10 +1505,11 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
     toast('Review action recorded')
   }
 
+  const decideException=async()=>{try{await mutate((latest,rows,actor)=>({evidenceException:qualityEvidenceException(latest,actor,exception,remarks,{execute:canAction(actor,'audit.execute',rows.rolePermissions),approve:canAction(actor,'audit.approve',rows.rolePermissions)})}),'Evidence exception '+exception,'Evidence exception',null,null,exception==='request'?'audit.execute':'audit.approve');setException(null);toast('Exception recorded')}catch(e){toast(e.message,'error')}}
   const nextAction = () => {
-    if (['Planned','Scheduled'].includes(audit.status) && canStart) return {type:'start',label:'Start Fieldwork',cls:'btn-primary',desc:'Begin fieldwork and record the start in the audit history.'}
-    if (audit.status === 'In Progress' && canSubmit) return { type: 'submit', label: 'Submit for Review', cls: 'btn-primary', desc: 'Submit the completed documentation for quality review.' }
-    if (audit.status === 'Under Review' && canApprove) return { type: 'approve', label: 'Approve Audit', cls: 'btn-success', desc: 'Approve the audit documentation and findings.' }
+    if (['Planned','Scheduled'].includes(audit.status) && canStart&&(!managed||audit.leadAuditorId===currentUser.id)) return {type:'start',label:'Start Fieldwork',cls:'btn-primary',desc:'Begin fieldwork and record the start in the audit history.'}
+    if (audit.status === 'In Progress' && canSubmit&&(!managed||audit.leadAuditorId===currentUser.id)) return { type: 'submit', label: 'Submit for Review', cls: 'btn-primary', desc: 'Submit the completed documentation for quality review.' }
+    if (audit.status === 'Under Review' && canApprove&&audit.submittedBy!==currentUser.id&&(!managed||![audit.leadAuditorId,...audit.team.map(t=>t.userId)].includes(currentUser.id))) return { type: 'approve', label: 'Approve Audit', cls: 'btn-success', desc: 'Approve the audit documentation and findings.' }
     if (audit.status === 'Completed' && canFinalise) return { type: 'finalise', label: 'Finalise & Issue', cls: 'btn-primary', desc: 'Select the matching already-issued report and close this audit.' }
     return null
   }
@@ -1537,6 +1550,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
             </div>
           </div>
         </div>
+        {managed&&audit.status==='In Progress'&&<div className="card card-pad"><h3>Evidence exception</h3><p className="small muted">{audit.evidenceException?.status||'No exception'} {audit.evidenceException?.reason||''}</p>{canStart&&audit.leadAuditorId===currentUser.id&&<button className="btn btn-secondary btn-sm" onClick={()=>{setException('request');setRemarks('')}}>Request evidence exception</button>}{canApprove&&audit.evidenceException?.status==='Requested'&&audit.evidenceException.requestedBy!==currentUser.id&&<div className="flex" style={{gap:8}}><button className="btn btn-primary btn-sm" onClick={()=>{setException('approve');setRemarks('')}}>Approve exception</button><button className="btn btn-secondary btn-sm" onClick={()=>{setException('return');setRemarks('')}}>Return exception</button></div>}</div>}
         {na && (
           <div className="card">
             <div className="card-head"><h3>Next Step</h3></div>
@@ -1546,7 +1560,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
                 {na.type==='submit'&&readiness.length>0&&<div className="small"><b>Before submitting:</b><ul>{readiness.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
                 <button className={`btn ${na.cls}`} disabled={na.type==='submit'&&readiness.length>0} onClick={() => { setAction(na.type); setRemarks('') }}>{na.label}</button>
                 {audit.status === 'Under Review' && canApprove && (
-                  <button className="btn btn-danger" onClick={() => { setAction('reject'); setRemarks('') }}>Request Changes</button>
+                  <button className="btn btn-danger" onClick={() => { setAction('reject'); setRemarks('');setReturnItems([]) }}>Request Changes</button>
                 )}
                 {canRemind && (
                   <button className="btn btn-secondary" onClick={() => setRemindOpen(true)}>🔔 Send Review Reminder</button>
@@ -1566,6 +1580,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
         )}
       </div>
 
+      {exception&&<Modal open title="Evidence exception" onClose={()=>setException(null)} footer={<button className="btn btn-primary" disabled={!remarks.trim()} onClick={decideException}>Record exception</button>}><textarea className="textarea" placeholder="Reason / review remarks" value={remarks} onChange={e=>setRemarks(e.target.value)}/></Modal>}
       <Modal
         open={!!action} onClose={() => setAction(null)}
         title={action === 'start' ? 'Start Fieldwork' : action === 'approve' ? 'Approve Audit' : action === 'reject' ? 'Request Changes' : action === 'finalise' ? 'Finalise & Issue' : 'Submit for Review'}
@@ -1583,6 +1598,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
           </>
         }
       >
+        {managed&&action==='reject'&&<div className="field"><label>Return only selected items</label>{[...(audit.checklist||[]).map(i=>['c:'+i.id,i.item]),...(audit.workpapers||[]).map(i=>['w:'+i.id,i.title]),['evidence','Evidence']].map(([id,label])=><label key={id} className="small"><input type="checkbox" checked={returnItems.includes(id)} onChange={e=>setReturnItems(x=>e.target.checked?[...x,id]:x.filter(k=>k!==id))}/> {label}</label>)}</div>}
         {action==='finalise' && <div className="field"><label>Issued report</label><select className="select" value={issuedReportId} onChange={e=>setIssuedReportId(e.target.value)}><option value="">Select issued report</option>{eligibleReports.map(r=><option key={r.id} value={r.id}>{r.title} · v{r.version}</option>)}</select>{!eligibleReports.length&&<p className="small muted">No matching issued snapshot. Issue a report in Reports first.</p>}</div>}
         <div className="field">
           <label>Remarks {action === 'reject' ? <span className="req">*</span> : ''}</label>
