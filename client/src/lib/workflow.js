@@ -3,6 +3,7 @@ export function auditTransition(audit, action, actor, remarks = '', now = new Da
   const steps={start:[['Planned','Scheduled'],'In Progress','execute','Fieldwork started'],submit:[['In Progress'],'Under Review','submit','Submitted for review'],approve:[['Under Review'],'Completed','approve','Audit approved'],reject:[['Under Review'],'In Progress','approve','Changes requested']}
   const step=steps[action]
   if(!step||!step[0].includes(audit.status)||!grants[step[2]])throw new Error('This audit action is no longer available. Refresh and try again.')
+  if(action==='start'&&(audit.annualPlanId||['special','surprise'].includes(audit.programmeKind))&&audit.planStatus!=='Approved')throw Error('An approved programme is required before fieldwork.')
   if(action==='submit'&&reviewReadiness(audit).length)throw new Error(reviewReadiness(audit).join(' '))
   if(action==='reject'&&!remarks.trim())throw new Error('Enter the required remarks.')
   return {status:step[1],...(action==='start'?{startedAt:now,startedBy:actor.id}:{}),reviewHistory:[...(audit.reviewHistory||[]),{action:step[3],by:actor.name,userId:actor.id,date:now,notes:remarks}]}

@@ -496,3 +496,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - C01 check 47101863744 failed because the new test fixture omitted the required audit title. Corrected fixture, not production validation; rerun pending.
 
 - V-0.3 C02 candidate: reviewed versioned risk factors with sources and override justification, versioned manuals/checkpoints and exact programme snapshots for risk, manual and approved study references. Existing suggested scores remain advisory. Unit and cumulative CI pending; independent browser review not yet verified.
+
+- V-0.3 C01 fixture fix passed frontend 47102413391; C03 candidate adds order intake within programme, approved schedule amendment versions and approval checks. Special orders require documentary references and duplicate checks. Surprise records remain hidden before release; release command and notification linkage still required in C04/C05. Taxonomy remains illustrative pending policy validation.
