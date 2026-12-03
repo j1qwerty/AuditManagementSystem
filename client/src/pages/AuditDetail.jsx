@@ -1,3 +1,4 @@
+import AssignmentOrder from '../components/AssignmentOrder.jsx'
 import {auditSections,isAuditee} from '../lib/audienceRules.js'
 import {assertAuditParent,assertSameRevision} from '../lib/commandRules.js'
 import { DownloadIcon } from '@solar-icons/react/linear/download'
@@ -133,7 +134,8 @@ export default function AuditDetail({ id }) {
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       {tab==='overview'&&isAuditee(currentUser)&&<div className="card card-pad"><h3>Office audit summary</h3><KV rows={[["Audit status",audit.status],["Period",audit.auditPeriod],["Office",audit.unitName||'Department-wide'],["Start",fmtDate(audit.startDate)],["End",fmtDate(audit.endDate)]]}/><p className="muted small">Internal audit preparation and working records are not shared. Use Findings and Observations to respond to released records.</p></div>}
-      {tab === 'overview' && !isAuditee(currentUser) && <Overview audit={audit} progress={progress} dept={dept} data={data} onGoto={setTab} canManage={fieldworkEditable(audit)&&can('audit.edit')} mutate={mutate} toast={toast} currentUser={currentUser} />}
+      {tab==='overview'&&!isAuditee(currentUser)&&<AssignmentOrder audit={audit}/>}
+      {tab === 'overview' && !isAuditee(currentUser) && <Overview audit={audit} progress={progress} dept={dept} data={data} onGoto={setTab} canManage={!audit.annualPlanId&&!audit.assignmentOrder&&fieldworkEditable(audit)&&can('audit.edit')} mutate={mutate} toast={toast} currentUser={currentUser} />}
       {tab === 'checklist' && (
         <ChecklistTab
           audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')} data={data} mutate={mutate} toast={toast}

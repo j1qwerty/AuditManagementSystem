@@ -500,3 +500,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - V-0.3 C01 fixture fix passed frontend 47102413391; C03 candidate adds order intake within programme, approved schedule amendment versions and approval checks. Special orders require documentary references and duplicate checks. Surprise records remain hidden before release; release command and notification linkage still required in C04/C05. Taxonomy remains illustrative pending policy validation.
 
 - C02 run 47102714886 caught an existing exact-shape assertion that did not expect the new studyVersion field. Updated expected legacy null version; added versioned references without changing existing study selection rules.
+
+- V-0.3 C04 candidate: per-engagement assignment and tour orders, live audit-side eligibility, overlap warnings and authorized reasons, participant acknowledgements/conflict declarations, cancellation and surprise release, and start gating for new approved plans. B02 conflict declaration is now attached to the assignment. Existing legacy team paths retained for compatibility. CI pending.
