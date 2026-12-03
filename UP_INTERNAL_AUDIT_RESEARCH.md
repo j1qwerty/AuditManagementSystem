@@ -518,3 +518,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - C05 fully verified: 47149875375 frontend and 47149875287 workflow demos both passed, including dedicated requisition test. D01 self-review follow-up: permit only the authorized package-return transition through the locked fieldwork boundary, default template tasks to lead, check stale editor revisions and prevent lead from changing another assignee's work content. Added full quality workflow browser test; pending verification.
 
 - D01 fully verified in 47150689501 including quality browser test and remaining regressions. D02a candidate: evidence document provenance and scope-checked links, SHA-256 per new version, consent-labelled manual/browser location and freeze/history validation. Exact office-sharing projection remains D02b; checks pending.
+
+- D02a passed frontend verification 47151651661. D02b candidate: classification-scoped evidence projection, exact attachment-version grants to live office recipients, revocation, redacted office document panel and live file check for attachment maps. Unit and cumulative checks pending.

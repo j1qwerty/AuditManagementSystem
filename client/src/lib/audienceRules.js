@@ -1,3 +1,4 @@
+import {evidenceVisible,sharedEvidence} from './evidenceShareRules.js'
 import {requestVisible,requestFiles} from './requestRules.js'
 import {resolveActor} from './appointmentRules.js'
 import {evidenceFileIds} from './evidenceFiles.js'
@@ -12,25 +13,25 @@ export function publishedPara(row,user){
  // require an explicit release; a draft cannot become visible merely by severity.
  return user.appointmentMode!=='Reviewed'||!!row.issuedAt||row.publishedToAuditee===true
 }
-export function publicAudit(a,user){
- if(!isAuditee(user))return a
+export function publicAudit(a,user,workspace){
+ if(!isAuditee(user))return {...a,evidence:(a.evidence||[]).filter(e=>evidenceVisible(e,a,user)),evidenceShares:(a.evidenceShares||[]).filter(s=>(a.evidence||[]).some(e=>e.id===s.evidenceId&&evidenceVisible(e,a,user)))}
  const fields=['id','code','title','type','departmentId','departmentName','unitId','unitName','fiscalYear','status','priority','startDate','endDate','auditPeriod','auditMode','objectives','scope','issuedReportId','closedAt']
- return {...Object.fromEntries(fields.map(k=>[k,a[k]])),team:[],checklist:[],evidence:[],workpapers:[],comments:[],timeline:[],reviewHistory:[],estimatedDays:null,allocatedBudget:0,riskScore:0,leadAuditorName:null,leadAuditorId:null}
+ return {...Object.fromEntries(fields.map(k=>[k,a[k]])),team:[],checklist:[],evidence:[],sharedEvidence:workspace?sharedEvidence(a,user,workspace):[],workpapers:[],comments:[],timeline:[],reviewHistory:[],estimatedDays:null,allocatedBudget:0,riskScore:0,leadAuditorName:null,leadAuditorId:null}
 }
 export function publicUser(user){if(!user)return user;const {password,...safe}=user;return safe}
 export function fileVisible(fileId,workspace,user){
  if(!user||user.status!=='Active'||!fileId)return false
  if((workspace.documents||[]).some(d=>documentAccess(user,d)&&fileIds(d).includes(fileId)))return true
  if((workspace.recordRequests||[]).some(r=>requestFiles(r).includes(fileId)))return true
- if(isAuditee(user))return false
+ if(isAuditee(user))return (workspace.audits||[]).some(a=>(a.sharedEvidence||[]).some(v=>v.fileId===fileId))
  return (workspace.audits||[]).some(a=>(a.evidence||[]).some(e=>evidenceFileIds(e).includes(fileId)))
 }
 export function projectAudience(workspace,user){
  const clean={...workspace,users:(workspace.users||[]).map(publicUser)}
- if(!isAuditee(user))return {...clean,recordRequests:(workspace.recordRequests||[]).map(r=>({...r,items:r.items.map(i=>({...i,receipts:i.receipts.filter(v=>v.submittedAt)}))}))}
+ if(!isAuditee(user))return {...clean,audits:(workspace.audits||[]).map(a=>publicAudit(a,user,workspace)),recordRequests:(workspace.recordRequests||[]).map(r=>({...r,items:r.items.map(i=>({...i,receipts:i.receipts.filter(v=>v.submittedAt)}))}))}
  const reports=(workspace.reports||[]).filter(r=>!(workspace.audits||[]).some(a=>a.id===r.auditId&&a.programmeKind==='surprise'&&!a.releasedAt)&&r.status==='Final'&&(user.appointmentMode!=='Reviewed'||r.audience==='auditee'))
  const hidden=new Set((workspace.audits||[]).filter(a=>a.programmeKind==='surprise'&&!a.releasedAt).map(a=>a.id))
  const findings=(workspace.findings||[]).filter(f=>!hidden.has(f.auditId)&&publishedPara(f,user))
  const observations=(workspace.observations||[]).filter(o=>!hidden.has(o.auditId)&&(publishedPara(o,user)||findings.some(f=>f.id===o.findingId)))
- return {...clean,recordRequests:(workspace.recordRequests||[]).filter(r=>requestVisible(r,user,(workspace.audits||[]).filter(a=>!hidden.has(a.id)),workspace)).map(r=>({...r,items:r.items.map(i=>({...i,receipts:i.receipts.filter(v=>v.submittedAt||v.by===user.id)}))})),audits:(workspace.audits||[]).filter(a=>a.programmeKind!=='surprise'||a.releasedAt).map(a=>publicAudit(a,user)),findings,observations,reports,auditees:[],coverageSnapshots:[],annualPlans:[],riskAssessments:[],auditManuals:[],templates:[],checklistTemplates:[],teams:[],transactions:[],departments:(workspace.departments||[]).map(d=>({...d,systemStudies:(d.systemStudies||[]).filter(s=>s.publishedToAuditee===true)}))}
+ return {...clean,recordRequests:(workspace.recordRequests||[]).filter(r=>requestVisible(r,user,(workspace.audits||[]).filter(a=>!hidden.has(a.id)),workspace)).map(r=>({...r,items:r.items.map(i=>({...i,receipts:i.receipts.filter(v=>v.submittedAt||v.by===user.id)}))})),audits:(workspace.audits||[]).filter(a=>a.programmeKind!=='surprise'||a.releasedAt).map(a=>publicAudit(a,user,workspace)),findings,observations,reports,auditees:[],coverageSnapshots:[],annualPlans:[],riskAssessments:[],auditManuals:[],templates:[],checklistTemplates:[],teams:[],transactions:[],departments:(workspace.departments||[]).map(d=>({...d,systemStudies:(d.systemStudies||[]).filter(s=>s.publishedToAuditee===true)}))}
 }
