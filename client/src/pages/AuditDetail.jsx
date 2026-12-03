@@ -1,3 +1,5 @@
+import ParaClassification from '../components/ParaClassification.jsx'
+import {draftParaFields,assertParaEdit,managedPara} from '../lib/officialParaRules.js'
 import EvidenceShares,{SharedEvidence} from '../components/EvidenceShares.jsx'
 import {assertEvidenceAudience} from '../lib/evidenceShareRules.js'
 import {EVIDENCE_CLASSES,sha256Blob,manualLocation,provenanceFields,assertEvidenceChanges} from '../lib/evidenceProvenance.js'
@@ -863,14 +865,14 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
       if(old)throw Error('Finding ID already exists.')
       const parent=assertAuditParent(rows,rec,audit.id);assertFieldworkEditable(parent)
       if(!rec.title.trim())throw Error('Enter a finding title.')
-      return {...rec,raisedBy:actor.id,raisedByName:actor.name,appointmentId:actor.appointment?.id||null,revision:1}
-    },{actions:['finding.create'],logAction:'Raised finding',logDetail:audit.code+' · '+f.title,notifications:(next,old,rows)=>[{userIds:rows.users.filter(u=>u.role==='cao'||u.role==='coordinator'&&u.departmentId===next.departmentId).map(u=>u.id),type:'Finding',title:'New finding on '+audit.code,body:next.title,link:'#/findings'}]})}catch(e){toast(e.message,'error');return}
+      return {...rec,...draftParaFields(parent,actor),raisedBy:actor.id,raisedByName:actor.name,appointmentId:actor.appointment?.id||null,revision:1}
+    },{actions:['finding.create'],logAction:'Raised finding',logDetail:audit.code+' · '+f.title,notifications:(next,old,rows)=>[{userIds:rows.users.filter(u=>u.role==='cao'||!managedPara(next)&&u.role==='coordinator'&&u.departmentId===next.departmentId).map(u=>u.id),type:'Finding',title:'New finding on '+audit.code,body:next.title,link:'#/findings'}]})}catch(e){toast(e.message,'error');return}
     setShowAdd(false)
-    toast('Finding raised and department notified')
+    toast('Finding saved')
   }
 
   const updateFinding = async (f) => {
-    try { await guardedRecord('findings',f.id,['audits'],(old,rows)=>{assertSameRevision(old,editF,['revision','title','description','status']);assertFieldworkEditable(assertAuditParent(rows,old,audit.id));if(['Resolved','Closed'].includes(old.status))throw Error('Finding is closed.');return {...editFindingFields(old,f),revision:(old.revision||0)+1}},{actions:['finding.create'],logAction:'Updated finding',logDetail:audit.code+' · '+f.title}) } catch (error) { toast(error.message, 'error'); return }
+    try { await guardedRecord('findings',f.id,['audits'],(old,rows,write,actor)=>{assertParaEdit(old,actor);assertSameRevision(old,editF,['revision','title','description','status']);assertFieldworkEditable(assertAuditParent(rows,old,audit.id));if(['Resolved','Closed'].includes(old.status))throw Error('Finding is closed.');return {...editFindingFields(old,f),revision:(old.revision||0)+1}},{actions:['finding.create'],logAction:'Updated finding',logDetail:audit.code+' · '+f.title}) } catch (error) { toast(error.message, 'error'); return }
     setEditF(null)
     toast('Finding updated')
   }
@@ -883,7 +885,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
       requireAction(rows,currentUser.id,'finding.create')
       const parent=rows.audits.find(a=>a.id===old?.auditId);if(!parent)throw new Error('Audit not found.')
       assertFieldworkEditable(parent)
-      if(old.status!=='Open'||old.responses?.length||rows.observations.some(o=>o.findingId===old.id)||rows.commsLogs.some(c=>c.contextId===old.id)||rows.reports.some(r=>r.auditId===old.auditId&&r.status==='Final'))throw new Error('This finding has linked or historical records. Resolve it instead.')
+      if(managedPara(old)||old.status!=='Open'||old.responses?.length||rows.observations.some(o=>o.findingId===old.id)||rows.commsLogs.some(c=>c.contextId===old.id)||rows.reports.some(r=>r.auditId===old.auditId&&r.status==='Final'))throw new Error('This finding has linked or historical records. Resolve it instead.')
       return null
     },{logAction:'Deleted finding',logDetail:f.title});toast('Finding removed')}catch(error){toast(error.message,'error')}
   }
@@ -917,7 +919,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
             render: (f) => (
               <div style={{ maxWidth: 320 }}>
                 <div className="cell-strong ellipsis" title={f.title}>{f.title}</div>
-                <div className="cell-sub">{f.category} · raised {fmtDate(f.raisedDate)}</div>
+                <div className="cell-sub">{f.category} · {f.part||'Unclassified'} · raised {fmtDate(f.raisedDate)}</div>
               </div>
             )
           },
@@ -932,9 +934,9 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
             key: '__actions', label: '', render: (f) => (
               <div className="row-actions">
                 <button className="btn-icon" title="View details" onClick={() => setViewF(f)}>👁</button>
-                {canCreate && <button className="btn-icon" title="Edit" onClick={() => setEditF(f)}>✎</button>}
-                {canRespond && !['Resolved','Closed'].includes(f.status) && <button className="btn-icon" title="Respond" onClick={() => { setRespondF(f); setResponse('') }}>↩</button>}
-                {canClose && !['Resolved', 'Closed'].includes(f.status) && (
+                {canCreate && (!managedPara(f)||!f.issuedAt&&f.classificationState!=='Classified'&&f.raisedBy===currentUser.id) && <button className="btn-icon" title="Edit" onClick={() => setEditF(f)}>✎</button>}
+                {canRespond && !managedPara(f) && !['Resolved','Closed'].includes(f.status) && <button className="btn-icon" title="Respond" onClick={() => { setRespondF(f); setResponse('') }}>↩</button>}
+                {canClose && !managedPara(f) && !['Resolved', 'Closed'].includes(f.status) && (
                   <>
                     <button className="btn-icon" title="Mark resolved" onClick={() => requestStatus(f, 'Resolved')}>✓</button>
                   </>
@@ -969,7 +971,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div><span className="muted tiny">DEPARTMENT</span><div className="small bold">{(data.departments.find((d) => d.id === viewF.departmentId) || {}).name || '—'}</div></div>
             </div>
             {(viewF.paraReference||viewF.ruleReference||viewF.recommendation)&&<KV rows={ [['Para reference',viewF.paraReference||'—'],['Rule / evidence',viewF.ruleReference||'—'],['Recommendation',viewF.recommendation||'—']] }/>}
-            <RecoveryPanel key={viewF.id} id={viewF.id}/>
+            <ParaClassification id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/>
             <SectionTitle>Department Responses & Action History</SectionTitle>
             {(viewF.responses || []).length === 0 && <div className="muted small">No responses yet.</div>}
             <div className="timeline">
@@ -982,7 +984,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
                 </div>
               ))}
             </div>
-            {canClose && !['Resolved', 'Closed'].includes(viewF.status) && (
+            {canClose && !managedPara(viewF) && !['Resolved', 'Closed'].includes(viewF.status) && (
               <div className="flex mt-3" style={{ gap: 8 }}>
                 <button className="btn btn-secondary" onClick={() => { const f = viewF; setViewF(null); requestStatus(f, 'Under Review') }}>Mark Under Review</button>
                 <button className="btn btn-success" onClick={() => { const f = viewF; setViewF(null); requestStatus(f, 'Resolved') }}>Mark Resolved</button>

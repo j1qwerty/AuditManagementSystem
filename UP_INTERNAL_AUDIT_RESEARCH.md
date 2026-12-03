@@ -520,3 +520,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - D01 fully verified in 47150689501 including quality browser test and remaining regressions. D02a candidate: evidence document provenance and scope-checked links, SHA-256 per new version, consent-labelled manual/browser location and freeze/history validation. Exact office-sharing projection remains D02b; checks pending.
 
 - D02a passed frontend verification 47151651661. D02b candidate: classification-scoped evidence projection, exact attachment-version grants to live office recipients, revocation, redacted office document panel and live file check for attachment maps. Unit and cumulative checks pending.
+
+- E01 candidate: managed engagement drafts, independent classification/return, Part II(A)/II(B) separate from severity, legacy Unclassified label, stable existing IDs, report-version numbering validator, registry filters and managed draft audience guard. Issued numbering/actual dispatch depends on D03; reply/disposition commands depend on E02/E06. Unit and cumulative checks pending.

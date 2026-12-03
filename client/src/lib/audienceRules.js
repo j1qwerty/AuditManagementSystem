@@ -11,7 +11,7 @@ export function publishedPara(row,user){
  if(!isAuditee(user))return true
  // Existing demo accounts retain their historic reply workflow. Reviewed grants
  // require an explicit release; a draft cannot become visible merely by severity.
- return user.appointmentMode!=='Reviewed'||!!row.issuedAt||row.publishedToAuditee===true
+ return row.lifecycleVersion===1?!!row.issuedAt:user.appointmentMode!=='Reviewed'||!!row.issuedAt||row.publishedToAuditee===true
 }
 export function publicAudit(a,user,workspace){
  if(!isAuditee(user))return {...a,evidence:(a.evidence||[]).filter(e=>evidenceVisible(e,a,user)),evidenceShares:(a.evidenceShares||[]).filter(s=>(a.evidence||[]).some(e=>e.id===s.evidenceId&&evidenceVisible(e,a,user)))}

@@ -1,3 +1,5 @@
+import ParaClassification from '../components/ParaClassification.jsx'
+import {partOf,managedPara,PARTS} from '../lib/officialParaRules.js'
 import {assertAuditParent} from '../lib/commandRules.js'
 import { RecoveryPanel } from '../components/ParaFollowup'
 import { FINDING_CATEGORIES } from '../lib/tenderRules.js'
@@ -20,6 +22,7 @@ export default function Findings() {
   const [statusF, setStatusF] = useState(q0.get('status') || 'all')
   const [deptF, setDeptF] = useState(q0.get('dept') ? (data.departments.find((d) => d.code === q0.get('dept')) || {}).id || 'all' : 'all')
   const [catF, setCatF] = useState('all')
+  const [partF,setPartF]=useState('all'),[sourceF,setSourceF]=useState('all'),[fyF,setFyF]=useState('all'),[officeF,setOfficeF]=useState('all'),[ageF,setAgeF]=useState('all')
   const [view, setView] = useState(null)
   const [response, setResponse] = useState('')
   const [respondOpen, setRespondOpen] = useState(false)
@@ -41,8 +44,13 @@ export default function Findings() {
           return f.status === statusF
         })
         .filter((f) => deptF === 'all' || f.departmentId === deptF)
-        .filter((f) => catF === 'all' || f.category === catF),
-    [data.findings, sevF, statusF, deptF, catF]
+        .filter((f) => catF === 'all' || f.category === catF)
+        .filter(f=>partF==='all'||partOf(f)===partF)
+        .filter(f=>sourceF==='all'||(f.source||'Legacy')===sourceF)
+        .filter(f=>fyF==='all'||data.audits.find(a=>a.id===f.auditId)?.fiscalYear===fyF)
+        .filter(f=>officeF==='all'||(f.unitId||data.audits.find(a=>a.id===f.auditId)?.unitId||'')===officeF)
+        .filter(f=>ageF==='all'||Date.now()-Date.parse(f.issuedAt||f.raisedDate)>=Number(ageF)*86400000),
+    [data.findings,data.audits,sevF,statusF,deptF,catF,partF,sourceF,fyF,officeF,ageF]
   )
 
   const counts = useMemo(() => ({
@@ -93,6 +101,7 @@ export default function Findings() {
         <StatCard label="Resolved / Closed" value={counts.resolved} strip="#0f9d6e" onClick={() => { setStatusF('Resolved+Closed'); setSevF('all') }} foot="closed after verification" />
       </div>
 
+      <div className="flex wrap mb-2" style={{gap:8}}>{PARTS.map(p=><button key={p} className="btn btn-secondary btn-sm" onClick={()=>setPartF(partF===p?'all':p)}>{p}: {data.findings.filter(f=>partOf(f)===p).length}</button>)}</div>
       <DataTable
         rows={rows}
         columns={[
@@ -105,6 +114,7 @@ export default function Findings() {
               </div>
             )
           },
+          {key:'part',label:'Part',render:f=>partOf(f)},
           { key: 'severity', label: 'Severity', sortable: true, render: (f) => <SeverityBadge s={f.severity} /> },
           { key: 'status', label: 'Status', sortable: true, render: (f) => <Badge kind={f.status}>{f.status}</Badge> },
           { key: 'amountInvolved', label: 'Amount', num: true, sortable: true, render: (f) => f.amountInvolved ? fmtINR(f.amountInvolved) : '—' },
@@ -137,6 +147,8 @@ export default function Findings() {
         searchKeys={['title', 'category','paraReference','ruleReference', 'auditCode', 'severity', 'status', (f) => deptName(f.departmentId)]}
         searchPlaceholder="Search findings…"
         filters={[
+          ...[[partF,setPartF,PARTS,'parts'],[sourceF,setSourceF,[...new Set(data.findings.map(f=>f.source||'Legacy'))],'sources'],[fyF,setFyF,[...new Set(data.audits.map(a=>a.fiscalYear).filter(Boolean))],'FYs'],[ageF,setAgeF,['30','90','365'],'ages (days or more)']].map(([value,onChange,values,label])=>({value,onChange,options:[{value:'all',label:'All '+label},...values.map(v=>({value:v,label:v}))]})),
+          {value:officeF,onChange:setOfficeF,options:[{value:'all',label:'All offices'},...data.departments.flatMap(d=>(d.units||[]).map(u=>({value:u.id,label:u.name})))]},
           { value: sevF, onChange: setSevF, options: [{ value: 'all', label: 'All severities' }, ...['Critical', 'High', 'Medium', 'Low'].map((s) => ({ value: s, label: s }))] },
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, ...STATUSES.map((s) => ({ value: s, label: s })), { value: '__open', label: 'Open (unresolved)' }, { value: '__overdue', label: 'Overdue' }, { value: 'Resolved+Closed', label: 'Resolved or Closed' }] },
           { value: catF, onChange: setCatF, options: [{ value: 'all', label: 'All categories' }, ...[...new Set([...CATEGORIES,...data.findings.map(f=>f.category).filter(Boolean)])].map((c) => ({ value: c, label: c }))] },
@@ -166,7 +178,7 @@ export default function Findings() {
               <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</div></div>
             </div>
             {(view.paraReference||view.ruleReference||view.recommendation)&&<div className="card-pad"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
-            <RecoveryPanel key={view.id} id={view.id}/>
+            <ParaClassification id={view.id}/><RecoveryPanel key={view.id} id={view.id}/>
             <SectionTitle>Responses & History</SectionTitle>
             <div className="timeline">
               {(view.responses || []).length === 0 && <div className="muted small mb-2">No responses yet.</div>}
@@ -191,10 +203,10 @@ export default function Findings() {
               {can('reminders.send') && !['Resolved', 'Closed'].includes(view.status) && (
                 <button className="btn btn-secondary" onClick={() => setRemindF(view)}>🔔 Send Reminder</button>
               )}
-              {can('finding.respond') && !['Resolved', 'Closed'].includes(view.status) && (
+              {can('finding.respond') && !managedPara(view) && !['Resolved', 'Closed'].includes(view.status) && (
                 <button className="btn btn-primary" onClick={() => { setRespondOpen(true); setResponse('') }}>Submit Department Response</button>
               )}
-              {can('finding.close') && !['Resolved', 'Closed'].includes(view.status) && (
+              {can('finding.close') && !managedPara(view) && !['Resolved', 'Closed'].includes(view.status) && (
                 <>
                   <button className="btn btn-secondary" onClick={() => setStatusChange({ finding: view, newStatus: 'Under Review' })}>Mark Under Review</button>
                   <button className="btn btn-success" onClick={() => setStatusChange({ finding: view, newStatus: 'Resolved' })}>Mark Resolved</button>
