@@ -52,6 +52,8 @@ export function reportSheets(report,data,viewer={},now=new Date().toISOString())
  ['Issued by',report.issuedBy],
  ['Issued (UTC)',{date:report.issuedAt}],
  ['Executive summary',report.summary],
+ ...(report.officialInspection?Object.entries(report.inspection||{}).filter(([k])=>k!=='unitId'):[]),
+ ...(report.dispatch?[['Dispatch',report.dispatch.number],['Response due',report.dispatch.responseDue]]:[]),
  ['Objectives',audit.objectives],
  ['Scope',audit.scope],
  ['Findings',findings.length],
@@ -63,7 +65,7 @@ export function reportSheets(report,data,viewer={},now=new Date().toISOString())
  ].filter(([,value])=>value!=null&&(typeof value!=='string'||value.trim()!=='')&&(typeof value!=='object'||!('date' in value)||dt(value.date)!==''))
  add('Summary','Report details and audit-level totals',[c('Field',34),c('Value',76,'mixed')],summaryRows)
  if(has('Findings & Analysis','Recommendations','Department Responses')||findings.length){
- add('Findings','Audit paras, amounts and recommendations',[c('Para reference',20),c('Finding',38),c('Category',24),c('Severity',16),c('Status',20),c('Amount involved (INR)',24,'money'),c('Recorded recovery (INR)',25,'money'),c('Rule / evidence',40),c('Recommendation',48),c('Description',48)],rowsFor(findings,f=>[f.paraReference,f.title,f.category,f.severity,f.status,amount(f.amountInvolved),recover(f),f.ruleReference,f.recommendation,f.description]))
+ add('Findings','Audit paras, amounts and recommendations',[c('Para reference',20),c('Finding',38),c('Category',24),c('Severity',16),c('Status',20),c('Amount involved (INR)',24,'money'),c('Recorded recovery (INR)',25,'money'),c('Rule / evidence',40),c('Recommendation',48),c('Description',48)],rowsFor(findings,f=>[f.officialNumber?(f.part||'')+' '+f.officialNumber:f.paraReference,f.title,f.category,f.severity,f.status,amount(f.amountInvolved),recover(f),f.ruleReference,f.recommendation,f.description]))
  add('Recoveries','Recorded receipts; not proof of settlement',[c('Para reference',20),c('Finding',38),c('Amount (INR)',22,'money'),c('Receipt reference',30),c('Date (UTC)',22,'date'),c('Recorded by',25),c('Remarks',50)],findings.flatMap(f=>list(f.recoveries).map(x=>[f.paraReference,f.title,amount(x.amount),x.receiptReference||x.reference||x.receiptNo,x.at||x.date||x.recordedAt,x.by||x.recordedBy,x.remarks||x.note])))
  add('Department Responses','Responses linked to individual findings',[c('Para reference',20),c('Finding',38),c('Responded by',26),c('Role',22),c('Date (UTC)',22,'date'),c('Response',76)],findings.flatMap(f=>list(f.responses).map(x=>[f.paraReference,f.title,x.by,x.role,x.date,x.text])))
  }
