@@ -35,6 +35,9 @@ jobs:
       - name: Verify six-role route and permission matrix
         working-directory: client
         run: node browser-tests/permissions-check.mjs
+      - name: Verify canonical office directory
+        working-directory: client
+        run: node browser-tests/office-directory-check.mjs
       - name: Verify browser workspace recovery
         working-directory: client
         run: node browser-tests/seed-check.mjs

@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {DataTable,Badge} from './ui'
 import {officeRows} from '../lib/officeDirectory.js'
-import {UP_DISTRICT_RECORDS,districtRecord} from '../lib/upDirectory.js'
+import {UP_DISTRICT_RECORDS} from '../lib/upDirectory.js'
 import {navigate} from '../lib/router'
 export default function OfficeDirectory({departments}){
  const [district,setDistrict]=useState('all'),[department,setDepartment]=useState('all'),[status,setStatus]=useState('all')

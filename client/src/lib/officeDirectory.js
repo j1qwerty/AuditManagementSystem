@@ -49,5 +49,7 @@ export function parseOfficeImport(text){
  try{items=JSON.parse(text)}catch{throw new Error('Enter a valid JSON array.')}
  if(!Array.isArray(items)||items.length<1||items.length>200)throw new Error('Import 1 to 200 offices at a time.')
  if(items.some(item=>!item||typeof item!=='object'||Array.isArray(item)))throw new Error('Each office must be an object.')
+ const stringFields=['name','head','district','kind','officeType','locationKind','parentId','officeCode','ddoCode','validFrom','validTo','status']
+ if(items.some(item=>typeof item.name!=='string'||!item.name.trim()||stringFields.some(k=>item[k]!=null&&typeof item[k]!=='string')||(item.staffCount!=null&&(!Number.isSafeInteger(item.staffCount)||item.staffCount<0))))throw new Error('Each office needs a text name, text metadata and a nonnegative integer staff count.')
  return items.map(item=>({name:item.name,head:item.head||'',district:item.district||'',kind:item.kind||'',officeType:item.officeType||'Other',locationKind:item.locationKind||'',parentId:item.parentId||null,officeCode:item.officeCode||'',ddoCode:item.ddoCode||'',staffCount:item.staffCount??0,validFrom:item.validFrom||'',validTo:item.validTo||'',status:item.status||'Active'}))
 }

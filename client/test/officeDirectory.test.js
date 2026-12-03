@@ -4,7 +4,7 @@ import {UP_DISTRICT_RECORDS,districtRecord} from '../src/lib/upDirectory.js'
 import {officeIdentity,officeRows,parseOfficeImport} from '../src/lib/officeDirectory.js'
 import {changeUnit,applyOfficeImport} from '../src/lib/studyRules.js'
 import {validateAccount,accountFields} from '../src/lib/accounts.js'
-import {projectUser} from '../src/lib/backup.js'
+import {projectUser,buildWorkspaceBackup,parseWorkspaceBackup} from '../src/lib/backup.js'
 const admin={id:'a',role:'admin',status:'Active',name:'Admin',email:'a@example.test'}
 const dept={id:'d',name:'Department',code:'DEP',status:'Active',units:[]}
 const rows={users:[admin],rolePermissions:[],departments:[dept],audits:[]}
@@ -53,4 +53,15 @@ test('UP-B01: registered office link explicitly validated and backed up',()=>{
  assert.throws(()=>validateAccount({...u,district:'Hardoi'},r),/does not match/)
  assert.throws(()=>validateAccount({...u,officeId:'missing'},r),/active office/)
  const manual=validateAccount({...u,officeId:null,officeName:'Treasury'},r);assert.equal(manual.officeId,null)
+})
+
+test('UP-B01: reject malformed imported metadata and preserve explicit links across backup',async()=>{
+ for(const item of [{name:1,district:'Hardoi'},{name:'A',district:{}},{name:'A',staffCount:'2'},{name:'A',staffCount:-1}])assert.throws(()=>parseOfficeImport(JSON.stringify([item])),/text name/)
+ const d=add(dept,'u'),u={id:'u1',role:'coordinator',status:'Active',name:'Test',email:'u@example.test',departmentId:'d',officeId:'u',district:'Lucknow',districtId:'up-lucknow',password:'private'}
+ const backup=await buildWorkspaceBackup({users:[admin,u],departments:[d],files:[]},'AMS')
+ const restored=parseWorkspaceBackup(JSON.stringify(backup),['users','departments','files'])
+ assert.equal(restored.rows.users[1].officeId,'u');assert.equal(restored.rows.users[1].districtId,'up-lucknow')
+ assert.equal(restored.rows.departments[0].units[0].id,'u');assert.ok(!Object.hasOwn(restored.rows.users[1],'password'))
+ backup.stores.users[1].officeId='missing'
+ assert.throws(()=>parseWorkspaceBackup(backup,['users','departments','files']),/Missing referenced office/)
 })

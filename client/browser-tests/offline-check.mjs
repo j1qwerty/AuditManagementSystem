@@ -22,6 +22,7 @@ try{
  await page.goto(url+'/#/department/d_hfw')
  await page.getByRole('button',{name:'+ Add unit',exact:true}).click()
  await page.getByLabel('Unit name',{exact:true}).fill('Offline test office')
+ await page.getByLabel('Headquarters / no district',{exact:true}).check()
  await page.getByRole('button',{name:'Save unit',exact:true}).click()
  await page.locator('tr').filter({hasText:'Offline test office'}).waitFor()
  await page.reload()
