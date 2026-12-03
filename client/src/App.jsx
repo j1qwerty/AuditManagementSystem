@@ -46,7 +46,7 @@ const ROUTES = [
   { path: '/department/:id/study', render: (p) => <SystemStudy key={p.id} id={p.id} /> },
   { path: '/planning', render: () => <Planning /> },
   { path: '/audits', render: () => <Audits /> },
-  { path: '/audit/:id', render: (p) => <AuditDetail id={p.id} /> },
+  { path: '/audit/:id', render: (p) => <AuditDetail key={p.id} id={p.id} /> },
   { path: '/findings', render: () => <Findings /> },
   { path: '/compliance', render: () => <Compliance /> },
   { path: '/analytics', render: () => <Analytics /> },

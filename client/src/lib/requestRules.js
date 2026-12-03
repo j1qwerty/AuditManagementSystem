@@ -7,15 +7,16 @@ export function officeRecipient(user,audit,rows){
  const u=resolveActor(user)
  return !!u&&u.role==='coordinator'&&u.status==='Active'&&!!audit.unitId&&canAccess(u,'document.upload',audit,rows)&&(u.officeId===audit.unitId||u.appointmentMode==='Reviewed'&&u.appointment?.scopeKind==='office'&&u.appointment.scopeId===audit.unitId)
 }
-export function requestVisible(r,actor,audits){
- if(!actor||actor.status!=='Active'||!audits.some(a=>a.id===r.auditId))return false
- return actor.role!=='coordinator'||r.status!=='Draft'&&(r.recipientIds||[]).includes(actor.id)
+export function requestVisible(r,actor,audits,rows){
+ const audit=audits.find(a=>a.id===r.auditId)
+ if(!actor||actor.status!=='Active'||!audit)return false
+ return actor.role!=='coordinator'||r.status!=='Draft'&&(r.recipientIds||[]).includes(actor.id)&&(!rows||officeRecipient(actor,audit,rows))
 }
 export function requestCommand(old,cmd,rows,actor,now=new Date().toISOString()){
  const a=rows.audits.find(a=>a.id===(old?.auditId||cmd.auditId))
  if(!a||!a.unitId||!canAccess(actor,'view',a,rows)||a.programmeKind==='surprise'&&!a.releasedAt)throw Error('A visible registered office engagement is required.')
  if((old?.revision||0)!==cmd.revision)throw Error('Request changed. Refresh and retry.')
- const auditSide=canAccess(actor,'audit.execute',a,rows)&&['admin','cao','senior','junior'].includes(actor.role)
+ const auditSide=canAccess(actor,'audit.execute',a,rows)&&(['admin','cao'].includes(actor.role)||a.leadAuditorId===actor.id||(a.team||[]).some(t=>t.userId===actor.id))
  const lead=auditSide&&(actor.id===a.leadAuditorId||['admin','cao'].includes(actor.role))
  const recipient=old&&(old.recipientIds||[]).includes(actor.id)&&officeRecipient(actor,a,rows)
  if(cmd.action==='save'){
@@ -41,7 +42,7 @@ export function requestCommand(old,cmd,rows,actor,now=new Date().toISOString()){
  if(!item)throw Error('Record item unavailable.')
  let changed
  if(cmd.action==='supply'){
-  if(!recipient||!['Pending','Deficient','Draft reply'].includes(item.status)||!clean(cmd.remarks)||!Array.isArray(cmd.files)||!cmd.files.length)throw Error('Only an authorized office recipient can prepare an outstanding record item with attachments and remarks.')
+  if(!recipient||item.status==='Draft reply'&&item.receipts.at(-1)?.by!==actor.id||!['Pending','Deficient','Draft reply'].includes(item.status)||!clean(cmd.remarks)||!Array.isArray(cmd.files)||!cmd.files.length)throw Error('Only an authorized office recipient can prepare an outstanding record item with attachments and remarks.')
   changed={...item,status:'Draft reply',receipts:[...item.receipts,{version:item.receipts.length+1,by:actor.id,at:now,remarks:clean(cmd.remarks),fileIds:cmd.files.map(f=>f.id),names:cmd.files.map(f=>f.name),submittedAt:null}]}
  }else if(cmd.action==='submit'){
   if(!recipient||item.status!=='Draft reply'||item.receipts.at(-1)?.by!==actor.id)throw Error('Only the authorized preparer can submit the staged reply.')

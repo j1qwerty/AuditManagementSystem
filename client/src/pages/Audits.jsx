@@ -101,6 +101,7 @@ export default function Audits() {
         <StatCard label="Completed" value={counts.completed} strip="#0f9d6e" onClick={() => { setStatusF('Completed+Closed'); setTypeF('all'); setDeptF('all') }} foot="closed or issued" />
       </div>
 
+      {currentUser.role==='coordinator'&&<div className="card card-pad mb-3"><h3>Office record requests</h3>{(data.recordRequests||[]).length===0?<p className="muted small">No requests assigned to your current office.</p>:(data.recordRequests||[]).map(r=><div className="flex-between mt-2" key={r.id}><div><b>{data.audits.find(a=>a.id===r.auditId)?.code} · {r.authority}</b><div className="small muted">Due {fmtDate(r.deadline)} · {r.items.filter(i=>i.status==='Accepted').length}/{r.items.length} accepted</div></div><div className="flex" style={{gap:8}}><Badge kind={r.status}>{r.status}</Badge><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/audit/'+r.auditId+'?tab=requests&request='+encodeURIComponent(r.id))}>Open request</button></div></div>)}</div>}
       <DataTable
         rows={rows}
         columns={columns}

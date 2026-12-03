@@ -110,7 +110,7 @@ export default function Dashboard() {
   if (canRoute(currentUser, '/planning') && can('audit.create')) quickActions.push({ label: '+ New Audit', to: '/planning?tab=plan' })
   if (can('report.create')) quickActions.push({ label: 'Generate Report', to: '/reports?tab=generate' })
   if (can('document.upload')) quickActions.push({ label: 'Upload Document', to: '/documents' })
-  if (isCoordinator) quickActions.push({ label: 'My Findings', to: '/findings' })
+  if (isCoordinator) quickActions.push({ label: 'My Findings', to: '/findings' },{label:'Office record requests',to:'/audits'})
 
   return (
     <div>

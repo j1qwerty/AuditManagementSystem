@@ -506,3 +506,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - V-0.3 C05 candidate: scoped record requisition store with draft/dispatch, exact office recipient selection, partial receipt draft/submission, correction and acceptance, retained file versions, deadline extensions and notifications. Request links target audit Requests tab; dedicated browser verification and standalone office inbox remain outstanding. C02/C03 corrected cumulative frontend run 47103132058 passed.
 
 - C05 regression: run 47103794956 failed parsing audienceRules.js (missing closing parenthesis); fixed expression and requested new cumulative checks. No task marked complete until checks pass.
+
+- C05 follow-up: verified syntax-fix unit suite in 47148764620; revalidated exact live office scope for recipient projection, audit-side assignment check, draft ownership, attachment preview, office inbox in Audits and dashboard link. Full browser acceptance still required.

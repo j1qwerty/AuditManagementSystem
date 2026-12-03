@@ -21,3 +21,13 @@ test('record receipt correction retains versions and requires all items accepted
  r=requestCommand(r,{action:'accept',revision:r.revision,itemId:id,remarks:'Complete'},rows,lead)
  assert.equal(r.status,'Partially supplied')
 })
+
+ test('request view follows live office posting and prevents another preparer replacing draft',()=>{
+ let r=requestCommand(null,{id:'r2',auditId:'a',action:'save',revision:0,period:'FY',authority:'Order',deadline:'2026-12-30',itemsText:'Ledger',recipientIds:['o']},rows,lead)
+ r=requestCommand(r,{action:'dispatch',revision:r.revision},rows,lead)
+ assert.equal(requestVisible(r,office,[audit],rows),true)
+ assert.equal(requestVisible(r,{...office,officeId:'outside'},[audit],rows),false)
+ const unassigned={...lead,id:'stranger'}
+ assert.throws(()=>requestCommand(r,{action:'extend',revision:r.revision,deadline:'2027-01-01',remarks:'Extension'},rows,unassigned),/later deadline/)
+ assert.throws(()=>requestCommand(r,{action:'dispatch',revision:r.revision},rows,lead),/dispatchable/)
+ })
