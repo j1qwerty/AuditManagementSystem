@@ -18,6 +18,7 @@ export function approveInspection(report,rows,now){
  if(report.corrigendumOf&&!previous)throw Error('Original issued report is unavailable.')
  const paras=rows.findings.filter(f=>f.auditId===a.id&&f.lifecycleVersion===1&&!f.issuedAt)
  if(rows.findings.some(f=>f.auditId===a.id&&!f.issuedAt&&(f.lifecycleVersion!==1||f.classificationState!=='Classified'||partOf(f)==='Unclassified')))throw Error('Classify every unissued para before approval.')
+ if(!report.corrigendumOf&&rows.reports.some(r=>r.id!==report.id&&r.auditId===a.id&&r.status==='Final'&&r.officialInspection))throw Error('An official report already exists. Prepare a corrigendum.')
  const selected=paras.map((f,i)=>({id:f.id,revision:f.revision,number:(partOf(f)==='II(A)'?'A':'B')+'-'+(i+1),part:partOf(f)}))
  assertOfficialNumbers(selected)
  const scoped={...rows,findings:paras.map(f=>({...f,officialNumber:selected.find(s=>s.id===f.id).number}))}

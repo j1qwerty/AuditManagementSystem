@@ -2,7 +2,7 @@ import {projectReportInputs,reportAudience} from './reportProjection.js'
 export function reportTransitions(report, grants) {
  if(report.status==='Draft'&&grants.create)return ['In Review']
  if(report.status==='In Review'&&grants.approve)return ['Approved','Draft']
- if(report.status==='Approved'&&grants.issue)return ['Final']
+ if(report.status==='Approved')return [...(grants.issue?['Final']:[]),...(report.officialInspection&&grants.approve?['Draft']:[])]
  return []
 }
 export function transitionReport(report,next,actor,remarks,data,grants,now=new Date().toISOString()) {
@@ -15,7 +15,7 @@ export function transitionReport(report,next,actor,remarks,data,grants,now=new D
  if(next==='Final'){
   if(!report.approvedBy||!report.approvedAt)throw new Error('Approval attribution is missing. This report cannot be issued.')
   if(report.approvedById===actor.id || (!report.approvedById&&report.approvedBy===actor.name))throw new Error('A different issuer must issue this report.')
-  if(!data.audits.some(a=>a.id===report.auditId)||!data.templates.some(t=>t.id===report.templateId))throw new Error('The audit or report template is missing.')
+  if(!data.audits.some(a=>a.id===report.auditId)||(!report.officialInspection&&!data.templates.some(t=>t.id===report.templateId)))throw new Error('The audit or report template is missing.')
   Object.assign(updated,{issuedBy:actor.name,issuedById:actor.id,issuedAt:now,audience:reportAudience(report,data.templates.find(t=>t.id===report.templateId)),snapshot:{version:1,scopeVersion:2,renderedAt:now,inputs:projectReportInputs(report,data)}})
  }
  return updated
