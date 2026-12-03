@@ -57,6 +57,9 @@ export const MODULES = {
   audits: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
   findings: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
   compliance: ['admin', 'director', 'cao', 'senior', 'coordinator'],
+  // All existing roles can see their permitted communication logs.
+  complianceLog: ROLE_ORDER,
+  notices: ROLE_ORDER,
   analytics: ['admin', 'director', 'cao', 'senior'],
   reports: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
   documents: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
@@ -121,16 +124,64 @@ export function defaultRolePermissions() {
   }))
 }
 
+export function activeRole(user) {
+  return !!user && user.status === 'Active' && Object.hasOwn(ROLES, user.role)
+}
+
 export function canModule(user, moduleKey) {
-  if (!user) return false
-  return (MODULES[moduleKey] || []).includes(user.role)
+  return activeRole(user) && Object.hasOwn(MODULES, moduleKey) && MODULES[moduleKey].includes(user.role)
+}
+
+// One route policy for the router, sidebar and search. Compliance keeps its
+// original URL: junior auditors see only their permitted communication log.
+export const ROUTE_MODULES = Object.freeze({
+  '/dashboard':'dashboard', '/departments':'departments', '/planning':'planning',
+  '/audits':'audits', '/findings':'findings', '/compliance':'complianceLog',
+  '/analytics':'analytics', '/reports':'reports', '/documents':'documents',
+  '/notices':'notices', '/messages':'messages', '/teams':'teams', '/users':'users',
+  '/activity':'activity', '/settings':'settings', '/profile':'profile', '/guide':'guide'
+})
+export function moduleForPath(path) {
+  const clean = String(path || '').replace(/^#/, '').split('?')[0].replace(/\/+$/, '')
+  if (Object.hasOwn(ROUTE_MODULES, clean)) return ROUTE_MODULES[clean]
+  if (/^\/audit\/[^/]+$/.test(clean)) return 'audits'
+  if (/^\/department\/[^/]+(?:\/study)?$/.test(clean)) return 'departments'
+  if (/^\/notices\/[^/]+$/.test(clean)) return 'notices'
+  return null
+}
+export function canRoute(user, path) {
+  const module = moduleForPath(path)
+  return module !== null && canModule(user, module)
+}
+
+export function effectiveActions(role, records = []) {
+  if (!Object.hasOwn(ROLES, role)) return []
+  const defaults = Object.keys(ACTIONS).filter(key => ACTIONS[key].roles.includes(role))
+  if (role === 'admin') return defaults
+  const custom = records.find(record => record.role === role)
+  if (!custom) return defaults
+  return Array.isArray(custom.actions)
+    ? [...new Set(custom.actions.filter(key => Object.hasOwn(ACTIONS, key)))]
+    : []
+}
+
+export function canAction(user, action, records = []) {
+  return activeRole(user) && Object.hasOwn(ACTIONS, action) && effectiveActions(user.role, records).includes(action)
 }
 
 // Static fallback used before the editable permission store has loaded.
 export function canDefault(user, action) {
-  if (!user) return false
-  const def = ACTIONS[action]
-  return def ? def.roles.includes(user.role) : false
+  return canAction(user, action)
+}
+
+export function validatePermissionEdit(rows, actorId, role, actions, expectedActions) {
+  const actor = rows.users.find(user => user.id === actorId)
+  if (!canAction(actor, 'user.manage', rows.rolePermissions) || actor.role !== 'admin') throw new Error('Administrator access is required.')
+  if (role === 'admin' || !Object.hasOwn(ROLES, role)) throw new Error('Choose a valid non-administrator role.')
+  if (!Array.isArray(actions) || actions.some(key => !Object.hasOwn(ACTIONS, key))) throw new Error('Unknown action permission.')
+  const latest = effectiveActions(role, rows.rolePermissions)
+  if (!Array.isArray(expectedActions) || latest.length !== expectedActions.length || latest.some(key => !expectedActions.includes(key))) throw new Error('Permissions changed in another tab. Refresh and retry.')
+  return [...new Set(actions)]
 }
 
 export function roleLabel(key) {

@@ -1,3 +1,4 @@
+import { canRoute, canModule } from '../lib/permissions'
 // Dashboard: role-aware overview with clickable KPIs, charts and tables.
 // Every chart segment navigates to the relevant page with filters applied.
 import { useMemo } from 'react'
@@ -106,7 +107,7 @@ export default function Dashboard() {
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 
   const quickActions = []
-  if (can('audit.create')) quickActions.push({ label: '+ New Audit', to: '/planning?tab=plan' })
+  if (canRoute(currentUser, '/planning') && can('audit.create')) quickActions.push({ label: '+ New Audit', to: '/planning?tab=plan' })
   if (can('report.create')) quickActions.push({ label: 'Generate Report', to: '/reports?tab=generate' })
   if (can('document.upload')) quickActions.push({ label: 'Upload Document', to: '/documents' })
   if (isCoordinator) quickActions.push({ label: 'My Findings', to: '/findings' })
@@ -134,13 +135,13 @@ export default function Dashboard() {
           onClick={() => navigate('/findings')} />
         <StatCard label="Overdue Compliance" value={m.overdueObs.length} icon={{ glyph: '⏰', color: '#c21f38', soft: '#ffe9ed' }} strip="#e0364f"
           foot={`${data.observations.filter((o) => o.status !== 'Resolved').length - m.overdueObs.length} on track`}
-          onClick={() => navigate('/compliance')} />
+          onClick={canModule(currentUser, 'compliance') ? () => navigate('/compliance') : undefined} />
         <StatCard label="Verified Compliance" value={`${m.complianceRate}%`} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
           foot={`${m.verifiedObs.length} of ${data.observations.length} verified compliant`}
-          onClick={() => navigate('/compliance')} />
+          onClick={canModule(currentUser, 'compliance') ? () => navigate('/compliance') : undefined} />
         <StatCard label="Flagged Payments" value={m.flagged.length} icon={{ glyph: '⚠', color: '#b45f06', soft: '#fdf3e3' }} strip="#d97706"
           foot="Awaiting anomaly review"
-          onClick={() => navigate('/analytics?tab=flagged')} />
+          onClick={canRoute(currentUser, '/analytics') ? () => navigate('/analytics?tab=flagged') : undefined} />
       </div>
 
       {/* ---------------- charts row ---------------- */}
@@ -174,7 +175,7 @@ export default function Dashboard() {
               data={monthly}
               valueLabel="Actions"
               height={150}
-              onItemClick={(d) => navigate('/analytics')}
+              onItemClick={canRoute(currentUser, '/analytics') ? () => navigate('/analytics') : undefined}
             />
             <div className="flex-between mt-2">
               <span className="muted small">Trend across all modules</span>

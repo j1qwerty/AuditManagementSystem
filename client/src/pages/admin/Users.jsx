@@ -7,7 +7,7 @@ import {
   Badge, DataTable, PageHead, Modal, ConfirmDialog, StatCard, Tabs, Avatar, InfoTip, SectionTitle
 } from '../../components/ui'
 import { uid, fmtDate, fmtRelative } from '../../lib/utils'
-import { ROLES, ROLE_ORDER, ACTIONS, ACTION_GROUPS } from '../../lib/permissions'
+import { ROLES, ROLE_ORDER, ACTIONS, ACTION_GROUPS, effectiveActions } from '../../lib/permissions'
 import config from '../../lib/config'
 import { accountFields, validateAccount, assertActiveAdmin, referencesToUser } from '../../lib/accounts'
 import { useTabMemory } from '../../lib/router'
@@ -26,7 +26,7 @@ export default function Users() {
   const [permTab, setPermTab] = useState(ROLE_ORDER[1])
 
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
-  const permFor = (role) => (data.rolePermissions.find((p) => p.role === role) || { actions: [] }).actions
+  const permFor = (role) => effectiveActions(role, data.rolePermissions)
 
   const rows = useMemo(
     () =>
@@ -83,8 +83,10 @@ export default function Users() {
   const togglePerm = async (role, actionKey) => {
     const current = permFor(role)
     const actions = current.includes(actionKey) ? current.filter((a) => a !== actionKey) : [...current, actionKey]
-    await setRolePermissions(role, actions)
-    toast(`Permission ${actions.includes(actionKey) ? 'granted' : 'revoked'} — ${ACTIONS[actionKey].label} (${ROLES[role].label})`)
+    try {
+      await setRolePermissions(role, actions, current)
+      toast(`Permission ${actions.includes(actionKey) ? 'granted' : 'revoked'} — ${ACTIONS[actionKey].label} (${ROLES[role].label})`)
+    } catch (error) { toast(error.message, 'error') }
   }
 
   return (

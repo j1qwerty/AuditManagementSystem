@@ -1,3 +1,4 @@
+import { canRoute } from '../lib/permissions'
 import { AUDIT_MODES } from '../lib/tenderRules.js'
 // Audits registry - searchable, filterable, sortable table of all engagements.
 import { useMemo, useState } from 'react'
@@ -8,7 +9,7 @@ import { fmtDate, daysFromNow, fmtINRCompact } from '../lib/utils'
 import { suggestedProgress } from '../lib/ai'
 
 export default function Audits() {
-  const { data } = useData()
+  const { data, currentUser } = useData()
   const q0 = getQuery()
   const [statusF, setStatusF] = useState(q0.get('status') || 'all')
   const [typeF, setTypeF] = useState(q0.get('type') || 'all')
@@ -89,7 +90,7 @@ export default function Audits() {
         title="Audits"
         sub={`${data.audits.length} engagements in the registry · FY ${data.audits[0] ? data.audits[0].fiscalYear : ''}`}
         actions={<>
-          <button className="btn btn-secondary" onClick={() => navigate('/planning?tab=plan')}>Open in Planning</button>
+          {canRoute(currentUser, '/planning') && <button className="btn btn-secondary" onClick={() => navigate('/planning?tab=plan')}>Open in Planning</button>}
           <PrintButton label="Print" title="Print this registry (or save as PDF)" />
         </>}
       />

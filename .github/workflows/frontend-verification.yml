@@ -32,6 +32,9 @@ jobs:
       - name: Install Chromium
         id: chromium_install
         run: npm --prefix client exec -- playwright install chromium
+      - name: Verify six-role route and permission matrix
+        working-directory: client
+        run: node browser-tests/permissions-check.mjs
       - name: Verify browser workspace recovery
         working-directory: client
         run: node browser-tests/seed-check.mjs

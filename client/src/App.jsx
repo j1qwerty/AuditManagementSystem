@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { DataProvider, useData } from './context/DataContext'
 import { useRoute, navigate, matchPath } from './lib/router'
-import { canModule, ROLES } from './lib/permissions'
+import { canRoute, ROLES } from './lib/permissions'
 import config from './lib/config'
 import { AppLayout } from './components/layout'
 import { ToastStack, Empty } from './components/ui'
@@ -40,27 +40,27 @@ export default function App() {
 }
 
 const ROUTES = [
-  { path: '/dashboard', module: 'dashboard', render: () => <Dashboard /> },
-  { path: '/departments', module: 'departments', render: () => <Departments /> },
-  { path: '/department/:id', module: 'departments', render: (p) => <DepartmentDetail id={p.id} /> },
-  { path: '/department/:id/study', module: 'departments', render: (p) => <SystemStudy key={p.id} id={p.id} /> },
-  { path: '/planning', module: 'planning', render: () => <Planning /> },
-  { path: '/audits', module: 'audits', render: () => <Audits /> },
-  { path: '/audit/:id', module: 'audits', render: (p) => <AuditDetail id={p.id} /> },
-  { path: '/findings', module: 'findings', render: () => <Findings /> },
+  { path: '/dashboard', render: () => <Dashboard /> },
+  { path: '/departments', render: () => <Departments /> },
+  { path: '/department/:id', render: (p) => <DepartmentDetail id={p.id} /> },
+  { path: '/department/:id/study', render: (p) => <SystemStudy key={p.id} id={p.id} /> },
+  { path: '/planning', render: () => <Planning /> },
+  { path: '/audits', render: () => <Audits /> },
+  { path: '/audit/:id', render: (p) => <AuditDetail id={p.id} /> },
+  { path: '/findings', render: () => <Findings /> },
   { path: '/compliance', render: () => <Compliance /> },
-  { path: '/analytics', module: 'analytics', render: () => <Analytics /> },
-  { path: '/reports', module: 'reports', render: () => <Reports /> },
-  { path: '/documents', module: 'documents', render: () => <Documents /> },
+  { path: '/analytics', render: () => <Analytics /> },
+  { path: '/reports', render: () => <Reports /> },
+  { path: '/documents', render: () => <Documents /> },
   { path: '/notices', render: () => <Notices /> },
   { path: '/notices/:id', render: (p) => <Notices noticeId={p.id} /> },
-  { path: '/messages', module: 'messages', render: () => <Messages /> },
-  { path: '/teams', module: 'teams', render: () => <Teams /> },
-  { path: '/users', module: 'users', render: () => <Users /> },
-  { path: '/activity', module: 'activity', render: () => <ActivityLog /> },
-  { path: '/settings', module: 'settings', render: () => <Settings /> },
-  { path: '/profile', module: 'profile', render: () => <Profile /> },
-  { path: '/guide', module: 'guide', render: () => <Guide /> }
+  { path: '/messages', render: () => <Messages /> },
+  { path: '/teams', render: () => <Teams /> },
+  { path: '/users', render: () => <Users /> },
+  { path: '/activity', render: () => <ActivityLog /> },
+  { path: '/settings', render: () => <Settings /> },
+  { path: '/profile', render: () => <Profile /> },
+  { path: '/guide', render: () => <Guide /> }
 ]
 
 function Router() {
@@ -128,9 +128,8 @@ function Router() {
     )
   }
 
-  // Routes without a module (e.g. /compliance, which restricts its own content
-  // by role) are open to every signed-in user.
-  if (matched.module && !canModule(currentUser, matched.module)) {
+  // Every matched route must also be present in the shared route policy.
+  if (!canRoute(currentUser, path)) {
     return (
       <AppLayout>
         <Empty icon="⛨" title="Access denied" sub={`The ${ROLES[currentUser.role] ? ROLES[currentUser.role].label : currentUser.role} role does not have access to this module.`}>

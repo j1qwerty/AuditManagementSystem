@@ -4,7 +4,7 @@ import { useMemo, useState, useCallback, useEffect } from 'react'
 import { Link, navigate, useRoute, useNavHistory, goBack, routeTitle } from '../lib/router'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
-import { canModule, ROLES } from '../lib/permissions'
+import { canModule, canRoute, ROLES } from '../lib/permissions'
 import { Avatar, Badge, useClickOutside, ToastStack } from './ui'
 import { fmtRelative } from '../lib/utils'
 import config from '../lib/config'
@@ -33,7 +33,7 @@ const NAV = [
   {
     group: 'Auditing',
     items: [
-      { key: 'planning', label: 'Audit Planning', Icon: CalendarDateIcon, to: '/planning', module: 'planning' },
+      { key: 'planning', label: 'Audit Planning', Icon: CalendarDateIcon, to: '/planning' },
       { key: 'audits', label: 'Audits', Icon: ClipboardListIcon, to: '/audits' },
       { key: 'findings', label: 'Findings', Icon: DangerTriangleIcon, to: '/findings' },
       { key: 'compliance', label: 'Compliance', Icon: ShieldCheckIcon, to: '/compliance' }
@@ -42,7 +42,7 @@ const NAV = [
   {
     group: 'Insights',
     items: [
-      { key: 'analytics', label: 'Analytics & Risk', Icon: ChartIcon, to: '/analytics', module: 'analytics' },
+      { key: 'analytics', label: 'Analytics & Risk', Icon: ChartIcon, to: '/analytics' },
       { key: 'reports', label: 'Reports', Icon: DocumentTextIcon, to: '/reports' }
     ]
   },
@@ -50,7 +50,7 @@ const NAV = [
     group: 'Workspace',
     items: [
       { key: 'departments', label: 'Departments', Icon: Buildings2Icon, to: '/departments' },
-      { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams', module: 'teams' },
+      { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams' },
       { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' },
       { key: 'notices', label: 'Notices', Icon: BellIcon, to: '/notices' }
     ]
@@ -58,9 +58,9 @@ const NAV = [
   {
     group: 'Administration',
     items: [
-      { key: 'users', label: 'Users & Roles', Icon: UsersGroupTwoRoundedIcon, to: '/users', module: 'users' },
-      { key: 'activity', label: 'Activity Log', Icon: HistoryIcon, to: '/activity', module: 'activity' },
-      { key: 'settings', label: 'Settings', Icon: SettingsIcon, to: '/settings', module: 'settings' }
+      { key: 'users', label: 'Users & Roles', Icon: UsersGroupTwoRoundedIcon, to: '/users' },
+      { key: 'activity', label: 'Activity Log', Icon: HistoryIcon, to: '/activity' },
+      { key: 'settings', label: 'Settings', Icon: SettingsIcon, to: '/settings' }
     ]
   },
   {
@@ -130,8 +130,8 @@ export function AppLayout({ children }) {
       .forEach((t) => out.push({ type: 'Team', label: t.name, to: '/teams' }))
     data.users.filter((u) => u.name.toLowerCase().includes(q)).slice(0, 3)
       .forEach((u) => out.push({ type: 'User', label: u.name, to: '/users' }))
-    return out
-  }, [search, data])
+    return out.filter(result => canRoute(currentUser, result.to))
+  }, [search, data, currentUser])
 
   const onNotifClick = useCallback(
     (n) => {
@@ -161,7 +161,7 @@ export function AppLayout({ children }) {
         </div>
         <nav className="sidebar-nav">
           {NAV.map((g, gi) => {
-            const items = g.items.filter((it) => !it.module || canModule(currentUser, it.module))
+            const items = g.items.filter(it => canRoute(currentUser, it.to))
             if (!items.length) return null
             return (
               <div key={gi}>
@@ -173,7 +173,7 @@ export function AppLayout({ children }) {
                   return (
                     <Link key={it.key} to={it.to} className={`nav-item ${isActive ? 'active' : ''}`}>
                       <span className="ico"><Icon size={18} /></span>
-                      <span>{it.label}</span>
+                      <span>{it.key === 'compliance' && !canModule(currentUser, 'compliance') ? 'Communication Log' : it.label}</span>
                       {count > 0 && <span className="count">{count}</span>}
                     </Link>
                   )

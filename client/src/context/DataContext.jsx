@@ -18,7 +18,7 @@ import { prepareNotice, deliverNotice, cancelNotice, noticeVisible } from '../li
 import {buildUPDemoDirectory,planUPDemoAdditions} from '../lib/upDemoDirectory'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
-import { canDefault } from '../lib/permissions'
+import { canAction, validatePermissionEdit } from '../lib/permissions'
 import { autoEligibility,prepareDispatch,notificationAllowed } from '../lib/communicationRules'
 import { useAuth } from './AuthContext'
 
@@ -126,31 +126,9 @@ export function DataProvider({ children }) {
   )
 
   // ---------------- editable permissions (RBAC) ----------------
-  const permByRole = useMemo(() => {
-    const map = {}
-    data.rolePermissions.forEach((p) => { map[p.role] = p.actions || [] })
-    return map
-  }, [data.rolePermissions])
-
   const can = useCallback(
-    (action) => {
-      if (!currentUser) return false
-      if(currentUser.role==='admin')return canDefault(currentUser,action)
-      const list = permByRole[currentUser.role]
-      if (list) return list.includes(action)
-      return canDefault(currentUser, action)
-    },
-    [currentUser, permByRole]
-  )
-
-  const setRolePermissions = useCallback(
-    async (role, actions) => {
-      const rec = data.rolePermissions.find((p) => p.role === role) || { id: `perm_${role}`, role }
-      if(!currentUser||currentUser.role!=='admin'||role==='admin')throw new Error('Only an administrator may change non-admin role permissions.')
-      await save('rolePermissions', { ...rec, actions }, { logAction:'Changed role permissions',logDetail:role+': '+actions.join(', ') })
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.rolePermissions,currentUser]
+    action => canAction(currentUser, action, data.rolePermissions),
+    [currentUser, data.rolePermissions]
   )
 
   // ---------------- activity trail ----------------
@@ -209,6 +187,17 @@ export function DataProvider({ children }) {
     if(opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
     return obj
   },[broadcast,logActivity])
+
+  const setRolePermissions = useCallback(async (role, actions, expectedActions) => {
+    const record = data.rolePermissions.find(p => p.role === role)
+    const id = record?.id || 'perm_' + role
+    await guardedRecord('rolePermissions', id, ['users'], (old, rows) => {
+      const matching = rows.rolePermissions.filter(p => p.role === role)
+      if (matching.length > 1 || matching.some(p => p.id !== id) || (old && old.role !== role)) throw new Error('Permission records changed. Reload to retry.')
+      const validated = validatePermissionEdit(rows, currentUser?.id, role, actions, expectedActions)
+      return { ...(old || {}), id, role, actions: validated }
+    }, {logAction:'Changed role permissions', logDetail:role})
+  }, [data.rolePermissions, currentUser, guardedRecord])
 
   const importTransactionFeed = useCallback(async payload=>{
     if(!currentUser||currentUser.role!=='admin')throw new Error('Only an administrator can import a transaction feed.')

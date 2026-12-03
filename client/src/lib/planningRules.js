@@ -1,10 +1,9 @@
 import { auditMode, planningContext } from './tenderRules.js'
-import {canDefault} from './permissions.js'
+import {canAction} from './permissions.js'
 export function requireAction(rows,actorId,action){
  const actor=rows.users.find(u=>u.id===actorId&&u.status==='Active')
  if(!actor)throw new Error('Your account is no longer active.')
- const custom=rows.rolePermissions.find(r=>r.role===actor.role)
- if(!(actor.role==='admin'||!custom?canDefault(actor,action):custom.actions.includes(action)))throw new Error('You do not have permission for this action.')
+ if(!canAction(actor,action,rows.rolePermissions))throw new Error('You do not have permission for this action.')
  return actor
 }
 export function references(rows,field,id){
