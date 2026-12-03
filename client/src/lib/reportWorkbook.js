@@ -1,4 +1,4 @@
-import {scopedReportSource} from './scopeRules.js'
+import {reportViewInputs,reportViewHistory} from './reportProjection.js'
 // Dedicated, typed XLSX workbook. The legacy one-sheet registry exports are unchanged.
 import {zipStore} from './exporters.js'
 import {download} from './utils.js'
@@ -18,7 +18,7 @@ const rowsFor=(arr,fn)=>arr.map(fn)
 const list=v=>Array.isArray(v)?v:[]
 export function reportSheets(report,data,viewer={},now=new Date().toISOString()){
  const frozen=report.status==='Final'&&report.snapshot?.version===1
- const source=frozen?scopedReportSource(report.snapshot.inputs,data,viewer):data
+ const source=reportViewInputs(report,data,viewer)
  const audits=list(source.audits),departments=list(source.departments),templates=list(source.templates)
  const audit=audits.find(a=>a.id===report.auditId)||{}
  const tpl=templates.find(t=>t.id===report.templateId)||{sections:[]}
@@ -82,7 +82,7 @@ export function reportSheets(report,data,viewer={},now=new Date().toISOString())
  const leads=[...new Set(permitted.map(a=>a.leadAuditorName).filter(Boolean))]
  add('Resource Allocation','Assigned audit workload by lead',[c('Lead auditor',40),c('Assigned audits',20,'number'),c('Active audits',20,'number'),c('Estimated field days',24,'number')],leads.map(name=>{const assigned=permitted.filter(a=>a.leadAuditorName===name);return [name,assigned.length,assigned.filter(a=>!['Closed','Completed','Cancelled'].includes(a.status)).length,sum(assigned,'estimatedDays')]}))
  }
- add('Workflow History','Report lifecycle and approval remarks',[c('Action',32),c('Officer',28),c('Date (UTC)',24,'date'),c('Remarks',76)],rowsFor(list(report.history),h=>[h.action,h.by,h.date,h.notes]))
+ add('Workflow History','Report lifecycle and approval remarks',[c('Action',32),c('Officer',28),c('Date (UTC)',24,'date'),c('Remarks',76)],rowsFor(reportViewHistory(report,viewer),h=>[h.action,h.by,h.date,h.notes]))
  return sheets
 }
 // Styles: base, title, subtitle, header, alternating wrapped text/number/currency/date.

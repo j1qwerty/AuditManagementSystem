@@ -1,4 +1,4 @@
-import {scopedReportSource} from './scopeRules.js'
+import {reportViewInputs} from './reportProjection.js'
 import { fmtDate, fmtDateTime } from './utils.js'
 import { escapeHtml, tableHTML } from './exporters.js'
 
@@ -8,7 +8,7 @@ export function safeAccent(value) {
 
 export function buildReportBody(r, data, currentUser) {
     const snapshot = r.status==='Final' && r.snapshot?.version===1 ? r.snapshot : null
-    if(snapshot)data=scopedReportSource(snapshot.inputs,data,currentUser)
+    data=reportViewInputs(r,data,currentUser)
     const renderedAt=snapshot?.renderedAt || new Date().toISOString()
     const attribution=snapshot?r.issuedBy:currentUser.name
     const deptName = id => data.departments.find(d => d.id === id)?.name || '—'
@@ -44,7 +44,7 @@ export function buildReportBody(r, data, currentUser) {
     }
     const toc = tpl.showTOC ? `<h2>Contents</h2><ul>${tpl.sections.map((s, i) => `<li>${i + 1}. ${escapeHtml(s)}</li>`).join('')}</ul>` : ''
     return head + (r.summary ? '<h2>Executive summary</h2><p>'+escapeHtml(r.summary)+'</p>' : '') + toc + tpl.sections.map((s, i) => `<h2>${i + 1}. ${escapeHtml(s)}</h2>${(Object.hasOwn(sectionHtml, s) ? sectionHtml[s] : '<p>—</p>')}`).join('') +
-      `<div class="box"><b>${escapeHtml(tpl.footer || '')}</b><br/>${r.status==='Final'&&!snapshot?'Legacy final: original issued contents were not retained.<br/>':''}${snapshot?'Issued':'Generated'} ${fmtDateTime(renderedAt)} by ${escapeHtml(attribution)}${snapshot?'<br/>Approved '+escapeHtml(r.approvedBy)+' · '+fmtDateTime(r.approvedAt):''}</div>`
+      `<div class="box"><b>${escapeHtml(tpl.footer || '')}</b><br/>${r.status==='Final'&&!snapshot?'Legacy final: original issued contents were not retained.<br/>':snapshot&&snapshot.scopeVersion!==2?'Legacy snapshot: rendered with restricted audit-specific projection.<br/>':''}${snapshot?'Issued':'Generated'} ${fmtDateTime(renderedAt)} by ${escapeHtml(attribution)}${snapshot?'<br/>Approved '+escapeHtml(r.approvedBy)+' · '+fmtDateTime(r.approvedAt):''}</div>`
   }
 
 function daysFrom(d, now) {

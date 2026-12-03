@@ -15,6 +15,7 @@ import { uid, fmtDate, fmtDateTime } from '../lib/utils'
 import { printDocument, exportWord } from '../lib/exporters'
 import { downloadReportWorkbook } from '../lib/reportWorkbook.js'
 import { buildReportBody } from '../lib/reportBody'
+import {reportViewHistory} from '../lib/reportProjection.js'
 import { transitionReport, reviseReport } from '../lib/reportWorkflow.js'
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text'
 
@@ -46,7 +47,7 @@ export default function Reports() {
         const audit=rows.audits.find(a=>a.id===form.auditId),tpl=rows.templates.find(t=>t.id===form.templateId)
         if(!audit||!tpl)throw Error('Audit or report template no longer exists.')
         const now=new Date().toISOString()
-        return {id,title:String(form.title||'').trim()||tpl.type+' Report · '+audit.code,templateId:tpl.id,templateName:tpl.name,auditId:audit.id,departmentId:audit.departmentId,status:'Draft',generatedBy:actor.id,generatedByName:actor.name,generatedAt:now,approvedBy:null,approvedAt:null,version:1,revision:1,summary:form.summary||'',history:[{action:'Draft generated',by:actor.name,userId:actor.id,date:now,notes:''}]}
+        return {id,title:String(form.title||'').trim()||tpl.type+' Report · '+audit.code,templateId:tpl.id,templateName:tpl.name,audience:tpl.audience==='auditee'?'auditee':'internal',auditId:audit.id,departmentId:audit.departmentId,status:'Draft',generatedBy:actor.id,generatedByName:actor.name,generatedAt:now,approvedBy:null,approvedAt:null,version:1,revision:1,summary:form.summary||'',history:[{action:'Draft generated',by:actor.name,userId:actor.id,date:now,notes:''}]}
       },{actions:['report.create'],logAction:'Generated report',logDetail:form.title})
       setGenerateOpen(false);setViewReport(rec);toast('Report generated as draft')
     }catch(e){toast(e.message,'error')}
@@ -55,10 +56,10 @@ export default function Reports() {
     const id=form.id||uid('tpl'),exists=!!form.id
     try{await guardedRecord('templates',id,[],(old,rows,write,actor)=>{
       if(actor.appointmentMode==='Reviewed'&&actor.appointment?.scopeKind!=='state')throw Error('Template changes require statewide authority.')
-      if(exists)assertSameRevision(old,editTemplate,['revision','name','sections','accent','footer','showCover','showTOC'])
+      if(exists)assertSameRevision(old,editTemplate,['revision','name','sections','accent','footer','showCover','showTOC','audience'])
       else if(old)throw Error('Template ID already exists.')
       if(!String(form.name||'').trim()||!Array.isArray(form.sections)||!form.sections.length)throw Error('Enter a name and at least one section.')
-      return {...old,id,name:form.name,description:form.description,type:form.type,sections:form.sections,accent:form.accent,footer:form.footer,showCover:form.showCover,showTOC:form.showTOC,revision:(old?.revision||0)+1}
+      return {...old,id,name:form.name,description:form.description,type:form.type,audience:form.audience==='auditee'?'auditee':'internal',sections:form.sections,accent:form.accent,footer:form.footer,showCover:form.showCover,showTOC:form.showTOC,revision:(old?.revision||0)+1}
     },{actions:['report.template'],logAction:exists?'Updated report template':'Created report template',logDetail:form.name})
     setEditTemplate(null);toast(exists?'Template updated':'Template created')}catch(e){toast(e.message,'error')}
   }
@@ -213,7 +214,7 @@ export default function Reports() {
             {viewReport.status==='Final'&&<ReportSignature key={viewReport.id} report={data.reports.find(r=>r.id===viewReport.id)||viewReport} currentUser={currentUser} can={can} guardedRecord={guardedRecord} onSaved={setViewReport} toast={toast}/>}
             <SectionTitle>Workflow History</SectionTitle>
             <div className="timeline">
-              {(viewReport.history || []).map((h, i) => (
+              {reportViewHistory(viewReport,currentUser).map((h, i) => (
                 <div key={i} className="tl-item">
                   <span className="tl-dot" />
                   <div className="tl-title">{h.action}</div>
@@ -389,6 +390,7 @@ function TemplateModal({ template, onClose, onSave }) {
     name: template ? template.name : '',
     description: template ? template.description : '',
     type: template ? template.type : 'Detailed',
+    audience:template?.audience||'internal',
     sections: template ? [...template.sections] : ['Header & Audit Reference', 'Objectives & Scope', 'Findings & Analysis', 'Recommendations'],
     accent: template ? template.accent : '#8b53ac',
     footer: template ? template.footer : 'Audit & Compliance Wing - Confidential',
@@ -433,6 +435,7 @@ function TemplateModal({ template, onClose, onSave }) {
             ))}
           </div>
         </div>
+        <div className="field span-all"><label>Report audience</label><select className="select" value={f.audience} onChange={e=>set("audience",e.target.value)}><option value="internal">Internal audit</option><option value="auditee">Audited office (issued only)</option></select><p className="small muted">Office reports omit internal work papers, portfolio sections and review remarks.</p></div>
         <div className="field span-all">
           <label>Description</label>
           <textarea className="textarea" value={f.description} onChange={(e) => set('description', e.target.value)} />
