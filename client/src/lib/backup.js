@@ -14,7 +14,12 @@ export function projectUser(user) {
 // Legacy imports cannot change an existing password or supply credentials
 // for a new account. New local demo accounts use the configured demo password.
 export function restoreUser(user, existing, demoPassword) {
-  return { ...projectUser(user), password: existing?.password ?? demoPassword }
+  const incoming=projectUser(user)
+  if(existing?.appointmentMode==='Reviewed'&&incoming.appointmentMode!=='Reviewed'){
+    const previous=projectUser(existing)
+    return {...incoming,role:previous.role,appointmentMode:previous.appointmentMode,appointments:previous.appointments,activeAppointmentId:previous.activeAppointmentId,appointmentRevision:previous.appointmentRevision,password:existing.password??demoPassword}
+  }
+  return { ...incoming, password: existing?.password ?? demoPassword }
 }
 
 export function workspaceDiagnostics(data) {

@@ -279,7 +279,7 @@ function UserModal({ user, data, onClose, onSave }) {
         </div>
         <div className="field">
           <label>Role</label>
-          <select className="select" value={f.role} onChange={(e) => { set('role', e.target.value); set('designation', ROLES[e.target.value].label) }}>
+          <select className="select" value={f.role} disabled={user?.appointmentMode==='Reviewed'} onChange={(e) => { set('role', e.target.value); set('designation', ROLES[e.target.value].label) }}>
             {ROLE_ORDER.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}
           </select>
         </div>

@@ -38,6 +38,9 @@ jobs:
       - name: Verify canonical office directory
         working-directory: client
         run: node browser-tests/office-directory-check.mjs
+      - name: Verify reviewed appointments
+        working-directory: client
+        run: node browser-tests/appointment-check.mjs
       - name: Verify browser workspace recovery
         working-directory: client
         run: node browser-tests/seed-check.mjs

@@ -1,3 +1,4 @@
+import {UP_DISTRICT_RECORDS} from './upDirectory.js'
 // A reviewed appointment is separate from an account's historical role and designation.
 export const APPOINTMENT_ROLES=['director','cao','senior','junior','coordinator']
 export const APPOINTMENT_SIDES={director:'audit',cao:'audit',senior:'audit',junior:'audit',coordinator:'auditee'}
@@ -16,7 +17,7 @@ export function selectedAppointment(user,now=Date.now()){
 export function resolveActor(user,now=Date.now()){
  if(!user)return null
  const baseRole=user.baseRole||user.role
- if(user.appointmentMode!=='Reviewed')return {...user,role:baseRole}
+ if(user.appointmentMode!=='Reviewed')return user
  const a=selectedAppointment(user,now)
  return {...user,baseRole,role:a?.roleKey||'unassigned',appointment:a}
 }
@@ -35,7 +36,7 @@ export function appointmentFields(user,form,allowedActions,workspace,now=Date.no
  if(scopeKind==='department'&&(!depts.some(d=>d.id===scopeId&&d.status!=='Inactive')||departmentId&&departmentId!==scopeId))throw Error('Choose a valid department scope.')
  if(scopeKind==='office'&&!depts.some(d=>(!departmentId||d.id===departmentId)&&d.status!=='Inactive'&&(d.units||[]).some(u=>u.id===scopeId&&u.status!=='Inactive')))throw Error('Choose a valid registered office.')
  if(scopeKind==='audit'&&!audits.some(a=>a.id===scopeId&&(!departmentId||a.departmentId===departmentId)))throw Error('Choose a valid audit.')
- if(scopeKind==='district'&&!/^up-(?!division-)[a-z0-9-]+$/.test(scopeId)||scopeKind==='division'&&!/^up-division-[a-z0-9-]+$/.test(scopeId))throw Error('Choose a canonical geography.')
+ if(scopeKind==='district'&&!UP_DISTRICT_RECORDS.some(d=>d.id===scopeId)||scopeKind==='division'&&!UP_DISTRICT_RECORDS.some(d=>d.divisionId===scopeId))throw Error('Choose a canonical geography.')
  if(roleKey==='coordinator'&&!departmentId&&!['department','office','audit'].includes(scopeKind))throw Error('Auditee appointments require a department intersection.')
  return {id:form.id,userId:user.id,roleKey,side:APPOINTMENT_SIDES[roleKey],sourceOrderRef,startDate,endDate,scopeKind,scopeId,departmentId,actions,status:'Active',createdAt:new Date(now).toISOString()}
 }

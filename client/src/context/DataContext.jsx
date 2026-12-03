@@ -1,4 +1,4 @@
-import {resolveActor,changeAppointments} from '../lib/appointmentRules.js'
+import {resolveActor,changeAppointments,indiaDay} from '../lib/appointmentRules.js'
 import { prepareTransactionFeed } from '../lib/transactionFeed.js'
 import { requireAction } from '../lib/planningRules.js'
 // Application data context.
@@ -118,10 +118,10 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------------- current user ----------------
-  const [permissionClock,setPermissionClock]=useState(Date.now)
-  useEffect(()=>{const timer=setInterval(()=>setPermissionClock(Date.now()),1000);return()=>clearInterval(timer)},[])
+  const [permissionClock,setPermissionClock]=useState(indiaDay)
+  useEffect(()=>{const timer=setInterval(()=>setPermissionClock(indiaDay()),1000);return()=>clearInterval(timer)},[])
   const rawUser=data.users.find(u=>u.id===session?.userId&&u.status==='Active')||null
-  const currentUser=useMemo(()=>resolveActor(rawUser,permissionClock),[rawUser,permissionClock])
+  const currentUser=useMemo(()=>resolveActor(rawUser),[rawUser,permissionClock])
 
   // users get a resolved deptName for pickers/filters
   const usersNamed = useMemo(
