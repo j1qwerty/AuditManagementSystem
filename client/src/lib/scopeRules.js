@@ -100,7 +100,9 @@ function reviewedWorkspace(data,user,messages,documents,notices){
   return link==='/messages'||link==='/profile'
  }
  const state=selectedAppointment(user)?.scopeKind==='state'
- return {...data,departments,audits,findings:rowsOwn(data.findings,view),observations:rowsOwn(data.observations,view),reports,
+ const contacts=new Set([user.id,...audits.flatMap(a=>[a.leadAuditorId,...list(a.team).map(t=>t.userId)]),...messages.flatMap(m=>[m.from,...list(m.to)])])
+ const users=rowsOwn(data.users,u=>contacts.has(u.id)||u.status==='Active'&&(state||audits.some(a=>canAccess(u,'view',a,data)&&u.appointmentMode==='Reviewed')||departments.some(d=>u.departmentId===d.id&&(!u.officeId||d.units?.some(unit=>unit.id===u.officeId)))))
+ return {...data,users,departments,audits,findings:rowsOwn(data.findings,view),observations:rowsOwn(data.observations,view),reports,
   documents:documents.filter(view),transactions:rowsOwn(data.transactions,view),messages,notices,
   notifications:rowsOwn(data.notifications,notificationVisible),teams:state?data.teams:[],
   commsLogs:rowsOwn(data.commsLogs,r=>ids.has(r.auditId)),activity:[],emailOutbox:[],loginEvents:[]}

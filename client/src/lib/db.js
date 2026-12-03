@@ -187,6 +187,14 @@ export const idb = {
       }
     })
   },
+  async readAuthorizedFile(fileId,authorize){
+    const names=['users','departments','audits','documents','rolePermissions','files']
+    const requests=await transaction(names,'readonly',t=>Object.fromEntries(names.map(name=>[name,name==='files'?t.objectStore(name).get(fileId):t.objectStore(name).getAll()])))
+    const rows=Object.fromEntries(names.map(name=>[name,requests[name].result]))
+    const {files,...metadata}=rows
+    if(!authorize(metadata))throw Error('File is outside your authorized workspace.')
+    return files||null
+  },
   snapshot() {
     return transaction(STORES, 'readonly', t =>
       Object.fromEntries(STORES.map(store => [store, t.objectStore(store).getAll()]))

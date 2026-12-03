@@ -502,12 +502,15 @@ export function DataProvider({ children }) {
   }, [currentUser?.id])
 
   const readFile=useCallback(async fileId=>{
-    const snapshot=await idb.snapshot(), actor=resolveActor(snapshot.users.find(u=>u.id===currentUser?.id))
-    if(!actor||actor.status!=='Active'||!fileVisible(fileId,visibleWorkspace(snapshot,actor),actor))throw Error('File is outside your authorized workspace.')
-    return idb.get('files',fileId)
-  },[currentUser?.id])
+    return idb.readAuthorizedFile(fileId,snapshot=>{
+      const actor=resolveActor(snapshot.users.find(u=>u.id===currentUser?.id))
+      return !!actor&&actor.status==='Active'&&actor.appointment?.id===currentUser?.appointment?.id&&fileVisible(fileId,visibleWorkspace(snapshot,actor),actor)
+    })
+  },[currentUser?.id,currentUser?.appointment?.id])
+  const visible=visibleWorkspace(data,currentUser)
+  const contactIds=new Set(visible.users.map(u=>u.id))
   const value = {
-    readFile, data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,
+    readFile, data: visible, ready, workspaceEmpty, loadError, currentUser, usersNamed:usersNamed.filter(u=>contactIds.has(u.id)),
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions, selectAppointment,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, commitCommunication, noticeMutation, toast, toasts,
