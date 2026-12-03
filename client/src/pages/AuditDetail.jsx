@@ -81,7 +81,7 @@ export default function AuditDetail({ id }) {
         if(keys.some(k=>!['checklist','evidence','workpapers','leadAuditorId','leadAuditorName','team','comments'].includes(k)))throw Error('Use the audit transition command for lifecycle changes.')
       }
       if(typeof patch!=='function'&&keys.some(k=>JSON.stringify(latest[k])!==JSON.stringify(audit[k])))throw Error('This audit changed in another tab. Refresh the form before saving.')
-      if(keys.some(k=>['leadAuditorId','team'].includes(k)))validateMembers(rows.users,changes.leadAuditorId??latest.leadAuditorId,(changes.team||latest.team).map(t=>t.userId))
+      if(keys.some(k=>['leadAuditorId','team'].includes(k)))validateMembers(rows.users,Object.hasOwn(changes,'leadAuditorId')?changes.leadAuditorId:latest.leadAuditorId,(changes.team||latest.team).map(t=>t.userId))
       if(fileOps)fileOps(latest,changes,rows,write)
       return {...latest,...changes,revision:(latest.revision||0)+1,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:actor.name,userId:actor.id,appointmentId:actor.appointment?.id||null}]}
     },{logAction:action,logDetail:audit.code+' · '+event,logRemarks:extraNotify?.remarks,notifications:extraNotify?(next,old,rows,actor)=>[{userIds:[next.leadAuditorId,...(next.team||[]).map(t=>t.userId),...rows.users.filter(u=>resolveActor(u).role==='cao').map(u=>u.id),...(extraNotify.to||[])],type:'Review',title:next.code+': '+event,body:extraNotify.body||event,remarks:extraNotify.remarks,link:'#/audit/'+next.id}]:undefined})

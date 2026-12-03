@@ -210,7 +210,11 @@ export function DataProvider({ children }) {
     const refresh=[store,...(opts.logAction?['activity']:[]),...(opts.notifications?['notifications']:[])]
     // Refresh committed stores rather than merging an outdated in-memory snapshot.
     const values=await Promise.all(refresh.map(name=>idb.getAll(name)))
-    setData(d=>({...d,...Object.fromEntries(refresh.map((name,i)=>[name,values[i]]))}))
+    setData(d=>({...d,...Object.fromEntries(refresh.map((name,i)=>{
+      const fresh=values[i], byId=new Map(fresh.map(row=>[row.id,row])), prior=new Set(d[name].map(row=>row.id))
+      // Keep the established newest-first UI order, while incorporating all committed rows.
+      return [name,[...fresh.filter(row=>!prior.has(row.id)),...d[name].filter(row=>byId.has(row.id)).map(row=>byId.get(row.id))]]
+    }))}))
     refresh.forEach(broadcast)
     return obj
   },[broadcast,scopedWrite,currentUser])
