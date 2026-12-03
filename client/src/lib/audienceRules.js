@@ -1,9 +1,10 @@
+import {requestVisible,requestFiles} from './requestRules.js'
 import {resolveActor} from './appointmentRules.js'
 import {evidenceFileIds} from './evidenceFiles.js'
 import {fileIds,documentAccess} from './documentRules.js'
 export function isAuditee(user){return resolveActor(user)?.role==='coordinator'}
 export function auditSections(user){
- return isAuditee(user)?['overview','findings','observations']:['overview','checklist','evidence','findings','observations','workpapers','review','discussion']
+ return isAuditee(user)?['overview','requests','findings','observations']:['overview','requests','checklist','evidence','findings','observations','workpapers','review','discussion']
 }
 export function publishedPara(row,user){
  if(!isAuditee(user))return true
@@ -20,15 +21,16 @@ export function publicUser(user){if(!user)return user;const {password,...safe}=u
 export function fileVisible(fileId,workspace,user){
  if(!user||user.status!=='Active'||!fileId)return false
  if((workspace.documents||[]).some(d=>documentAccess(user,d)&&fileIds(d).includes(fileId)))return true
+ if((workspace.recordRequests||[]).some(r=>requestFiles(r).includes(fileId)))return true
  if(isAuditee(user))return false
  return (workspace.audits||[]).some(a=>(a.evidence||[]).some(e=>evidenceFileIds(e).includes(fileId)))
 }
 export function projectAudience(workspace,user){
  const clean={...workspace,users:(workspace.users||[]).map(publicUser)}
- if(!isAuditee(user))return clean
+ if(!isAuditee(user))return {...clean,recordRequests:(workspace.recordRequests||[]).map(r=>({...r,items:r.items.map(i=>({...i,receipts:i.receipts.filter(v=>v.submittedAt)}))}))}
  const reports=(workspace.reports||[]).filter(r=>!(workspace.audits||[]).some(a=>a.id===r.auditId&&a.programmeKind==='surprise'&&!a.releasedAt)&&r.status==='Final'&&(user.appointmentMode!=='Reviewed'||r.audience==='auditee'))
  const hidden=new Set((workspace.audits||[]).filter(a=>a.programmeKind==='surprise'&&!a.releasedAt).map(a=>a.id))
  const findings=(workspace.findings||[]).filter(f=>!hidden.has(f.auditId)&&publishedPara(f,user))
  const observations=(workspace.observations||[]).filter(o=>!hidden.has(o.auditId)&&(publishedPara(o,user)||findings.some(f=>f.id===o.findingId)))
- return {...clean,audits:(workspace.audits||[]).filter(a=>a.programmeKind!=='surprise'||a.releasedAt).map(a=>publicAudit(a,user)),findings,observations,reports,auditees:[],coverageSnapshots:[],annualPlans:[],riskAssessments:[],auditManuals:[],templates:[],checklistTemplates:[],teams:[],transactions:[],departments:(workspace.departments||[]).map(d=>({...d,systemStudies:(d.systemStudies||[]).filter(s=>s.publishedToAuditee===true)}))}
+ return {...clean,recordRequests:(workspace.recordRequests||[]).filter(r=>requestVisible(r,user,(workspace.audits||[]).filter(a=>!hidden.has(a.id))),audits:(workspace.audits||[]).filter(a=>a.programmeKind!=='surprise'||a.releasedAt).map(a=>publicAudit(a,user)),findings,observations,reports,auditees:[],coverageSnapshots:[],annualPlans:[],riskAssessments:[],auditManuals:[],templates:[],checklistTemplates:[],teams:[],transactions:[],departments:(workspace.departments||[]).map(d=>({...d,systemStudies:(d.systemStudies||[]).filter(s=>s.publishedToAuditee===true)}))}
 }

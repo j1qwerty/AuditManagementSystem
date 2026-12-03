@@ -1,3 +1,4 @@
+import {requestFiles} from './requestRules.js'
 import {projectPostingHistory} from './postingRules.js'
 import {projectAppointments} from './appointmentRules.js'
 import {evidenceFileIds} from './evidenceFiles.js'
@@ -76,6 +77,7 @@ function decodeFile(file) {
   return {id:file.id,name:file.name,blob:new Blob([bytes],{type:file.type})}
 }
 const ARRAY_FIELDS = {
+  recordRequests:['items','recipientIds','history'],
   audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
   departments:['units','systemStudies'],documents:['versions','sharedWith','tags'],
   findings:['responses','recoveries'],observations:['history','departmentResponses'],templates:['sections'],
@@ -98,7 +100,7 @@ export function parseWorkspaceBackup(input, storeNames) {
   const names = versioned ? storeNames : storeNames.filter(name => name !== 'files' && Object.hasOwn(source,name))
   if (!names.length) throw new Error('No recognized workspace collections were found.')
   for (const name of names) {
-    const records = ['notices','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
+    const records = ['notices','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
     if (!Array.isArray(records)) throw new Error('Missing or invalid backup collection: ' + name)
     const ids = new Set()
     rows[name] = records.map(row => {
@@ -124,6 +126,7 @@ export function parseWorkspaceBackup(input, storeNames) {
       for (const revision of document.versions || []) assertFile(revision.fileId,document.id)
     }
     for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {for(const fileId of evidenceFileIds(evidence))assertFile(fileId,audit.id)}
+    for(const request of rows.recordRequests||[])for(const fileId of requestFiles(request))assertFile(fileId,request.id)
     // New explicit office links must refer to a real unit in the selected department.
     // Old backups with only officeName remain valid and are never auto-linked.
     for (const user of rows.users||[]) if(user.officeId && !(rows.departments||[]).some(d=>d.id===user.departmentId&&(d.units||[]).some(u=>u.id===user.officeId))) throw new Error('Missing referenced office for '+user.id)
