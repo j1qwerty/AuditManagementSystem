@@ -1,3 +1,4 @@
+import {messageParticipant} from '../lib/scopeRules.js'
 import {liveCommandActor,commandNotifications} from '../lib/commandRules.js'
 import {resolveActor,changeAppointments,indiaDay} from '../lib/appointmentRules.js'
 import { prepareTransactionFeed } from '../lib/transactionFeed.js'
@@ -169,8 +170,7 @@ export function DataProvider({ children }) {
   }),[currentUser])
   const save = useCallback(
     async (store, obj, opts = {}) => {
-      if(SCOPED_STORES.includes(store))await scopedWrite(store,obj.id,[],()=>obj)
-      else await idb.put(store, obj)
+      throw Error('Use an authorized record command instead of generic save.')
       setData((d) => {
         const exists = d[store].some((x) => x.id === obj.id)
         return { ...d, [store]: exists ? d[store].map((x) => (x.id === obj.id ? obj : x)) : [obj, ...d[store]] }
@@ -185,12 +185,13 @@ export function DataProvider({ children }) {
   )
 
   const updateRecord = useCallback(async (store,id,updater,opts={})=>{
-    const obj=SCOPED_STORES.includes(store)?await scopedWrite(store,id,[],old=>{if(!old)throw Error('This record no longer exists.');return updater(old)}):await idb.mutate(store,id,updater)
+    if(store!=='messages')throw Error('Use an authorized record command instead of generic update.')
+    const obj=await idb.guardedMutation(store,id,['users'],(old,rows)=>{liveCommandActor(rows,currentUser);if(!old||!messageParticipant(currentUser.id,old))throw Error('Conversation unavailable.');const next=updater(old);if(JSON.stringify({...old,readBy:[]})!==JSON.stringify({...next,readBy:[]}))throw Error('Only the read receipt may be updated.');return next})
     setData(d=>({...d,[store]:d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]}))
     broadcast(store)
     if(opts.log!==false&&opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
     return obj
-  },[broadcast,logActivity,scopedWrite])
+  },[broadcast,logActivity,scopedWrite,currentUser])
 
   // A guarded command commits its record, activity and notification outbox in one
   // IndexedDB transaction. A failed validation aborts every write, including blobs.
@@ -257,8 +258,7 @@ export function DataProvider({ children }) {
 
   const remove = useCallback(
     async (store, id, opts = {}) => {
-      if(SCOPED_STORES.includes(store))await scopedWrite(store,id,[],()=>null)
-      else await idb.del(store, id)
+      throw Error('Use an authorized record command instead of generic delete.')
       setData((d) => ({ ...d, [store]: d[store].filter((x) => x.id !== id) }))
       broadcast(store)
       if (opts.logAction) await logActivity(opts.logAction, store, id, opts.logDetail || '', opts.logRemarks)

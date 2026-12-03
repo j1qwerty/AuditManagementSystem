@@ -77,9 +77,8 @@ export default function Messages() {
         const others=threadParticipants(rows.messages,threadId,actor.id).filter(id=>id!==actor.id&&rows.users.some(u=>u.id===id&&u.status==='Active'))
         if(!others.length)throw new Error('No active recipients remain.')
         return {id,threadId,from:actor.id,fromName:actor.name,to:others,subject:active.subject,body,timestamp:new Date().toISOString(),readBy:[actor.id]}
-      },{logAction:'Sent message',logDetail:'Conversation '+threadId})
+      },{logAction:'Sent message',logDetail:'Conversation '+threadId,notifications:next=>[{userIds:next.to,type:'Message',title:'New message from '+next.fromName,body:next.body.slice(0,80),link:'#/messages?thread='+encodeURIComponent(next.threadId)}]})
       setDrafts(d=>({...d,[threadId]:''}))
-      await notify(msg.to,'Message','New message from '+currentUser.name,body.slice(0,80),'#/messages?thread='+encodeURIComponent(threadId))
     }catch(e){toast(e.message,'error')}finally{setSending(false)}
   }
   const startConversation=async({participantIds,subject})=>{
@@ -90,9 +89,8 @@ export default function Messages() {
         const actor=requireAction(rows,currentUser.id,'message.send'),to=[...new Set(participantIds)].filter(id=>id!==actor.id&&rows.users.some(u=>u.id===id&&u.status==='Active'))
         if(!to.length)throw new Error('Choose active recipients.')
         return {id,threadId,from:actor.id,fromName:actor.name,to,subject:subject||(to.length>1?'Group conversation':'Conversation'),body:'Conversation started by '+actor.name+'.',timestamp:new Date().toISOString(),readBy:[actor.id]}
-      },{logAction:'Started conversation',logDetail:'Conversation '+threadId})
+      },{logAction:'Started conversation',logDetail:'Conversation '+threadId,notifications:next=>[{userIds:next.to,type:'Message',title:next.fromName+' started a conversation with you',body:next.subject,link:'#/messages?thread='+encodeURIComponent(next.threadId)}]})
       selectThread(threadId)
-      await notify(msg.to,'Message',currentUser.name+' started a conversation with you',msg.subject,'#/messages?thread='+encodeURIComponent(threadId))
       toast('Conversation started');return true
     }catch(e){toast(e.message,'error');return false}
   }

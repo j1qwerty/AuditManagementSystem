@@ -8,7 +8,7 @@ import { ROLES } from '../lib/permissions'
 import config from '../lib/config'
 
 export default function Profile() {
-  const { currentUser, data, updateRecord, toast, selectAppointment } = useData()
+  const { currentUser, data, guardedRecord, toast, selectAppointment } = useData()
   const [pwd, setPwd] = useState({ current: '', next: '', confirm: '' })
   const [color, setColor] = useState(currentUser.avatarColor)
 
@@ -19,13 +19,13 @@ export default function Profile() {
   const changePassword = async () => {
     if (!pwd.next || pwd.next.length < 5) return toast('New password must be at least 5 characters', 'error')
     if (pwd.next !== pwd.confirm) return toast('Passwords do not match', 'error')
-    try {await updateRecord('users',currentUser.id,latest=>{if(latest.status!=='Active'||latest.password!==pwd.current)throw new Error('Current password is incorrect or account is inactive.');return {...latest,password:pwd.next}},{logAction:'Changed password',logDetail:currentUser.name})}catch(error){toast(error.message,'error');return}
+    try {await guardedRecord('users',currentUser.id,[],latest=>{if(latest.status!=='Active'||latest.password!==pwd.current)throw new Error('Current password is incorrect or account is inactive.');return {...latest,password:pwd.next}},{logAction:'Changed password',logDetail:currentUser.name})}catch(error){toast(error.message,'error');return}
     setPwd({ current: '', next: '', confirm: '' })
     toast('Password updated')
   }
 
   const saveColor = async (c) => {
-    try {await updateRecord('users',currentUser.id,latest=>{if(latest.status!=='Active')throw new Error('Account is inactive.');return {...latest,avatarColor:c}},{log:false})}catch(error){toast(error.message,'error');return}
+    try {await guardedRecord('users',currentUser.id,[],latest=>{if(latest.status!=='Active')throw new Error('Account is inactive.');return {...latest,avatarColor:c}},{log:false})}catch(error){toast(error.message,'error');return}
     setColor(c)
     toast('Avatar colour updated')
   }

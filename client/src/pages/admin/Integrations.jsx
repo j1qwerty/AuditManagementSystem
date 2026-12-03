@@ -7,41 +7,29 @@ import { fmtDateTime, fmtRelative, todayISO, uid } from '../../lib/utils'
 import config from '../../lib/config'
 
 export default function Integrations() {
-  const { data, save, toast, notify, logActivity } = useData()
+  const { data, guardedRecord, toast } = useData()
   const [configure, setConfigure] = useState(null)
   const [configForm, setConfigForm] = useState({})
 
-  const sync = async (integration) => {
-    const records = 20 + Math.floor(Math.random() * 80)
-    const updated = {
-      ...integration,
-      status: 'Connected',
-      lastSync: todayISO(),
-      recordsSynced: (integration.recordsSynced || 0) + records,
-      logs: [
-        { time: todayISO(), event: `Manual sync completed — ${records} records ingested (demo simulation)`, status: 'OK' },
-        ...integration.logs
-      ].slice(0, 20)
-    }
-    await save('integrations', updated, { logAction: 'Synced integration', logDetail: `${integration.name} — ${records} records` })
-    await notify('*', 'Integration', `${integration.name.split(' - ')[0]} sync completed`, `${records} records ingested from the mock endpoint (demo).`, '/integrations')
-    toast(`${integration.name.split(' - ')[0]}: ${records} records synced (simulated — no external calls are made).`)
+  const sync=async integration=>{
+    const records=20+Math.floor(Math.random()*80)
+    try{await guardedRecord('integrations',integration.id,[],old=>{
+      if(!old)throw Error('Integration no longer exists.')
+      return {...old,status:'Connected',lastSync:todayISO(),recordsSynced:(old.recordsSynced||0)+records,logs:[{time:todayISO(),event:'Manual sync completed: '+records+' records (demo simulation)',status:'OK'},...(old.logs||[])].slice(0,20)}
+    },{actions:['settings.manage'],logAction:'Simulated integration sync',logDetail:integration.name});toast(records+' records synced (simulation only).')}catch(e){toast(e.message,'error')}
   }
-
-  const toggle = async (integration) => {
-    const status = integration.status === 'Disconnected' ? 'Connected' : 'Disconnected'
-    await save('integrations', {
-      ...integration, status,
-      logs: [{ time: todayISO(), event: status === 'Connected' ? 'Connection enabled by administrator' : 'Connection disabled by administrator', status: 'INFO' }, ...integration.logs]
-    }, { logAction: 'Updated integration', logDetail: `${integration.name} → ${status}` })
-    toast(`${integration.name.split(' - ')[0]} is now ${status.toLowerCase()}.`)
+  const toggle=async integration=>{
+    const status=integration.status==='Disconnected'?'Connected':'Disconnected'
+    try{await guardedRecord('integrations',integration.id,[],old=>{
+      if(!old||old.status!==integration.status)throw Error('Integration changed. Refresh first.')
+      return {...old,status,logs:[{time:todayISO(),event:'Connection '+status.toLowerCase()+' in local demo',status:'INFO'},...(old.logs||[])]}
+    },{actions:['settings.manage'],logAction:'Updated integration',logDetail:integration.name});toast(integration.name+' is '+status.toLowerCase())}catch(e){toast(e.message,'error')}
   }
-
-  const saveConfig = async () => {
-    await save('integrations', { ...configure, config: { ...configure.config, ...configForm } }, { logAction: 'Updated integration config', logDetail: configure.name })
-    toast('Integration configuration saved locally.')
-    setConfigure(null)
-    setConfigForm({})
+  const saveConfig=async()=>{
+    try{await guardedRecord('integrations',configure.id,[],old=>{
+      if(!old||JSON.stringify(old.config)!==JSON.stringify(configure.config))throw Error('Integration configuration changed.')
+      return {...old,config:{...old.config,...configForm}}
+    },{actions:['settings.manage'],logAction:'Updated integration config',logDetail:configure.name});toast('Integration configuration saved locally.');setConfigure(null);setConfigForm({})}catch(e){toast(e.message,'error')}
   }
 
   return (

@@ -133,7 +133,7 @@ export default function AuditDetail({ id }) {
       {tab === 'checklist' && (
         <ChecklistTab
           audit={audit} canEdit={fieldworkEditable(audit)&&can('audit.execute')} data={data} mutate={mutate} toast={toast}
-          currentUser={currentUser} onPreview={setPreviewFile} saveStore={save}
+          currentUser={currentUser} onPreview={setPreviewFile} saveStore={guardedRecord}
         />
       )}
       {tab === 'evidence' && (
@@ -439,8 +439,12 @@ function ChecklistTab({ audit, canEdit, data, mutate, toast, currentUser, saveSt
       items: (audit.checklist || []).map((c) => ({ category: c.category, item: c.item })),
       createdBy: currentUser.name, createdAt: new Date().toISOString(), system: false
     }
-    await saveStore('checklistTemplates', tpl, { logAction: 'Saved checklist template', logDetail: `${audit.code} — "${name}"` })
-    await mutate({ }, `Checklist saved as reusable template "${name}"`, 'Saved checklist template')
+    try{await saveStore('checklistTemplates',tpl.id,['audits','departments'],(old,rows,write,actor)=>{
+      const live=rows.audits.find(a=>a.id===audit.id)
+      if(!live||old)throw Error('Audit or template changed.')
+      assertAccess(actor,'audit.execute',live,rows)
+      return {...tpl,createdBy:actor.name,createdById:actor.id,items:(live.checklist||[]).map(c=>({category:c.category,item:c.item}))}
+    },{actions:['audit.execute'],logAction:'Saved checklist template',logDetail:audit.code+' · '+name})}catch(e){toast(e.message,'error');return}
     setShowSaveTpl(false)
     toast('Template saved to the library')
   }

@@ -1,3 +1,6 @@
+import {validateMembers} from '../lib/planningRules.js'
+import {assertSameRevision} from '../lib/commandRules.js'
+import {resolveActor} from '../lib/appointmentRules.js'
 // Teams - create, edit, deactivate and delete audit teams with member
 // management via the people picker.
 import { useMemo, useState } from 'react'
@@ -8,7 +11,7 @@ import { uid, fmtDate } from '../lib/utils'
 const SPECIALISATIONS = ['Financial', 'Performance', 'Compliance', 'IT', 'Forensic', 'General']
 
 export default function Teams() {
-  const { data, save, remove, currentUser, notify, toast, can } = useData()
+  const { data, guardedRecord, currentUser, toast, can } = useData()
   const [editing, setEditing] = useState(null)   // team or {new:true}
   const [viewing, setViewing] = useState(null)   // team being viewed (read-only)
   const [confirmDel, setConfirmDel] = useState(null)
@@ -26,37 +29,33 @@ export default function Teams() {
     [data.teams, statusF, leadF]
   )
 
-  const saveTeam = async (form) => {
-    const exists = !!form.id
-    const rec = {
-      id: exists ? form.id : uid('team'),
-      name: form.name,
-      leadId: form.leadId,
-      leadName: userName(form.leadId),
-      memberIds: form.memberIds,
-      description: form.description,
-      specialisation: form.specialisation,
-      status: form.status,
-      createdAt: exists ? (data.teams.find((t) => t.id === form.id) || {}).createdAt || new Date().toISOString() : new Date().toISOString()
-    }
-    await save('teams', rec, { logAction: exists ? 'Updated team' : 'Created team', logDetail: `${rec.name} (${memberCount(rec)} members)` })
-    if (!exists) {
-      await notify([form.leadId, ...form.memberIds], 'Assignment', `You were added to team "${rec.name}"`, rec.description || '', '#/teams')
-    }
-    setEditing(null)
-    toast(exists ? 'Team updated' : 'Team created')
+  const statewide=actor=>{if(actor.appointmentMode==='Reviewed'&&actor.appointment?.scopeKind!=='state')throw Error('Reusable team templates require statewide authority.')}
+  const saveTeam=async form=>{
+    const id=form.id||uid('team')
+    try{await guardedRecord('teams',id,[],(old,rows,write,actor)=>{
+      statewide(actor)
+      if(form.id)assertSameRevision(old,editing,['revision','name','leadId','memberIds','status'])
+      else if(old)throw Error('Team ID already exists.')
+      const {lead,members}=validateMembers(rows.users.map(u=>resolveActor(u)),form.leadId,form.memberIds,true)
+      if(!form.name.trim()||!['Active','Inactive'].includes(form.status))throw Error('Enter a name and valid status.')
+      return {...old,id,name:form.name.trim(),leadId:lead.id,leadName:lead.name,memberIds:members.map(u=>u.id),description:form.description,specialisation:form.specialisation,status:form.status,createdAt:old?.createdAt||new Date().toISOString(),revision:(old?.revision||0)+1}
+    },{actions:['team.manage'],logAction:form.id?'Updated team':'Created team',logDetail:form.name,notifications:(next,old)=>[{userIds:[next.leadId,...next.memberIds].filter(id=>!old||![old.leadId,...old.memberIds].includes(id)),type:'Assignment',title:'Added to team '+next.name,body:next.description,link:'#/teams'}]})
+    setEditing(null);toast(form.id?'Team updated':'Team created')}catch(e){toast(e.message,'error')}
   }
-
-  const toggleStatus = async (t) => {
-    const status = t.status === 'Active' ? 'Inactive' : 'Active'
-    await save('teams', { ...t, status }, { logAction: `Team marked ${status}`, logDetail: t.name })
-    toast(`Team marked ${status}`)
+  const toggleStatus=async t=>{
+    const status=t.status==='Active'?'Inactive':'Active'
+    try{await guardedRecord('teams',t.id,[],(old,rows,write,actor)=>{
+      statewide(actor);assertSameRevision(old,t,['revision','status'])
+      if(status==='Active')validateMembers(rows.users.map(u=>resolveActor(u)),old.leadId,old.memberIds,true)
+      return {...old,status,revision:(old.revision||0)+1}
+    },{actions:['team.manage'],logAction:'Team marked '+status,logDetail:t.name});toast('Team marked '+status)}catch(e){toast(e.message,'error')}
   }
-
-  const deleteTeam = async () => {
-    await remove('teams', confirmDel.id, { logAction: 'Deleted team', logDetail: confirmDel.name })
-    setConfirmDel(null)
-    toast('Team deleted')
+  const deleteTeam=async()=>{
+    try{await guardedRecord('teams',confirmDel.id,['audits'],(old,rows,write,actor)=>{
+      statewide(actor);assertSameRevision(old,confirmDel,['revision','status','memberIds','leadId'])
+      if(rows.audits.some(a=>a.teamId===old.id||a.assignmentOrder?.teamId===old.id))throw Error('Team is referenced by an audit. Deactivate it instead.')
+      return null
+    },{actions:['team.manage'],logAction:'Deleted team',logDetail:confirmDel.name});setConfirmDel(null);toast('Team deleted')}catch(e){toast(e.message,'error')}
   }
 
   return (
