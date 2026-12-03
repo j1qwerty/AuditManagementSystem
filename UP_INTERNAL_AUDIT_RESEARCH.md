@@ -508,3 +508,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - C05 regression: run 47103794956 failed parsing audienceRules.js (missing closing parenthesis); fixed expression and requested new cumulative checks. No task marked complete until checks pass.
 
 - C05 follow-up: verified syntax-fix unit suite in 47148764620; revalidated exact live office scope for recipient projection, audit-side assignment check, draft ownership, attachment preview, office inbox in Audits and dashboard link. Full browser acceptance still required.
+
+- C05: syntax repair passed full frontend 47148764620. Added dedicated browser acceptance covering draft, dispatch, two offices, draft receipt privacy, correction, retained attachment versions and partial acceptance. Fixed same-audit query tab navigation. Follow-up CI pending.

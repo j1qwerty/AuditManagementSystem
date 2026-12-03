@@ -44,6 +44,9 @@ jobs:
       - name: Verify auditee audience
         run: node browser-tests/audience-check.mjs
         working-directory: client
+      - name: Verify record requisitions
+        working-directory: client
+        run: node browser-tests/request-check.mjs
       - name: Verify jurisdiction and scoped exports
         working-directory: client
         run: node browser-tests/jurisdiction-check.mjs

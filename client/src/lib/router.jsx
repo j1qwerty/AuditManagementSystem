@@ -86,6 +86,7 @@ export function useTabMemory(defaultTab) {
     const remembered = getPageState(getPath()).tab
     return remembered === undefined ? defaultTab : remembered
   })
+  useEffect(()=>{const requested=getQuery().get('tab');if(requested)setTab(requested)},[path])
   useEffect(() => {
     setPageState(path, { tab })
   }, [tab, path])
