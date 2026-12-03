@@ -188,7 +188,7 @@ export const idb = {
     })
   },
   async readAuthorizedFile(fileId,authorize){
-    const names=['users','departments','audits','documents','rolePermissions','recordRequests','files']
+    const names=['users','departments','audits','documents','rolePermissions','recordRequests','findings','files']
     const requests=await transaction(names,'readonly',t=>Object.fromEntries(names.map(name=>[name,name==='files'?t.objectStore(name).get(fileId):t.objectStore(name).getAll()])))
     const rows=Object.fromEntries(names.map(name=>[name,requests[name].result]))
     const {files,...metadata}=rows

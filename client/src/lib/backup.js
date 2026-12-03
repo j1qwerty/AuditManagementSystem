@@ -1,3 +1,4 @@
+import {replyFileIds} from './replyRules.js'
 import {requestFiles} from './requestRules.js'
 import {projectPostingHistory} from './postingRules.js'
 import {projectAppointments} from './appointmentRules.js'
@@ -127,6 +128,7 @@ export function parseWorkspaceBackup(input, storeNames) {
     }
     for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {for(const fileId of evidenceFileIds(evidence))assertFile(fileId,audit.id)}
     for(const request of rows.recordRequests||[])for(const fileId of requestFiles(request))assertFile(fileId,request.id)
+    for(const finding of rows.findings||[])for(const fileId of replyFileIds(finding))assertFile(fileId,finding.id)
     // New explicit office links must refer to a real unit in the selected department.
     // Old backups with only officeName remain valid and are never auto-linked.
     for (const user of rows.users||[]) if(user.officeId && !(rows.departments||[]).some(d=>d.id===user.departmentId&&(d.units||[]).some(u=>u.id===user.officeId))) throw new Error('Missing referenced office for '+user.id)
