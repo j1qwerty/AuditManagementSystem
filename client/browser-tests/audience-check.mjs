@@ -20,7 +20,7 @@ try{
   await idb.put('findings',{...f,id:'audience-issued',auditId:'audience-audit',departmentId:dept.id,title:'Released para for reply',status:'Open',issuedAt:new Date().toISOString()})
   return {email:u.email,password:u.password}
  })
- const office=await context.newPage();office.on('pageerror',e=>errors.push(e.message));await office.goto(url);await office.locator('input[type=email]').fill(credentials.email);await office.locator('input[type=password]').fill(credentials.password);await office.getByRole('button',{name:'Sign in',exact:true}).click();await office.waitForURL('**/#/dashboard')
+ const office=await context.newPage();office.on('pageerror',e=>errors.push(e.message));await office.goto(url);await office.locator('input[type=email]').fill(credentials.email);await office.locator('input[type=password]').fill(credentials.password);await office.getByRole('button',{name:'Sign in',exact:true}).click();await office.waitForURL('**/#/dashboard');await office.getByText('Signed in successfully',{exact:true}).waitFor()
  for(const tab of ['checklist','evidence','workpapers','discussion','review']){
   await office.goto(url+'/#/audit/audience-audit?tab='+tab)
   try{await office.getByText('Office audit summary',{exact:true}).waitFor({timeout:10000})}catch(e){throw Error('Audience route '+tab+' failed: '+(await office.locator('body').innerText()).slice(0,2000)+'; browser errors '+errors.join('; '))}
