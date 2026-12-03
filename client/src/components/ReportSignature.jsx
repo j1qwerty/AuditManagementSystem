@@ -1,13 +1,15 @@
 import {useState} from 'react'
 import {attachSignature,downloadBytes,reportSigningState,signingPayload,verifySignature,verifyStoredSignature} from '../lib/digitalSignature.js'
 import {requireAction} from '../lib/planningRules.js'
-import {assertScope} from '../lib/scopeRules.js'
+import {assertScope,canAccess} from '../lib/scopeRules.js'
 
 export default function ReportSignature({report,currentUser,can,guardedRecord,onSaved,toast}){
  const [certificate,setCertificate]=useState(null),[signature,setSignature]=useState(null)
  const [busy,setBusy]=useState(false),[result,setResult]=useState('')
  const existing=report.digitalSignature
+ const [exception,setException]=useState('')
  const allowed=can('audit.finalise')&&report.issuedById===currentUser.id&&!existing
+ const policy=report.signaturePolicy,canException=report.signingFormat==='AMS-report-signature-v2'&&policy?.mode==='required'&&!existing&&!report.signatureException&&currentUser.role==='director'&&can('audit.finalise')
  const name='report-'+report.id+'-v'+report.version
  const run=async fn=>{setBusy(true);setResult('');try{await fn()}catch(e){setResult(e.message||'Signature operation failed.')}finally{setBusy(false)}}
  const attach=()=>run(async()=>{
@@ -21,7 +23,8 @@ export default function ReportSignature({report,currentUser,can,guardedRecord,on
   },{logAction:'Attached detached report signature',logDetail:report.title})
   onSaved(updated);setCertificate(null);setSignature(null);setResult('Cryptographic signature matches. Certificate trust has not been established.');toast('Signature attached')
  })
- if(currentUser.role==='coordinator'||(currentUser.appointmentMode==='Reviewed'&&report.snapshot?.scopeVersion!==2))return <section className="card card-pad mt-2"><h3>Digital signature</h3><p className="small muted">Legacy frozen signing payload may contain records outside this appointment. A technical administrator can verify the original signature; scoped signing is not available for this legacy format.</p></section>
+ if(currentUser.role==='coordinator')return <section className="card card-pad"><h3>Signature status</h3><p>{existing?'Detached signature attached; certificate trust not verified.':'Unsigned prototype report.'}</p></section>
+ if((currentUser.appointmentMode==='Reviewed'&&report.snapshot?.scopeVersion!==2))return <section className="card card-pad mt-2"><h3>Digital signature</h3><p className="small muted">Legacy frozen signing payload may contain records outside this appointment. A technical administrator can verify the original signature; scoped signing is not available for this legacy format.</p></section>
  return <section className="card card-pad mt-2">
   <h3>Digital signature</h3>
   <p className="small muted">Detached RSA / SHA-256 signature of the frozen report record. This does not digitally sign the PDF, Word or Excel file. Certificate issuer trust, revocation, identity and trusted time are not verified by this browser.</p>
@@ -41,6 +44,7 @@ export default function ReportSignature({report,currentUser,can,guardedRecord,on
    </div>}
    {!existing&&!allowed&&<p className="small muted">Only the issuing officer with finalise permission can attach a signature.</p>}
   </>}
+  {policy&&<div className="small mt-2">Policy: {policy.mode} · {policy.authority} · Issuer designation {policy.issuerDesignation||'Not recorded'}{report.signatureException&&<p>Unsigned exception: {report.signatureException.reason}</p>}{canException&&<><label>Documented unsigned exception (Director)</label><textarea className="textarea" value={exception} onChange={e=>setException(e.target.value)}/><button className="btn btn-secondary btn-sm" disabled={busy||!exception.trim()} onClick={()=>run(async()=>{const next=await guardedRecord('reports',report.id,['audits','departments'],(old,rows,write,actor)=>{if(actor.role!=='director'||!canAccess(actor,'audit.finalise',old,rows)||old.signingFormat!=='AMS-report-signature-v2'||old.signaturePolicy?.mode!=='required'||old.digitalSignature||old.signatureException)throw Error('Exception is not available.');return {...old,signatureException:{reason:exception.trim(),by:actor.id,at:new Date().toISOString()},revision:(old.revision||0)+1}},{actions:['audit.finalise'],logAction:'Approved unsigned prototype exception',logDetail:report.title,logRemarks:exception});onSaved(next);setResult('Unsigned exception recorded; not legally signed.')})}>Record exception</button></>}</div>}
   {result&&<p role="status" className="small mt-2" style={{overflowWrap:'anywhere'}}>{result}</p>}
  </section>
 }

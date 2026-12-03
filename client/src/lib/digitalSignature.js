@@ -11,11 +11,16 @@ export function canonical(value){
 export function reportSigningState(report){
  if(report?.status!=='Final'||report.snapshot?.version!==1||!report.issuedById)throw Error('Only a frozen, issued report can be signed.')
  const {digitalSignature,...record}=report
+ if(report.signingFormat==='AMS-report-signature-v2'){
+  const {revision,signatureException,dispatch,...immutable}=record
+  const {receipts,...issue}=dispatch||{}
+  return canonical({...immutable,dispatch:issue})
+ }
  return canonical(record)
 }
 async function digest(bytes){return hex(await crypto.subtle.digest('SHA-256',bytes))}
 export async function signingPayload(report){
- return enc.encode(canonical({format:'AMS-report-signature-v1',reportId:report.id,version:report.version,sha256:await digest(enc.encode(reportSigningState(report)))})+'\n')
+ return enc.encode(canonical({format:report.signingFormat==='AMS-report-signature-v2'?'AMS-report-signature-v2':'AMS-report-signature-v1',reportId:report.id,version:report.version,sha256:await digest(enc.encode(reportSigningState(report)))})+'\n')
 }
 // Read a definite-length DER element, rejecting malformed or truncated input.
 function tlv(bytes,start){
@@ -52,14 +57,14 @@ export async function verifySignature(report,certificate,signature){
 }
 export async function verifyStoredSignature(report){
  const s=report.digitalSignature
- if(!s||s.format!=='AMS-report-signature-v1')throw Error('No supported signature attached.')
+ if(!s||!['AMS-report-signature-v1','AMS-report-signature-v2'].includes(s.format))throw Error('No supported signature attached.')
  const result=await verifySignature(report,unb64(s.certificate),unb64(s.signature))
  return {...result,valid:result.valid&&result.fingerprint===s.fingerprint}
 }
 export function attachSignature(latest,expected,signature,actor){
  if(reportSigningState(latest)!==expected||latest.digitalSignature)throw Error('Report changed or is already signed. Reopen it.')
- if(latest.issuedById!==actor.id)throw Error('Only the issuing officer can attach the signature.')
- return {...latest,digitalSignature:{...signature,format:'AMS-report-signature-v1',attachedBy:actor.id,attachedAt:new Date().toISOString()}}
+ if(latest.issuedById!==actor.id||latest.signaturePolicy?.issuerAppointmentId&&latest.signaturePolicy.issuerAppointmentId!==actor.appointment?.id||latest.signaturePolicy?.fingerprint&&latest.signaturePolicy.fingerprint!==signature.fingerprint)throw Error('Only the issuing officer can attach the signature.')
+ return {...latest,digitalSignature:{...signature,format:latest.signingFormat==='AMS-report-signature-v2'?'AMS-report-signature-v2':'AMS-report-signature-v1',signerAppointmentId:actor.appointment?.id||null,signerDesignation:actor.designation||actor.role,attachedBy:actor.id,attachedAt:new Date().toISOString()}}
 }
 export function downloadBytes(name,bytes,type='application/octet-stream'){
  const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a')

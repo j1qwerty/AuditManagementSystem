@@ -61,10 +61,12 @@ export default function Reports() {
     const id=form.id||uid('tpl'),exists=!!form.id
     try{await guardedRecord('templates',id,[],(old,rows,write,actor)=>{
       if(actor.appointmentMode==='Reviewed'&&actor.appointment?.scopeKind!=='state')throw Error('Template changes require statewide authority.')
-      if(exists)assertSameRevision(old,editTemplate,['revision','name','sections','accent','footer','showCover','showTOC','audience'])
+      if(exists)assertSameRevision(old,editTemplate,['revision','name','sections','accent','footer','showCover','showTOC','audience','signatureMode','signatureAuthority','signerFingerprint'])
       else if(old)throw Error('Template ID already exists.')
       if(!String(form.name||'').trim()||!Array.isArray(form.sections)||!form.sections.length)throw Error('Enter a name and at least one section.')
-      return {...old,id,name:form.name,description:form.description,type:form.type,audience:form.audience==='auditee'?'auditee':'internal',sections:form.sections,accent:form.accent,footer:form.footer,showCover:form.showCover,showTOC:form.showTOC,revision:(old?.revision||0)+1}
+      if(form.signatureMode==='required'&&!form.signatureAuthority?.trim())throw Error('Record the policy authority for required signatures.')
+      if(form.signerFingerprint&&!/^[a-fA-F0-9]{64}$/.test(form.signerFingerprint.trim()))throw Error('Use a SHA-256 certificate fingerprint (64 hex characters).')
+      return {...old,id,name:form.name,description:form.description,type:form.type,audience:form.audience==='auditee'?'auditee':'internal',signatureMode:form.signatureMode==='required'?'required':'optional',signatureAuthority:form.signatureAuthority||'',signerFingerprint:String(form.signerFingerprint||'').trim().toLowerCase(),sections:form.sections,accent:form.accent,footer:form.footer,showCover:form.showCover,showTOC:form.showTOC,revision:(old?.revision||0)+1}
     },{actions:['report.template'],logAction:exists?'Updated report template':'Created report template',logDetail:form.name})
     setEditTemplate(null);toast(exists?'Template updated':'Template created')}catch(e){toast(e.message,'error')}
   }
@@ -403,7 +405,7 @@ function TemplateModal({ template, onClose, onSave }) {
     name: template ? template.name : '',
     description: template ? template.description : '',
     type: template ? template.type : 'Detailed',
-    audience:template?.audience||'internal',
+    audience:template?.audience||'internal',signatureMode:template?.signatureMode||'optional',signatureAuthority:template?.signatureAuthority||'',signerFingerprint:template?.signerFingerprint||'',
     sections: template ? [...template.sections] : ['Header & Audit Reference', 'Objectives & Scope', 'Findings & Analysis', 'Recommendations'],
     accent: template ? template.accent : '#8b53ac',
     footer: template ? template.footer : 'Audit & Compliance Wing - Confidential',
@@ -450,7 +452,7 @@ function TemplateModal({ template, onClose, onSave }) {
         </div>
         <div className="field span-all"><label>Report audience</label><select className="select" value={f.audience} onChange={e=>set("audience",e.target.value)}><option value="internal">Internal audit</option><option value="auditee">Audited office (issued only)</option></select><p className="small muted">Office reports omit internal work papers, portfolio sections and review remarks.</p></div>
         <div className="field span-all">
-          <label>Description</label>
+          <label>Detached signature policy (inspection reports)</label><select className="select" value={f.signatureMode} onChange={e=>set('signatureMode',e.target.value)}><option value="optional">Optional / unsigned prototype</option><option value="required">Required before audit closure</option></select><label>Policy authority / order</label><input className="input" value={f.signatureAuthority} onChange={e=>set('signatureAuthority',e.target.value)}/><label>Authorized certificate SHA-256 (optional)</label><input className="input" value={f.signerFingerprint} onChange={e=>set('signerFingerprint',e.target.value)}/><p className="small muted">Local detached verification is not certificate trust validation.</p></div><div className="field span-all"><label>Description</label>
           <textarea className="textarea" value={f.description} onChange={(e) => set('description', e.target.value)} />
         </div>
         <div className="field span-all">

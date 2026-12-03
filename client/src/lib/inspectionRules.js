@@ -22,7 +22,7 @@ export function approveInspection(report,rows,now){
  const selected=paras.map((f,i)=>({id:f.id,revision:f.revision,number:(partOf(f)==='II(A)'?'A':'B')+'-'+(i+1),part:partOf(f)}))
  assertOfficialNumbers(selected)
  const scoped={...rows,findings:paras.map(f=>({...f,officialNumber:selected.find(s=>s.id===f.id).number}))}
- return {version:report.version||1,approvedAt:now,templateRevision:tpl.revision||0,content,paras:selected,inputs:projectReportInputs({...report,audience:'auditee'},scoped)}
+ return {version:report.version||1,approvedAt:now,templateRevision:tpl.revision||0,signaturePolicy:{mode:tpl.signatureMode==='required'?'required':'optional',fingerprint:String(tpl.signerFingerprint||'').toLowerCase(),authority:tpl.signatureAuthority||'Prototype policy'},content,paras:selected,inputs:projectReportInputs({...report,audience:'auditee'},scoped)}
 }
 export function issueInspection(report,rows,actor,write,now){
  const approved=report.approvedInspection,a=rows.audits.find(a=>a.id===report.auditId)
@@ -42,7 +42,7 @@ export function issueInspection(report,rows,actor,write,now){
   write('findings',{...f,revision:(f.revision||0)+1,issuedAt:now,issuedReportId:report.id,issuedReportVersion:report.version,officialNumber:p.number,recipientIds:recipients,dueDate:due,classificationState:'Issued',paraState:'Awaiting reply',unitId:a.unitId})
  }
  const inputs={...approved.inputs,findings:approved.inputs.findings.map(f=>({...f,issuedAt:now,officialNumber:approved.paras.find(p=>p.id===f.id)?.number,dueDate:due}))}
- return {snapshot:{version:1,scopeVersion:2,renderedAt:now,inputs},inspection:approved.content,dispatch:{number:'IR/'+a.code+'/'+report.id,date:now,by:actor.id,recipientIds:recipients,receipts:[],responseDue:due},audience:'auditee'}
+ return {signingFormat:'AMS-report-signature-v2',signaturePolicy:{...approved.signaturePolicy,issuerAppointmentId:actor.appointment?.id||null,issuerDesignation:actor.designation||actor.role},snapshot:{version:1,scopeVersion:2,renderedAt:now,inputs},inspection:approved.content,dispatch:{number:'IR/'+a.code+'/'+report.id,date:now,by:actor.id,recipientIds:recipients,receipts:[],responseDue:due},audience:'auditee'}
 }
 export function acknowledgeInspection(report,actor,rows,kind,now=new Date().toISOString()){
  const a=rows.audits.find(a=>a.id===report.auditId),d=report.dispatch
