@@ -1,3 +1,4 @@
+import {scopedReportSource} from './scopeRules.js'
 // Dedicated, typed XLSX workbook. The legacy one-sheet registry exports are unchanged.
 import {zipStore} from './exporters.js'
 import {download} from './utils.js'
@@ -17,7 +18,7 @@ const rowsFor=(arr,fn)=>arr.map(fn)
 const list=v=>Array.isArray(v)?v:[]
 export function reportSheets(report,data,viewer={},now=new Date().toISOString()){
  const frozen=report.status==='Final'&&report.snapshot?.version===1
- const source=frozen?report.snapshot.inputs:data
+ const source=frozen?scopedReportSource(report.snapshot.inputs,data,viewer):data
  const audits=list(source.audits),departments=list(source.departments),templates=list(source.templates)
  const audit=audits.find(a=>a.id===report.auditId)||{}
  const tpl=templates.find(t=>t.id===report.templateId)||{sections:[]}

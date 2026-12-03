@@ -471,9 +471,12 @@ export function DataProvider({ children }) {
   }, [currentUser?.id, broadcast, invalidateSession])
 
   const exportData = useCallback(async () => {
-    const backup = await buildWorkspaceBackup(await idb.snapshot(), config.appName)
+    const snapshot=await idb.snapshot()
+    const actor=snapshot.users.find(u=>u.id===currentUser?.id)
+    if(actor?.role!=='admin'||actor.status!=='Active'||!canAction(actor,'settings.manage',snapshot.rolePermissions))throw Error('Only an active technical administrator can export a complete workspace backup.')
+    const backup = await buildWorkspaceBackup(snapshot, config.appName)
     return JSON.stringify(backup, null, 2)
-  }, [])
+  }, [currentUser?.id])
 
   const value = {
     data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,

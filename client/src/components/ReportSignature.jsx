@@ -21,6 +21,7 @@ export default function ReportSignature({report,currentUser,can,guardedRecord,on
   },{logAction:'Attached detached report signature',logDetail:report.title})
   onSaved(updated);setCertificate(null);setSignature(null);setResult('Cryptographic signature matches. Certificate trust has not been established.');toast('Signature attached')
  })
+ if(currentUser.appointmentMode==='Reviewed')return <section className="card card-pad mt-2"><h3>Digital signature</h3><p className="small muted">Legacy frozen signing payload may contain records outside this appointment. A technical administrator can verify the original signature; scoped signing is not available for this legacy format.</p></section>
  return <section className="card card-pad mt-2">
   <h3>Digital signature</h3>
   <p className="small muted">Detached RSA / SHA-256 signature of the frozen report record. This does not digitally sign the PDF, Word or Excel file. Certificate issuer trust, revocation, identity and trusted time are not verified by this browser.</p>

@@ -1,3 +1,4 @@
+import {scopedReportSource} from './scopeRules.js'
 import { fmtDate, fmtDateTime } from './utils.js'
 import { escapeHtml, tableHTML } from './exporters.js'
 
@@ -7,7 +8,7 @@ export function safeAccent(value) {
 
 export function buildReportBody(r, data, currentUser) {
     const snapshot = r.status==='Final' && r.snapshot?.version===1 ? r.snapshot : null
-    if(snapshot)data=snapshot.inputs
+    if(snapshot)data=scopedReportSource(snapshot.inputs,data,currentUser)
     const renderedAt=snapshot?.renderedAt || new Date().toISOString()
     const attribution=snapshot?r.issuedBy:currentUser.name
     const deptName = id => data.departments.find(d => d.id === id)?.name || '—'

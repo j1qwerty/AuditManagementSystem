@@ -1,6 +1,6 @@
 import {noticeVisible} from './noticeRules.js'
 import {documentAccess} from './documentRules.js'
-import {canAction} from './permissions.js'
+import {canAction,activeRole} from './permissions.js'
 import {resolveActor,selectedAppointment} from './appointmentRules.js'
 import {officeIdentity} from './officeDirectory.js'
 export function messageParticipant(userId,m){return m.from===userId||(m.to||[]).includes(userId)}
@@ -49,7 +49,7 @@ export function inDepartmentScope(user,record,workspace={},asOf=Date.now()){
 }
 export function canAccess(user,action,record,workspace={},asOf=Date.now()){
  const actor=resolveActor(user,asOf)
- if(!actor||actor.status!=='Active'||actor.role==='unassigned'||!record)return false
+ if(!activeRole(actor,asOf)||!record)return false
  if(action!=='view'&&!canAction(user,action,workspace.rolePermissions||[],asOf))return false
  if(!inDepartmentScope(actor,record,workspace,asOf))return false
  if(['audit.approve','report.approve'].includes(action)&&(record.generatedBy===actor.id||record.lastEditedBy===actor.id||record.submittedBy===actor.id))return false
@@ -118,3 +118,11 @@ export function visibleWorkspace(data,user){
 }
 export function threadParticipants(messages,threadId,userId){const thread=messages.filter(m=>m.threadId===threadId);if(!thread.length||!thread.some(m=>messageParticipant(userId,m)))throw new Error('Conversation unavailable.');return [...new Set(thread.filter(m=>messageParticipant(userId,m)).flatMap(m=>[m.from,...(m.to||[])]))]}
 export function mergeReader(record,userId){return {...record,readBy:[...new Set([...(record.readBy||[]),userId])]}}
+
+ // Restrict a historical report's presentation to rows visible in the live scope.
+ // Do not mutate the immutable stored signature payload. A06 narrows issuance itself.
+export function scopedReportSource(source,live,user){
+ if(user?.appointmentMode!=='Reviewed')return source
+ const audits=new Set(list(live.audits).map(a=>a.id)),depts=new Set(list(live.departments).map(d=>d.id))
+ return {...source,audits:list(source.audits).filter(a=>audits.has(a.id)),departments:list(source.departments).filter(d=>depts.has(d.id)),findings:list(source.findings).filter(f=>audits.has(f.auditId)),observations:list(source.observations).filter(o=>audits.has(o.auditId))}
+}
