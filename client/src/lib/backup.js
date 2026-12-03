@@ -1,3 +1,4 @@
+import {projectPostingHistory} from './postingRules.js'
 import {projectAppointments} from './appointmentRules.js'
 import {evidenceFileIds} from './evidenceFiles.js'
 // Account records exported from the browser are metadata, never credentials.
@@ -6,6 +7,7 @@ const USER_FIELDS = ['id','name','email','role','designation','departmentId','di
 export function projectUser(user) {
   const result=Object.fromEntries(USER_FIELDS.filter(key => Object.hasOwn(user,key) &&
     (user[key] === null || ['string','number','boolean'].includes(typeof user[key]))).map(key => [key,user[key]]))
+  if(Object.hasOwn(user,'postingHistory'))result.postingHistory=projectPostingHistory(user.postingHistory)
   if(Object.hasOwn(user,'appointments'))result.appointments=projectAppointments(user.appointments)
   if(result.appointmentMode==='Reviewed'&&(!Array.isArray(result.appointments)||result.appointments.some(a=>a.userId!==user.id)||new Set(result.appointments.map(a=>a.id)).size!==result.appointments.length||result.activeAppointmentId&&!result.appointments.some(a=>a.id===result.activeAppointmentId)))throw Error('Invalid reviewed appointment links for '+user.id)
   return result
@@ -17,7 +19,7 @@ export function restoreUser(user, existing, demoPassword) {
   const incoming=projectUser(user)
   if(existing?.appointmentMode==='Reviewed'&&incoming.appointmentMode!=='Reviewed'){
     const previous=projectUser(existing)
-    return {...incoming,role:previous.role,appointmentMode:previous.appointmentMode,appointments:previous.appointments,activeAppointmentId:previous.activeAppointmentId,appointmentRevision:previous.appointmentRevision,password:existing.password??demoPassword}
+    return {...incoming,role:previous.role,appointmentMode:previous.appointmentMode,appointments:previous.appointments,activeAppointmentId:previous.activeAppointmentId,appointmentRevision:previous.appointmentRevision,postingHistory:previous.postingHistory,password:existing.password??demoPassword}
   }
   return { ...incoming, password: existing?.password ?? demoPassword }
 }

@@ -482,3 +482,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - UP-B01 candidate `fc9848b`: 80/80 unit tests, build, permission matrix, recovery and tender browser checks passed ([run 47092333127](https://github.com/j1qwerty/AuditManagementSystem/actions/runs/47092333127)). Offline test exposed the newly required explicit HQ/district choice. Follow-up selects HQ in the offline test (no bypass), strengthens import validation and adds backup/office browser acceptance tests. Final verification passed in run 47092949876.
 
 - V-0.3 A06 candidate: audit-specific frozen projection, shared PDF/Word/XLSX renderer input, template audience classification and restricted legacy presentation. Existing signed snapshots are not modified. A05 targeted browser verification 47099921140 passed. A06 verification pending.
+
+- V-0.3 B02 candidate: effective-day transfer review, posting history and atomic handover of open audit assignments, explicit replacement authority and backup preservation. Existing completed attribution remains. Conflict-of-interest declaration remains to be implemented with team review. Tests pending.

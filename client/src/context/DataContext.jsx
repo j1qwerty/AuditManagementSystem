@@ -209,7 +209,7 @@ export function DataProvider({ children }) {
       }
       return next
     })
-    const refresh=[store,...(opts.logAction?['activity']:[]),...(opts.notifications?['notifications']:[])]
+    const refresh=[...new Set([store,...(opts.logAction?['activity']:[]),...(opts.notifications?['notifications']:[]),...(opts.refreshStores||[])])]
     // Refresh committed stores rather than merging an outdated in-memory snapshot.
     const values=await Promise.all(refresh.map(name=>idb.getAll(name)))
     setData(d=>({...d,...Object.fromEntries(refresh.map((name,i)=>{
