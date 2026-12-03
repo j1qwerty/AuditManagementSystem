@@ -1,3 +1,4 @@
+import {evidenceFreeze} from './evidenceProvenance.js'
 import {managedFieldwork,fieldMember,participants,qualityPackage,returnQualityItems,canReviewTask} from './fieldworkRules.js'
 import {evidenceAttachments} from './evidenceFiles.js'
 export function auditTransition(audit, action, actor, remarks = '', now = new Date().toISOString(), grants = {}, returnItems = []) {
@@ -13,7 +14,7 @@ export function auditTransition(audit, action, actor, remarks = '', now = new Da
   if(managed&&action==='approve'&&(!audit.qualityPackage||JSON.stringify(audit.qualityPackage)!==JSON.stringify(qualityPackage(audit))||reviewReadiness(audit).length))throw Error('Quality package changed or is incomplete. Return it for re-review.')
   if(action==='submit'&&reviewReadiness(audit).length)throw new Error(reviewReadiness(audit).join(' '))
   if(action==='reject'&&!remarks.trim())throw new Error('Enter the required remarks.')
-  return {status:step[1],...(action==='start'?{startedAt:now,startedBy:actor.id}:{}),...(action==='submit'?{submittedBy:actor.id,submittedAt:now,qualityPackage:managed?qualityPackage(audit):null}:{}),...(action==='approve'?{completedAt:now,completedBy:actor.id}:{}),...(managed&&action==='reject'?returnQualityItems(audit,returnItems,actor,remarks,now):{}),reviewHistory:[...(audit.reviewHistory||[]),{action:step[3],by:actor.name,userId:actor.id,date:now,notes:remarks}]}
+  return {status:step[1],...(action==='start'?{startedAt:now,startedBy:actor.id}:{}),...(action==='submit'?{submittedBy:actor.id,submittedAt:now,qualityPackage:managed?qualityPackage(audit):null,...(managed?{evidenceFreezeHistory:evidenceFreeze(audit,now),evidenceReturned:false}:{})}:{}),...(action==='approve'?{completedAt:now,completedBy:actor.id}:{}),...(managed&&action==='reject'?returnQualityItems(audit,returnItems,actor,remarks,now):{}),reviewHistory:[...(audit.reviewHistory||[]),{action:step[3],by:actor.name,userId:actor.id,date:now,notes:remarks}]}
 }
 export function workpaperNext(status, execute, approve) {
   if(['Draft','Returned'].includes(status)&&execute)return ['Submitted']

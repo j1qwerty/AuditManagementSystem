@@ -5,11 +5,11 @@ export function evidenceVersions(e){
 }
 export function attachmentFileIds(a){return [...new Set([a.fileId,...evidenceVersions(a).map(v=>v.fileId)].filter(Boolean))]}
 export function evidenceFileIds(e){return [...new Set(evidenceAttachments(e).flatMap(attachmentFileIds))]}
-export function reuploadEvidence(old,expected,file,actor,id,remark,availableIds,now){
+export function reuploadEvidence(old,expected,file,actor,id,remark,availableIds,now,sha256=null){
  if(!old||old.fileId!==expected.fileId||JSON.stringify(evidenceVersions(old))!==JSON.stringify(evidenceVersions(expected)))throw Error('Evidence changed in another tab. Reopen the re-upload form.')
  const versions=evidenceVersions(old).map(v=>v.fileId&&!availableIds.includes(v.fileId)?{...v,missingFileId:v.fileId,fileId:null,missing:true}:v)
  const v=Math.max(0,...versions.map(x=>Number(x.v)||0))+1
- const entry={v,fileId:id,name:file.name,type:file.type,size:file.size,by:actor.name,userId:actor.id,uploadedAt:now,note:remark.trim()}
+ const entry={v,fileId:id,name:file.name,type:file.type,size:file.size,by:actor.name,userId:actor.id,uploadedAt:now,note:remark.trim(),sha256,hashStatus:sha256?'Computed':'Unavailable',supersedesFileId:old.fileId||null}
  if(!entry.note)throw Error('Enter a remark explaining the new upload.')
  return {...old,fileId:id,fileName:file.name,type:file.type,size:file.size,versions:[...versions,entry],remark:entry.note}
 }
@@ -27,9 +27,9 @@ export function evidenceAttachments(e){
  if(!e.fileId&&!evidenceVersions(e).length)return []
  return [{id:'legacy-'+e.id,fileId:e.fileId||null,fileName:e.fileName||e.name,name:e.fileName||e.name,type:e.type,size:e.size||0,uploadedBy:e.uploadedBy,uploadedAt:e.uploadedAt,location:e.location||null,versions:evidenceVersions(e),remark:e.remark||''}]
 }
-export function makeEvidenceAttachment(file,actor,id,fileId,location,now,remark=''){
+export function makeEvidenceAttachment(file,actor,id,fileId,location,now,remark='',sha256=null){
  const name=file.name||'Attachment'
- return {id,fileId,name,fileName:name,type:file.type,size:file.size,uploadedBy:actor.name,uploadedAt:now,location:location||null,versions:[{v:1,fileId,name,type:file.type,size:file.size,by:actor.name,userId:actor.id,uploadedAt:now,note:remark.trim()}],remark:remark.trim()}
+ return {id,fileId,name,fileName:name,type:file.type,size:file.size,uploadedBy:actor.name,uploadedAt:now,location:location||null,versions:[{v:1,fileId,name,type:file.type,size:file.size,by:actor.name,userId:actor.id,uploadedAt:now,note:remark.trim(),sha256,hashStatus:sha256?'Computed':'Unavailable',supersedesFileId:null}],remark:remark.trim()}
 }
 export function withEvidenceAttachments(e,attachments){
  const {fileId,fileName,type,versions,remark,...rest}=e

@@ -1,3 +1,4 @@
+import {EVIDENCE_CLASSES,sha256Blob,manualLocation,provenanceFields,assertEvidenceChanges} from '../lib/evidenceProvenance.js'
 import {managedFieldwork,fieldLead,fieldMember,canPrepare,canEditTask,canReviewTask,taskMetadata,checklistDecision,workpaperFields,assertManagedPatch,qualityEvidenceException} from '../lib/fieldworkRules.js'
 import RecordRequests from '../components/RecordRequests.jsx'
 import AssignmentOrder from '../components/AssignmentOrder.jsx'
@@ -76,7 +77,7 @@ export default function AuditDetail({ id }) {
   // central mutation helper - patches the audit, appends a timeline event,
   // logs to the activity trail.
   const mutate = async (patch, event, action, extraNotify, fileOps, permission) => {
-    return guardedRecord('audits',audit.id,['reports',...(fileOps?['files','documents']:[])],(latest,rows,write,actor)=>{
+    return guardedRecord('audits',audit.id,['reports','recordRequests','findings',...(fileOps?['files','documents']:[])],(latest,rows,write,actor)=>{
       if(!latest)throw Error('Audit no longer exists.')
       if(permission)assertAccess(actor,permission,latest,rows)
       const changes=typeof patch==='function'?patch(latest,rows,actor):patch
@@ -90,6 +91,7 @@ export default function AuditDetail({ id }) {
       if(typeof patch!=='function'&&keys.some(k=>JSON.stringify(latest[k])!==JSON.stringify(audit[k])))throw Error('This audit changed in another tab. Refresh the form before saving.')
       if(keys.some(k=>['leadAuditorId','team'].includes(k)))validateMembers(rows.users,Object.hasOwn(changes,'leadAuditorId')?changes.leadAuditorId:latest.leadAuditorId,(changes.team||latest.team).map(t=>t.userId))
       if(!['audit.approve','audit.submitReview'].includes(permission)||!Object.hasOwn(changes,'status'))assertManagedPatch(latest,changes,actor,rows,permission)
+      if(Object.hasOwn(changes,'evidence'))assertEvidenceChanges(latest,changes.evidence)
       if(fileOps)fileOps(latest,changes,rows,write)
       return {...latest,...changes,revision:(latest.revision||0)+1,timeline:[...(latest.timeline||[]),{date:new Date().toISOString(),event,by:actor.name,userId:actor.id,appointmentId:actor.appointment?.id||null}]}
     },{logAction:action,logDetail:audit.code+' · '+event,logRemarks:extraNotify?.remarks,notifications:extraNotify?(next,old,rows,actor)=>[{userIds:[next.leadAuditorId,...(next.team||[]).map(t=>t.userId),...rows.users.filter(u=>resolveActor(u).role==='cao').map(u=>u.id),...(extraNotify.to||[])],type:'Review',title:next.code+': '+event,body:extraNotify.body||event,remarks:extraNotify.remarks,link:'#/audit/'+next.id}]:undefined})
@@ -636,7 +638,8 @@ function SaveTemplateModal({ open, onClose, onSave, audit }) {
 /* Evidence                                                                  */
 /* ======================================================================== */
 function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, confirm }) {
-  const {readFile}=useData()
+  const {readFile,data}=useData()
+  const frozen=!!audit.evidenceFreezeHistory?.length,editable=canEdit&&(!frozen||audit.evidenceReturned)
   const [showAdd,setShowAdd]=useState(false),[editEv,setEditEv]=useState(null)
   const [replacement,setReplacement]=useState(null),[history,setHistory]=useState(null),[map,setMap]=useState(null)
   const [addTo,setAddTo]=useState(null),[availability,setAvailability]=useState({})
@@ -652,18 +655,18 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
     return()=>{active=false;window.removeEventListener('focus',check)}
   },[audit.evidence,refresh])
   const download=async(fileId,name)=>{try{await downloadEvidence(await readFile(fileId),name)}catch(e){toast(e.message,'error');setRefresh(v=>v+1)}}
-  const makeBatch=(blobs,location,remark='')=>{
+  const makeBatch=async(blobs,location,remark='')=>{
     const now=new Date().toISOString()
-    return blobs.map(file=>{validateAttachment(file,config.maxUploadMb);return {file,attachment:makeEvidenceAttachment(file,currentUser,uid('eva'),uid('evf'),location,now,remark)}})
+    return Promise.all(blobs.map(async file=>{validateAttachment(file,config.maxUploadMb);return {file,attachment:makeEvidenceAttachment(file,currentUser,uid('eva'),uid('evf'),location,now,remark,await sha256Blob(file))}}))
   }
   const writeBatch=(batch,write)=>batch.forEach(({file,attachment})=>write('files',{id:attachment.fileId,name:file.name,blob:file}))
-  const addEvidence=async({name,description,blobs,location})=>{
+  const addEvidence=async({name,description,blobs,location,provenance})=>{
     if(busy)return false
     setBusy(true)
     try{
-      const batch=makeBatch(blobs,location)
+      const batch=await makeBatch(blobs,location)
       const ev=withEvidenceAttachments({id:uid('ev'),name,description,location,uploadedBy:currentUser.name,uploadedAt:new Date().toISOString()},batch.map(b=>b.attachment))
-      await mutate(latest=>({evidence:[...(latest.evidence||[]),ev]}),'Evidence uploaded: '+name,'Uploaded evidence',{body:'New evidence "'+name+'" added to '+audit.code},batch.length?(_a,_b,_r,write)=>writeBatch(batch,write):null)
+      await mutate((latest,rows,actor)=>({evidence:[...(latest.evidence||[]),{...ev,...provenanceFields(provenance,latest,rows,null,actor)}]}),'Evidence uploaded: '+name,'Uploaded evidence',{body:'New evidence "'+name+'" added to '+audit.code},batch.length?(_a,_b,_r,write)=>writeBatch(batch,write):null)
       setShowAdd(false);toast('Evidence added to the store');return true
     }catch(e){toast(e.message||'Upload failed. Retry.','error');return false}finally{setBusy(false)}
   }
@@ -671,7 +674,7 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
     if(busy||!addTo||!blobs.length)return false
     setBusy(true)
     try{
-      const batch=makeBatch(blobs,location,description||'')
+      const batch=await makeBatch(blobs,location,description||'')
       await mutate(latest=>{
         const old=latest.evidence.find(e=>e.id===addTo.id)
         const updated=appendEvidenceAttachments(old,batch.map(b=>b.attachment))
@@ -686,20 +689,20 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
     try{
       const {evidenceId,attachment,file,remark}=replacement
       validateAttachment(file,config.maxUploadMb)
-      const id=uid('evf'),now=new Date().toISOString()
-      await mutate((latest,rows)=>{
+      const id=uid('evf'),now=new Date().toISOString(),hash=await sha256Blob(file)
+      await mutate((latest,rows,actor)=>{
         const old=latest.evidence.find(e=>e.id===evidenceId)
-        const updated=changeEvidenceAttachment(old,attachment,a=>reuploadEvidence(a,attachment,file,currentUser,id,remark,rows.files,now))
+        const updated=changeEvidenceAttachment(old,attachment,a=>reuploadEvidence(a,attachment,file,actor,id,remark,rows.files,now,hash))
         return {evidence:latest.evidence.map(e=>e.id===evidenceId?updated:e)}
       },'Evidence re-uploaded: '+attachment.fileName,'Re-uploaded evidence',{body:'New attachment version',remarks:remark.trim()},(_a,_b,_r,write)=>write('files',{id,name:file.name,blob:file}))
       setReplacement(null);toast('Evidence version uploaded')
     }catch(e){toast(e.message,'error')}finally{setBusy(false)}
   }
   const updateEvidence=async()=>{
-    try{await mutate(latest=>{
+    try{await mutate((latest,rows,actor)=>{
       const old=latest.evidence.find(e=>e.id===editEv.id)
-      if(!old)throw Error('Evidence no longer exists.')
-      return {evidence:latest.evidence.map(e=>e.id===editEv.id?{...e,name:editEv.name.trim(),description:editEv.description}:e)}
+      if(!old||old.provenanceRevision!==editEv.provenanceRevision)throw Error('Evidence changed. Reopen the editor.')
+      return {evidence:latest.evidence.map(e=>e.id===editEv.id?{...e,name:editEv.name.trim(),description:editEv.description,...provenanceFields(editEv,latest,rows,old,actor)}:e)}
     },'Evidence updated: '+editEv.name,'Updated evidence');setEditEv(null);toast('Evidence updated')}catch(e){toast(e.message,'error')}
   }
   const cleanFiles=(ids,latest,changes,rows,write)=>{
@@ -726,7 +729,7 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
   return <div>
     <div className="flex-between mb-2">
       <div className="muted small">{(audit.evidence||[]).length} evidence records · {(audit.evidence||[]).reduce((n,e)=>n+evidenceAttachments(e).length,0)} attachments</div>
-      {canEdit&&<button className="btn btn-primary" onClick={()=>setShowAdd(true)}>+ Upload Evidence</button>}
+      {editable&&<button className="btn btn-primary" onClick={()=>setShowAdd(true)}>+ Upload Evidence</button>}{frozen&&!audit.evidenceReturned&&<span className="small muted">Evidence frozen in submitted quality package.</span>}
     </div>
     {!(audit.evidence||[]).length?<div className="card"><Empty icon="🗄" title="No evidence yet" sub="Upload vouchers, statements, registers and replies collected during field work."/></div>:<div className="evidence-card-list">
       {audit.evidence.map(ev=>{
@@ -734,9 +737,9 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
         return <section key={ev.id} className="card card-pad demo-evidence-row">
           <div className="flex-between evidence-card-header">
             <div><div className="bold">{ev.name}</div><div className="muted tiny">{attachments.length} {attachments.length===1?'attachment':'attachments'} · {fmtBytes(ev.size||0)} · {ev.uploadedBy} · {fmtRelative(ev.uploadedAt)}</div></div>
-            {canEdit&&<div className="flex wrap" style={{gap:6}}><button className="btn btn-secondary btn-sm" onClick={()=>setAddTo(ev)}>+ Add files</button><button className="btn btn-secondary btn-sm" onClick={()=>setEditEv(ev)}>Edit evidence</button><button className="btn btn-danger btn-sm" onClick={()=>deleteEvidence(ev)}>Delete evidence</button></div>}
+            {editable&&<div className="flex wrap" style={{gap:6}}><button className="btn btn-secondary btn-sm" onClick={()=>setAddTo(ev)}>+ Add files</button>{!frozen&&<><button className="btn btn-secondary btn-sm" onClick={()=>setEditEv(ev)}>Edit evidence</button><button className="btn btn-danger btn-sm" onClick={()=>deleteEvidence(ev)}>Delete evidence</button></>}</div>}
           </div>
-          <p className="small" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',color:'var(--text-2)'}}>{ev.description||'No description'}</p>
+          <div className="small muted mt-1">{ev.classification||'Internal (legacy)'} · {ev.documentReference||'No reference'}{ev.documentDate?' · '+ev.documentDate:''}</div><p className="small" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',color:'var(--text-2)'}}>{ev.description||'No description'}</p>
           {ev.location&&(!attachments.length||!attachments.some(att=>att.location?.capturedAt===ev.location.capturedAt))&&<EvidenceLocationMap location={ev.location} showDetails/>}
           {!attachments.length?<p className="muted small">No document attached.</p>:<div className="table-scroll evidence-files-table"><table className="table">
             <thead><tr><th>Document</th><th>Version / remark</th><th>Location</th><th>Actions</th></tr></thead>
@@ -752,7 +755,7 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
                 <td>{att.location?<><div className="small">{att.location.latitude.toFixed(5)}, {att.location.longitude.toFixed(5)}</div><div className="muted tiny">{Number.isFinite(att.location.accuracy)?'±'+Math.round(att.location.accuracy)+' m':''}</div><button className="btn btn-secondary btn-sm" title="Opening the map sends coordinates to OpenStreetMap" onClick={()=>setMap({name,location:att.location})}>Open on map</button><div className="muted tiny">{att.location.capturedAt?fmtDateTime(att.location.capturedAt):""}</div><div className="muted tiny">Shares coordinates with OpenStreetMap</div></>:<span className="muted small">Not recorded</span>}</td>
                 <td><div className="flex wrap" style={{gap:6}}>
                   {state==='present'&&<><button className="btn-icon" title="Preview" aria-label="Preview" onClick={()=>preview(att)}><EyeIcon size={16}/></button><button className="btn-icon" title="Download" aria-label="Download" onClick={()=>download(att.fileId,name)}><DownloadIcon size={16}/></button></>}
-                  {canEdit&&<><button className="btn-icon" title="Re-upload document" aria-label="Re-upload document" onClick={()=>setReplacement({evidenceId:ev.id,attachment:att,file:null,remark:''})}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></svg></button><button className="btn-icon danger" title="Delete attachment" aria-label="Delete attachment" onClick={()=>deleteAttachment(ev,att)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg></button></>}
+                  {editable&&<><button className="btn-icon" title="Re-upload document" aria-label="Re-upload document" onClick={()=>setReplacement({evidenceId:ev.id,attachment:att,file:null,remark:''})}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></svg></button>{!frozen&&<button className="btn-icon danger" title="Delete attachment" aria-label="Delete attachment" onClick={()=>deleteAttachment(ev,att)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg></button>}</>}
                   {!canEdit&&state==='missing'&&<span className="muted tiny">Re-upload requires editable fieldwork.</span>}
                 </div></td>
               </tr>
@@ -761,8 +764,8 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
         </section>
       })}
     </div>}
-    <EvidenceModal open={showAdd} busy={busy} onClose={()=>!busy&&setShowAdd(false)} onSave={addEvidence}/>
-    {addTo&&<EvidenceModal key={addTo.id} open append busy={busy} evidenceName={addTo.name} onClose={()=>!busy&&setAddTo(null)} onSave={appendFiles}/>}
+    <EvidenceModal audit={audit} data={data} open={showAdd} busy={busy} onClose={()=>!busy&&setShowAdd(false)} onSave={addEvidence}/>
+    {addTo&&<EvidenceModal audit={audit} data={data} key={addTo.id} open append busy={busy} evidenceName={addTo.name} onClose={()=>!busy&&setAddTo(null)} onSave={appendFiles}/>}
     {replacement&&<Modal open title="Re-upload evidence document" sub={replacement.attachment.fileName||replacement.attachment.name} onClose={()=>!busy&&setReplacement(null)} footer={<><button className="btn btn-secondary" disabled={busy} onClick={()=>setReplacement(null)}>Cancel</button><button className="btn btn-primary" disabled={busy||!replacement.file||!replacement.remark.trim()} onClick={replace}>{busy?'Uploading…':'Save new version'}</button></>}>
       <p className="small muted">This creates a new version of this attachment only. Previous available files and missing-file history are preserved.</p>
       <div className="field"><label htmlFor="evidence-replacement">Replacement document (max {config.maxUploadMb} MiB)</label><input id="evidence-replacement" type="file" className="input" disabled={busy} onChange={e=>setReplacement(v=>({...v,file:e.target.files[0]||null}))}/></div>
@@ -770,24 +773,30 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
     </Modal>}
     {history&&<Modal open title="Evidence version history" sub={historyAttachment?.fileName} size="lg" onClose={()=>setHistory(null)}>{evidenceVersions(historyAttachment||{}).slice().reverse().map(v=><div key={v.v} className="card card-pad mb-2">
       <div className="bold small">Version {v.v} · {v.name}</div><p className="small muted">{v.by} · {fmtDateTime(v.uploadedAt)} · {fmtBytes(v.size)}</p>
-      {v.note&&<p className="small evidence-remark"><b>Remark:</b> {v.note}</p>}
+      {v.note&&<p className="small evidence-remark"><b>Remark:</b> {v.note}</p>}<p className="tiny muted" style={{overflowWrap:'anywhere'}}>SHA-256: {v.sha256||'Not recorded / unavailable'}</p>
       {v.missing||!v.fileId||availability[v.fileId]==='missing'?<p className="small" style={{color:'var(--danger-strong)'}}>Document missing from local storage.</p>:availability[v.fileId]==='present'?<div className="flex wrap" style={{gap:6}}><button className="btn-icon" title="Preview" aria-label="Preview" onClick={()=>{setHistory(null);preview({fileId:v.fileId,name:v.name})}}><EyeIcon size={16}/></button><button className="btn-icon" title="Download" aria-label="Download" onClick={()=>download(v.fileId,v.name)}><DownloadIcon size={16}/></button></div>:<p className="small muted">{availability[v.fileId]==='error'?'Could not check document.':'Checking document…'}</p>}
     </div>)}</Modal>}
     {map&&<Modal open title="Attachment location" sub={map.name} size="lg" onClose={()=>setMap(null)}><EvidenceLocationMap location={map.location} showDetails initialOpen/></Modal>}
     <Modal open={!!editEv} onClose={()=>setEditEv(null)} title="Edit Evidence" footer={<><button className="btn btn-secondary" onClick={()=>setEditEv(null)}>Cancel</button><button className="btn btn-primary" disabled={!editEv?.name.trim()} onClick={updateEvidence}>Save</button></>}>
-      {editEv&&<div className="form-grid"><div className="field span-all"><label>Name</label><input className="input" value={editEv.name} onChange={e=>setEditEv({...editEv,name:e.target.value})}/></div><div className="field span-all"><label>Description</label><textarea className="textarea wide" value={editEv.description||''} onChange={e=>setEditEv({...editEv,description:e.target.value})}/></div></div>}
+      {editEv&&<div className="form-grid"><div className="field span-all"><label>Name</label><input className="input" value={editEv.name} onChange={e=>setEditEv({...editEv,name:e.target.value})}/></div><div className="field span-all"><label>Description</label><textarea className="textarea wide" value={editEv.description||''} onChange={e=>setEditEv({...editEv,description:e.target.value})}/></div><EvidenceProvenanceFields value={editEv} onChange={(k,v)=>setEditEv(x=>({...x,[k]:v}))} audit={audit} data={data}/></div>}
     </Modal>
   </div>
 }
 
-function EvidenceModal({ open, onClose, onSave, busy=false, append=false, evidenceName }) {
+function EvidenceProvenanceFields({value,onChange,audit,data}){
+ const dept=data.departments.find(d=>d.id===audit.departmentId)
+ const options=[['sourceOfficeId','Source office',(dept?.units||[]).map(u=>[u.id,u.name])],['requestId','Record request',(data.recordRequests||[]).filter(r=>r.auditId===audit.id).map(r=>[r.id,r.authority])],['checklistId','Checklist item',(audit.checklist||[]).map(c=>[c.id,c.item])],['workpaperId','Work paper',(audit.workpapers||[]).map(w=>[w.id,w.title])],['paraId','Finding / para',(data.findings||[]).filter(f=>f.auditId===audit.id).map(f=>[f.id,f.title])]]
+ return <><div className="field"><label>Classification</label><select className="select" value={value.classification||'Internal'} onChange={e=>onChange('classification',e.target.value)}>{EVIDENCE_CLASSES.map(c=><option key={c}>{c}</option>)}</select></div>{options.map(([k,l,opts])=><div className="field" key={k}><label>{l}</label><select className="select" value={value[k]||''} onChange={e=>onChange(k,e.target.value)}><option value="">Not specified</option>{opts.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></div>)}<div className="field"><label>Document date</label><input className="input" type="date" value={value.documentDate||''} onChange={e=>onChange('documentDate',e.target.value)}/></div><div className="field"><label>Document reference</label><input className="input" value={value.documentReference||''} onChange={e=>onChange('documentReference',e.target.value)}/></div></>
+}
+function EvidenceModal({ open, onClose, onSave, busy=false, append=false, evidenceName,audit,data }) {
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [blobs, setBlobs] = useState([])
   const [location,setLocation]=useState(null),[locBusy,setLocBusy]=useState(false),[locError,setLocError]=useState('')
+  const [provenance,setProvenance]=useState({classification:'Internal'}),[manual,setManual]=useState(false),[coords,setCoords]=useState({latitude:'',longitude:'',consent:false})
   const locationRequest=useMemo(()=>({generation:0}),[])
-  useEffect(()=>{locationRequest.generation++;if(open){setName('');setDesc('');setBlobs([]);setLocation(null);setLocBusy(false);setLocError('')}return()=>{locationRequest.generation++}},[open,locationRequest])
-  const capture=()=>{if(!navigator.geolocation){setLocError('Location is unavailable in this browser.');return}const request=++locationRequest.generation;setLocBusy(true);setLocError('');navigator.geolocation.getCurrentPosition(p=>{if(request!==locationRequest.generation)return;try{setLocation(evidenceLocation(p.coords,new Date(p.timestamp).toISOString()))}catch(e){setLocError(e.message)}finally{setLocBusy(false)}},()=>{if(request!==locationRequest.generation)return;setLocError('Location could not be captured. You can still upload evidence.');setLocBusy(false)},{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
+  useEffect(()=>{locationRequest.generation++;if(open){setName('');setDesc('');setBlobs([]);setLocation(null);setLocBusy(false);setLocError('');setProvenance({classification:'Internal'});setManual(false);setCoords({latitude:'',longitude:'',consent:false})}return()=>{locationRequest.generation++}},[open,locationRequest])
+  const capture=()=>{if(!navigator.geolocation){setLocError('Location is unavailable in this browser.');return}const request=++locationRequest.generation;setLocBusy(true);setLocError('');navigator.geolocation.getCurrentPosition(p=>{if(request!==locationRequest.generation)return;try{setLocation({...evidenceLocation(p.coords,new Date(p.timestamp).toISOString()),captureMethod:'Browser location',consentRecordedAt:new Date().toISOString()})}catch(e){setLocError(e.message)}finally{setLocBusy(false)}},()=>{if(request!==locationRequest.generation)return;setLocError('Location could not be captured. You can still upload evidence.');setLocBusy(false)},{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
 
   const pick = (e) => {
     const selected=Array.from(e.target.files||[])
@@ -802,7 +811,7 @@ function EvidenceModal({ open, onClose, onSave, busy=false, append=false, eviden
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={busy||locBusy||(append?!blobs.length:!name.trim())} onClick={() => onSave({ name: name.trim(), description: desc, blobs,location })}>
+          <button className="btn btn-primary" disabled={busy||locBusy||(append?!blobs.length:!name.trim())} onClick={() => onSave({ name: name.trim(), description: desc, blobs,location,provenance })}>
             {busy?"Uploading…":append?"Add files":"Upload to Evidence Store"}
           </button>
         </>
@@ -815,11 +824,12 @@ function EvidenceModal({ open, onClose, onSave, busy=false, append=false, eviden
           {blobs.map((file,index)=><div key={index} className="flex-between small"><span className="evidence-filename">{file.name} · {fmtBytes(file.size)}</span><button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>setBlobs(v=>v.filter((_,i)=>i!==index))}>Remove</button></div>)}
         </div>
         <div className="field span-all">
-          <label>Field location (optional)</label><p className="help">Capture only with consent. The browser location is saved with the selected files locally; it is not independently verified.</p><div className="flex" style={{gap:8,flexWrap:'wrap'}}><button className="btn btn-secondary" disabled={locBusy} onClick={capture}>{locBusy?'Capturing…':'Capture current location'}</button>{location&&<button className="btn btn-secondary" onClick={()=>setLocation(null)}>Remove location</button>}</div>{location&&<p className="small">{location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · ±{Math.round(location.accuracy)} m</p>}{location&&<EvidenceLocationMap key={location.capturedAt} location={location}/>} {locError&&<p className="small" role="status">{locError}</p>}
+          <label>Field location (optional)</label><p className="help">Capture only with consent. The browser location is saved with the selected files locally; it is not independently verified.</p><div className="flex" style={{gap:8,flexWrap:'wrap'}}><button className="btn btn-secondary" disabled={locBusy} onClick={capture}>{locBusy?'Capturing…':'Capture current location'}</button><button className="btn btn-secondary" onClick={()=>setManual(v=>!v)}>Enter coordinates</button>{location&&<button className="btn btn-secondary" onClick={()=>setLocation(null)}>Remove location</button>}</div>{manual&&<div className="form-grid mt-2"><input className="input" placeholder="Latitude" value={coords.latitude} onChange={e=>setCoords(x=>({...x,latitude:e.target.value}))}/><input className="input" placeholder="Longitude" value={coords.longitude} onChange={e=>setCoords(x=>({...x,longitude:e.target.value}))}/><label className="small"><input type="checkbox" checked={coords.consent} onChange={e=>setCoords(x=>({...x,consent:e.target.checked}))}/> Consent to record manually entered coordinates</label><button className="btn btn-secondary" onClick={()=>{try{setLocation(manualLocation(coords.latitude,coords.longitude,coords.consent));setLocError('')}catch(e){setLocError(e.message)}}}>Save entered coordinates</button></div>}{location&&<p className="small">{location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · {Number.isFinite(location.accuracy)?'±'+Math.round(location.accuracy)+' m':location.captureMethod||'Manual entry'}</p>}{location&&<EvidenceLocationMap key={location.capturedAt} location={location}/>} {locError&&<p className="small" role="status">{locError}</p>}
         </div>{!append&&<div className="field span-all">
           <label>Evidence name <span className="req">*</span></label>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasury reconciliation Q2 — Sitapur" />
         </div>}
+        {!append&&<EvidenceProvenanceFields value={provenance} onChange={(k,v)=>setProvenance(x=>({...x,[k]:v}))} audit={audit} data={data}/>}
         <div className="field span-all">
           <label>{append?"Attachment remark (optional)":"Description"}</label>
           <textarea className="textarea wide" style={{ minHeight: 140 }} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Detailed description — what the evidence covers, source, period covered, sampling reference, verification notes and exceptions if any…" />
