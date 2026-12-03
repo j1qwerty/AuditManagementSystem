@@ -4,7 +4,7 @@ export const COMPLIANCE_RESULTS=['Compliant','Partially Compliant','Non-Complian
 export function recordRecovery(finding,rows,actorId,form,now=new Date().toISOString()){
   const actor=requireAction(rows,actorId,'finding.close')
   if(!finding)throw new Error('Finding no longer exists.')
-  assertScope(actor,finding)
+  assertScope(actor,finding,rows)
   if(['Closed','Resolved'].includes(finding.status))throw new Error('Record recovery before closing the finding.')
   const amount=Number(form.amount),reference=String(form.reference||'').trim(),note=String(form.note||'').trim()
   if(!Number.isFinite(amount)||Math.round(amount*100)<=0||!Number.isSafeInteger(Math.round(amount*100))||!reference)throw new Error('Enter a positive recovery amount and receipt reference.')
@@ -15,7 +15,7 @@ export function recordRecovery(finding,rows,actorId,form,now=new Date().toISOStr
 export function submitComplianceResponse(observation,rows,actorId,form,now=new Date().toISOString()){
   const actor=requireAction(rows,actorId,'observation.update')
   if(!observation)throw new Error('Observation not found.')
-  assertScope(actor,observation)
+  assertScope(actor,observation,rows)
   if(!['admin','coordinator'].includes(actor.role))throw new Error('Only the department coordinator or administrator can submit a departmental response.')
   if(observation.status==='Resolved')throw new Error('This observation is already resolved.')
   const text=String(form.text||'').trim(),reference=String(form.reference||'').trim()
@@ -25,7 +25,7 @@ export function submitComplianceResponse(observation,rows,actorId,form,now=new D
 export function resolveCompliance(observation,rows,actorId,form,now=new Date().toISOString()){
   const actor=requireAction(rows,actorId,'observation.resolve')
   if(!observation)throw new Error('Observation not found.')
-  assertScope(actor,observation)
+  assertScope(actor,observation,rows)
   if(observation.status==='Resolved')throw new Error('This observation is already resolved.')
   const note=String(form.note||'').trim(),reference=String(form.reference||'').trim()
   if(!note||!COMPLIANCE_RESULTS.includes(form.result))throw new Error('Select a compliance assessment and enter resolution remarks.')

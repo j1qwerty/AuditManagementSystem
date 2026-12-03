@@ -12,16 +12,16 @@ export const STUDY_FIELDS = [
 ]
 export const ASSESSMENTS = ['Not assessed','Effective','Partially effective','Ineffective']
 const clean = v => String(v ?? '').trim()
-function assertDepartment(dept,actor) {
+function assertDepartment(dept,actor,rows) {
   if (!dept) throw new Error('Department no longer exists.')
-  assertScope(actor,{departmentId:dept.id})
+  assertScope(actor,{departmentId:dept.id},rows)
   if ((dept.status || 'Active') !== 'Active') throw new Error('Inactive departments are read-only.')
 }
 export function changeStudy(dept, rows, actorId, command, now = new Date().toISOString()) {
   const {id,action,revision,form={}} = command
   if (!['save','submit','approve','return'].includes(action)) throw new Error('Unknown study action.')
   const actor = requireAction(rows,actorId,['approve','return'].includes(action)?'audit.approve':action==='submit'?'audit.submitReview':'audit.execute')
-  assertDepartment(dept,actor)
+  assertDepartment(dept,actor,rows)
   const studies = dept.systemStudies || []
   const old = studies.find(s=>s.id===id)
   if ((old?.revision || 0) !== revision) throw new Error('Study changed. Reopen it before saving.')
@@ -52,7 +52,7 @@ export function changeStudy(dept, rows, actorId, command, now = new Date().toISO
 }
 export function changeUnit(dept, rows, actorId, command) {
   const actor=requireAction(rows,actorId,'department.manage')
-  assertDepartment(dept,actor)
+  assertDepartment(dept,actor,rows)
   const units=dept.units||[],old=units.find(u=>u.id===command.id),form=command.form
   if ((old?.revision||0)!==command.revision) throw new Error('Unit changed. Reopen it and retry.')
   const next={...unitFields(dept,rows,command.id,old,form),revision:command.revision+1}

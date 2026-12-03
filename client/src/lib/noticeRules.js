@@ -1,7 +1,7 @@
 // Official notices are one-way broadcasts, independent of direct messages.
 export const NOTICE_PRIORITIES=['Important','Urgent','General']
 export const NOTICE_AUTHORITIES=['admin','director','cao']
-export function canBroadcast(user){return !!user&&user.status==='Active'&&NOTICE_AUTHORITIES.includes(user.role)}
+export function canBroadcast(user){return !!user&&user.status==='Active'&&user.appointmentMode!=='Reviewed'&&NOTICE_AUTHORITIES.includes(user.role)}
 export function noticeVisible(user,notice){
   return !!user && (user.id===notice.senderId || user.role==='admin' || (notice.status==='Sent'&&(notice.recipientIds||[]).includes(user.id)))
 }

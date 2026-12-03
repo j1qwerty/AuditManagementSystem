@@ -10,7 +10,7 @@ export function prepareDispatch(record,rows,options,now){
  if(!record)return mode==='Automatic'?null:(()=>{throw new Error('Record no longer exists.')})()
  const automatic=mode==='Automatic'
  const actor=automatic?{id:'system',name:'System',role:'system'}:requireAction(rows,actorId,kind==='Escalation'?'observation.escalate':'reminders.send')
- if(!automatic){assertScope(actor,record);if(!remark.trim())throw new Error('Enter remarks.')}
+ if(!automatic){assertScope(actor,record,rows);if(!remark.trim())throw new Error('Enter remarks.')}
  if(['Resolved','Closed'].includes(record.status))return automatic?null:(()=>{throw new Error('This record is already closed or resolved.')})()
  if(automatic&&!autoEligibility(record,now).includes(kind))return null
  const audit=contextType==='Audit'?record:rows.audits.find(a=>a.id===record.auditId)

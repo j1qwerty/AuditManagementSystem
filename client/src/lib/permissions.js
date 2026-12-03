@@ -125,8 +125,8 @@ export function defaultRolePermissions() {
   }))
 }
 
-export function activeRole(user) {
-  const actor=resolveActor(user)
+export function activeRole(user,asOf=Date.now()) {
+  const actor=resolveActor(user,asOf)
   return !!actor && actor.status === 'Active' && Object.hasOwn(ROLES, actor.role)
 }
 
@@ -169,10 +169,10 @@ export function effectiveActions(role, records = []) {
     : []
 }
 
-export function canAction(user, action, records = []) {
-  const actor=resolveActor(user)
-  if(!activeRole(actor)||!Object.hasOwn(ACTIONS, action)||!effectiveActions(actor.role, records).includes(action))return false
-  if(actor.appointmentMode==='Reviewed')return !!selectedAppointment(actor)?.actions.includes(action)&&!['user.manage','settings.manage'].includes(action)
+export function canAction(user, action, records = [],asOf=Date.now()) {
+  const actor=resolveActor(user,asOf)
+  if(!activeRole(actor,asOf)||!Object.hasOwn(ACTIONS, action)||!effectiveActions(actor.role, records).includes(action))return false
+  if(actor.appointmentMode==='Reviewed')return !!selectedAppointment(actor,asOf)?.actions.includes(action)&&!['user.manage','settings.manage'].includes(action)
   return true
 }
 

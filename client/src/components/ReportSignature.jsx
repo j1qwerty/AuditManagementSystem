@@ -16,7 +16,7 @@ export default function ReportSignature({report,currentUser,can,guardedRecord,on
   if(!verified.valid)throw Error('Signature does not match this report and certificate. Nothing was saved.')
   const {valid,...record}=verified
   const updated=await guardedRecord('reports',report.id,['users','rolePermissions'],(latest,rows)=>{
-   const actor=requireAction(rows,currentUser.id,'audit.finalise');assertScope(actor,latest)
+   const actor=requireAction(rows,currentUser.id,'audit.finalise');assertScope(actor,latest,rows)
    return attachSignature(latest,expected,record,actor)
   },{logAction:'Attached detached report signature',logDetail:report.title})
   onSaved(updated);setCertificate(null);setSignature(null);setResult('Cryptographic signature matches. Certificate trust has not been established.');toast('Signature attached')

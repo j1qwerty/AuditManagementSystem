@@ -120,7 +120,7 @@ function Router() {
 
   if (!matched) {
     return (
-      <AppLayout>
+      <AppLayout key={currentUser.id+':'+(currentUser.appointment?.id||currentUser.role)}>
         <Empty icon="?" title="Page not found" sub={`No route matches "${path}".`}>
           <button className="btn btn-secondary" onClick={() => navigate('/dashboard')}>Back to dashboard</button>
         </Empty>
@@ -131,7 +131,7 @@ function Router() {
   // Every matched route must also be present in the shared route policy.
   if (!canRoute(currentUser, path)) {
     return (
-      <AppLayout>
+      <AppLayout key={currentUser.id+':'+(currentUser.appointment?.id||currentUser.role)}>
         <Empty icon="⛨" title="Access denied" sub={`The ${ROLES[currentUser.role] ? ROLES[currentUser.role].label : currentUser.role} role does not have access to this module.`}>
           <button className="btn btn-secondary" onClick={() => navigate(currentUser.role==='unassigned'?'/profile':'/dashboard')}>{currentUser.role==='unassigned'?'Choose appointment':'Back to dashboard'}</button>
         </Empty>
@@ -140,7 +140,7 @@ function Router() {
   }
 
   return (
-    <AppLayout>
+    <AppLayout key={currentUser.id+':'+(currentUser.appointment?.id||currentUser.role)}>
       {matched.render(params || {})}
     </AppLayout>
   )

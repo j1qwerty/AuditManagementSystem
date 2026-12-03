@@ -13,7 +13,7 @@ import idb, { STORES } from '../lib/db'
 import { buildWorkspaceBackup, parseWorkspaceBackup } from '../lib/backup'
 import ls from '../lib/storage'
 import config from '../lib/config'
-import {visibleWorkspace,mergeReader} from '../lib/scopeRules'
+import {visibleWorkspace,mergeReader,SCOPED_STORES,scopedStores,guardScopeWrite} from '../lib/scopeRules'
 import {validateAttachment} from '../lib/documentRules'
 import { prepareNotice, deliverNotice, cancelNotice, noticeVisible } from '../lib/noticeRules'
 import {buildUPDemoDirectory,planUPDemoAdditions} from '../lib/upDemoDirectory'
@@ -160,9 +160,16 @@ export function DataProvider({ children }) {
   )
 
   // ---------------- generic CRUD ----------------
+  const scopedWrite=useCallback((store,id,readStores,updater)=>idb.guardedMutation(store,id,scopedStores(store,readStores),(old,rows,write)=>{
+    guardScopeWrite(rows,currentUser,store,old,null)
+    const next=updater(old,rows,write)
+    guardScopeWrite(rows,currentUser,store,null,next)
+    return next
+  }),[currentUser])
   const save = useCallback(
     async (store, obj, opts = {}) => {
-      await idb.put(store, obj)
+      if(SCOPED_STORES.includes(store))await scopedWrite(store,obj.id,[],()=>obj)
+      else await idb.put(store, obj)
       setData((d) => {
         const exists = d[store].some((x) => x.id === obj.id)
         return { ...d, [store]: exists ? d[store].map((x) => (x.id === obj.id ? obj : x)) : [obj, ...d[store]] }
@@ -173,24 +180,24 @@ export function DataProvider({ children }) {
       }
       return obj
     },
-    [broadcast, logActivity]
+    [broadcast, logActivity,scopedWrite]
   )
 
   const updateRecord = useCallback(async (store,id,updater,opts={})=>{
-    const obj=await idb.mutate(store,id,updater)
+    const obj=SCOPED_STORES.includes(store)?await scopedWrite(store,id,[],old=>{if(!old)throw Error('This record no longer exists.');return updater(old)}):await idb.mutate(store,id,updater)
     setData(d=>({...d,[store]:d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]}))
     broadcast(store)
     if(opts.log!==false&&opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
     return obj
-  },[broadcast,logActivity])
+  },[broadcast,logActivity,scopedWrite])
 
   const guardedRecord=useCallback(async(store,id,readStores,updater,opts={})=>{
-    const obj=await idb.guardedMutation(store,id,readStores,updater)
+    const obj=await scopedWrite(store,id,readStores,updater)
     setData(d=>({...d,[store]:obj?(d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]):d[store].filter(row=>row.id!==id)}))
     broadcast(store)
     if(opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
     return obj
-  },[broadcast,logActivity])
+  },[broadcast,logActivity,scopedWrite])
 
   const setRolePermissions = useCallback(async (role, actions, expectedActions) => {
     const record = data.rolePermissions.find(p => p.role === role)
@@ -230,12 +237,13 @@ export function DataProvider({ children }) {
 
   const remove = useCallback(
     async (store, id, opts = {}) => {
-      await idb.del(store, id)
+      if(SCOPED_STORES.includes(store))await scopedWrite(store,id,[],()=>null)
+      else await idb.del(store, id)
       setData((d) => ({ ...d, [store]: d[store].filter((x) => x.id !== id) }))
       broadcast(store)
       if (opts.logAction) await logActivity(opts.logAction, store, id, opts.logDetail || '', opts.logRemarks)
     },
-    [broadcast, logActivity]
+    [broadcast, logActivity,scopedWrite]
   )
 
   const saveFile = useCallback(
@@ -311,7 +319,7 @@ export function DataProvider({ children }) {
   const commitCommunication=useCallback(async options=>{
     const store=options.contextType==='Audit'?'audits':'observations'
     let applied=false
-    const result=await idb.guardedMutation(store,options.contextId,['users','rolePermissions','audits','commsLogs','notifications','activity','emailOutbox'],(old,rows,write)=>{
+    const result=await idb.guardedMutation(store,options.contextId,['users','rolePermissions','audits','departments','commsLogs','notifications','activity','emailOutbox'],(old,rows,write)=>{
       const plan=prepareDispatch(old,rows,{...options,email:config.emailSimulation},options.now??Date.now())
       if(!plan){if(!old)throw new Error('Record unavailable.');return old}
       applied=true;write('commsLogs',plan.log);write('activity',plan.activity)
