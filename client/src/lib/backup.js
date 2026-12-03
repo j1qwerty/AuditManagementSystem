@@ -98,7 +98,7 @@ export function parseWorkspaceBackup(input, storeNames) {
   const names = versioned ? storeNames : storeNames.filter(name => name !== 'files' && Object.hasOwn(source,name))
   if (!names.length) throw new Error('No recognized workspace collections were found.')
   for (const name of names) {
-    const records = ['notices','auditees','coverageSnapshots'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
+    const records = ['notices','auditees','coverageSnapshots','annualPlans'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
     if (!Array.isArray(records)) throw new Error('Missing or invalid backup collection: ' + name)
     const ids = new Set()
     rows[name] = records.map(row => {

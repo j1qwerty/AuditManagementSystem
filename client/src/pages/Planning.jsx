@@ -1,3 +1,4 @@
+import AnnualProgramme from '../components/AnnualProgramme.jsx'
 import AuditUniverse from '../components/AuditUniverse.jsx'
 import { AUDIT_MODES } from '../lib/tenderRules.js'
 // Audit Planning - annual plan, calendar, risk-based selection, resources.
@@ -31,7 +32,7 @@ export default function Planning() {
     const id=uid('a')
     try{
       const rec=await guardedRecord('audits',id,planStores,(old,rows,write)=>{
-        requireAction(rows,currentUser.id,'audit.create');requireAction(rows,currentUser.id,'planning.manage')
+        const creator=requireAction(rows,currentUser.id,'audit.create');requireAction(rows,currentUser.id,'planning.manage');if(creator.appointmentMode==='Reviewed')throw Error('Use the approved annual programme workflow.')
         const fields=planFields(form,rows)
         const prefix=TYPE_PREFIX[fields.type];if(!prefix)throw new Error('Choose a valid audit type.')
         const {code,marker}=nextAuditSequence(rows.audits,rows.workspaceMeta,prefix,new Date().getFullYear())
@@ -46,7 +47,7 @@ export default function Planning() {
     try{
       await guardedRecord('audits',editing.id,planStores,(old,rows)=>{
         requireAction(rows,currentUser.id,'planning.manage')
-        if(!old||!['Planned','Scheduled','In Progress'].includes(old.status))throw new Error('Only planned or in-progress audits can be edited.')
+        if(old?.annualPlanId)throw Error('Approved programme entries require an amendment.');if(!old||!['Planned','Scheduled','In Progress'].includes(old.status))throw new Error('Only planned or in-progress audits can be edited.')
         const fields=planFields(form,rows,old)
         if((fields.departmentId!==old.departmentId||(fields.unitId||'')!==(old.unitId||''))&&(references(rows,'auditId',old.id).length||old.checklist?.length||old.evidence?.length||old.workpapers?.length))throw new Error('Department or unit cannot change while linked records or fieldwork exist.')
         for(const key of Object.keys(fields))if(JSON.stringify(old[key])!==JSON.stringify(editing[key]))throw new Error('The plan changed in another tab. Reopen the editor.')
@@ -59,7 +60,7 @@ export default function Planning() {
     try{
       await guardedRecord('audits',confirmDel.id,planStores,(old,rows)=>{
         requireAction(rows,currentUser.id,'planning.manage')
-        if(!old||!['Planned','Scheduled'].includes(old.status))throw new Error('Only unstarted audits can be removed.')
+        if(old?.annualPlanId)throw Error('Approved programme entries require an amendment.');if(!old||!['Planned','Scheduled'].includes(old.status))throw new Error('Only unstarted audits can be removed.')
         const refs=references(rows,'auditId',old.id)
         if(refs.length||['checklist','evidence','workpapers','comments','reviewHistory'].some(k=>old[k]?.length))throw new Error('Audit contains linked or historical records and cannot be removed: '+refs.map(([name,n])=>name+' ('+n+')').join(', '))
         return null
@@ -71,6 +72,7 @@ export default function Planning() {
   const tabs = [
     { key: 'plan', label: 'Annual Plan', count: data.audits.length },
     {key:'universe',label:'Audit universe'},
+    {key:'programme',label:'Programme approval'},
     { key: 'calendar', label: 'Calendar' },
     { key: 'risk', label: 'Risk Assessment' },
     { key: 'resources', label: 'Resources' }
@@ -82,7 +84,7 @@ export default function Planning() {
         title="Audit Planning"
         sub={`Annual plan FY ${config.fiscalYear} · risk-based selection, scheduling and resource allocation`}
         actions={<>
-          {can('planning.manage') && can('audit.create') && <button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Plan New Audit</button>}
+          {currentUser.appointmentMode!=='Reviewed'&&can('planning.manage') && can('audit.create') && <button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Plan New Audit</button>}
           <PrintButton label="Print" title="Print this view (or save as PDF)" />
         </>}
       />
@@ -95,6 +97,7 @@ export default function Planning() {
         />
       )}
       {tab==='universe'&&<AuditUniverse/>}
+      {tab==='programme'&&<AnnualProgramme/>}
       {tab === 'calendar' && <CalendarTab data={data} />}
       {tab === 'risk' && <RiskTab data={data} canRecalc={can('risk.recalculate')} logActivity={logActivity} toast={toast} />}
       {tab === 'resources' && <ResourcesTab data={data} />}
@@ -138,7 +141,7 @@ function PlanTable({ data, canManage, onEdit, onDelete }) {
           render: (a) => (
             <div style={{ maxWidth: 300 }}>
               <div className="cell-strong">{a.code}</div>
-              <div className="cell-sub ellipsis" title={a.title}>{a.title}</div>
+              <div className="cell-sub ellipsis" title={a.title}>{a.title}</div><div className="cell-sub">{a.annualPlanId?'Approved programme':'Legacy · approval not recorded'}</div>
             </div>
           )
         },

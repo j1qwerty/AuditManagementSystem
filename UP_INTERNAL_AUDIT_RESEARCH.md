@@ -490,3 +490,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - V-0.3 B03 candidate: auditee register by registered office/FY, eligibility and mandate/exclusion, immutable department denominator, distinct completed coverage and plan linking. New stores initialize additively; older complete backups may omit them. Coverage percentage is not assumed from district count. Unit and cumulative checks pending.
 
 - 4402f43 diagnostics confirm the fixture landed on Dashboard after the audit route was requested, with no browser error; the login redirect was still completing. Wait for the sign-in success toast before deep-link navigation. The same application code passed the full suite in 47100901477 (B02), including A05 and A06 changes.
+
+- V-0.3 C01 candidate: draft/return/submit/independent approve annual programme, stable auditee links, risk rationale, atomic two-engagement creation and sequence, revision lock and legacy label. Reviewed appointments must use the programme approval workflow; existing direct legacy workflow remains for demo compatibility. Approved edits/deletes locked pending C03 amendment. Tests pending.
