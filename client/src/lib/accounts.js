@@ -5,7 +5,7 @@ export function accountFields(form, existing, {id,defaultPassword,avatarColor,no
   return {
     ...(existing||{}),id:existing?.id||id,
     name:form.name,email:form.email,password,role:form.role,designation:form.designation,
-    departmentId:form.departmentId||null,phone:form.phone,status:form.status,
+    departmentId:form.departmentId||null,district:String(form.district??existing?.district??'').trim()||null,phone:form.phone,status:form.status,
     avatarColor:existing?.avatarColor||avatarColor,joined:existing?.joined||now,lastLogin:existing?.lastLogin||null
   }
 }

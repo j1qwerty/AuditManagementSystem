@@ -14,6 +14,7 @@ import ls from '../lib/storage'
 import config from '../lib/config'
 import {visibleWorkspace,mergeReader} from '../lib/scopeRules'
 import {validateAttachment} from '../lib/documentRules'
+import { prepareNotice, deliverNotice, cancelNotice, noticeVisible } from '../lib/noticeRules'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
 import { canDefault } from '../lib/permissions'
@@ -24,7 +25,7 @@ const SEED_VERSION = '7' // records the demo seed used on a new workspace
 const DATA_STORES = [
   'users', 'departments', 'audits', 'findings', 'observations', 'documents', 'messages',
   'notifications', 'activity', 'transactions', 'reports', 'templates', 'integrations',
-  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'checklistTemplates', 'commsLogs'
+  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'checklistTemplates', 'commsLogs', 'notices'
 ]
 
 const emptyData = Object.fromEntries(DATA_STORES.map((s) => [s, []]))
@@ -343,6 +344,63 @@ export function DataProvider({ children }) {
     return()=>{cancelled=true;clearInterval(timer);document.removeEventListener('visibilitychange',visible)}
   },[ready,currentUser?.id,commitCommunication,toast])
 
+  // Broadcasts and their notifications are committed atomically. A deterministic
+  // notification ID plus the scheduled status prevents duplicate delivery across tabs.
+  const noticeMutation=useCallback(async(id,operation,input)=>{
+    const result=await idb.guardedMutation('notices',id,['users','notifications','activity'],(old,rows,write)=>{
+      const actor=rows.users.find(u=>u.id===currentUser?.id&&u.status==='Active')
+      const now=Date.now(), timestamp=new Date(now).toISOString()
+      let next=old, plan=null, action=''
+      if(operation==='create'){
+        if(old||!actor)throw new Error('Notice cannot be created.')
+        next=prepareNotice(rows,actor.id,input,id,now)
+        if(!next.scheduledAt){plan=deliverNotice(next,rows.users,now);next=plan.notice}
+        action=next.status==='Sent'?'Broadcast notice':'Scheduled notice'
+      }else if(operation==='deliver'){
+        if(!actor||!old)return old
+        plan=deliverNotice(old,rows.users,now)
+        if(!plan)return old
+        next=plan.notice;action=next.status==='Sent'?'Broadcast scheduled notice':'Cancelled scheduled notice'
+      }else if(operation==='cancel'){
+        next=cancelNotice(old,actor,now);action='Cancelled notice'
+      }else if(operation==='read'){
+        if(!actor||!old||!noticeVisible(actor,old)||old.status!=='Sent'||!old.recipientIds.includes(actor.id))return old
+        next={...old,readBy:[...new Set([...(old.readBy||[]),actor.id])]}
+        const n=rows.notifications.find(n=>n.id===id+':notice:'+actor.id)
+        if(n)write('notifications',{...n,readBy:[...new Set([...(n.readBy||[]),actor.id])]})
+      }
+      if(plan)plan.notifications.forEach(n=>write('notifications',n))
+      if(action)write('activity',{id:uid('act'),userId:next.senderId,userName:next.senderName,action,entityType:'notices',entityId:id,details:next.title+' ('+next.recipientIds.length+' recipients)',remarks:'',timestamp,location:'Local browser',ip:''})
+      return next
+    })
+    const names=['notices','notifications','activity']
+    const updates=await Promise.all(names.map(n=>idb.getAll(n)))
+    setData(d=>({...d,...Object.fromEntries(names.map((n,i)=>[n,updates[i]]))}))
+    names.forEach(broadcast)
+    return result
+  },[currentUser?.id,broadcast])
+  useEffect(()=>{
+    if(!ready||!currentUser)return
+    let running=false,stopped=false
+    const tick=async()=>{
+      if(running||stopped)return
+      running=true
+      try{
+        const notices=await idb.getAll('notices')
+        for(const n of notices){
+          if(stopped)break
+          if(n.status==='Scheduled'&&(!n.scheduledAt||Date.parse(n.scheduledAt)<=Date.now()))await noticeMutation(n.id,'deliver')
+        }
+      }catch(error){if(!stopped)console.error('Scheduled notices will retry',error)}
+      finally{running=false}
+    }
+    tick()
+    const timer=setInterval(tick,15000)
+    const resume=()=>{if(document.visibilityState==='visible')tick()}
+    document.addEventListener('visibilitychange',resume)
+    return()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',resume)}
+  },[ready,currentUser?.id,noticeMutation])
+
   // ---------------- workspace data reset ----------------
   const resetWorkspaceData = useCallback(async () => {
     const seed = buildAllSeedData()
@@ -391,7 +449,7 @@ export function DataProvider({ children }) {
     data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
-    sendEmail, commitCommunication, toast, toasts,
+    sendEmail, commitCommunication, noticeMutation, toast, toasts,
     resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed
   }
 

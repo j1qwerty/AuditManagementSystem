@@ -171,7 +171,7 @@ const ROUTE_TITLES = {
   '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/audits': 'Audits',
   '/findings': 'Findings Registry', '/compliance': 'Compliance Tracking',
   '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
-  '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages',
+  '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages', '/notices': 'Notices',
   '/users': 'Users & Roles', '/activity': 'Activity Log', '/settings': 'Settings',
   '/profile': 'My Profile', '/guide': 'Project Guide', '/login': 'Sign In'
 }

@@ -1,6 +1,6 @@
 import {evidenceFileIds} from './evidenceFiles.js'
 // Account records exported from the browser are metadata, never credentials.
-const USER_FIELDS = ['id','name','email','role','designation','departmentId','phone','status','avatarColor','joined','lastLogin']
+const USER_FIELDS = ['id','name','email','role','designation','departmentId','district','phone','status','avatarColor','joined','lastLogin']
 
 export function projectUser(user) {
   return Object.fromEntries(USER_FIELDS.filter(key => Object.hasOwn(user,key) &&
@@ -68,7 +68,7 @@ const ARRAY_FIELDS = {
   audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
   departments:['units','systemStudies'],documents:['versions','sharedWith','tags'],
   findings:['responses','recoveries'],observations:['history','departmentResponses'],templates:['sections'],
-  teams:['memberIds'],messages:['to','readBy'],notifications:['readBy'],rolePermissions:['actions']
+  teams:['memberIds'],messages:['to','readBy'],notifications:['readBy'],notices:['recipientIds','readBy'],rolePermissions:['actions']
 }
 const REQUIRED_STRINGS = {
   users:['name','email','role','status'],departments:['name','code'],audits:['code','title','status'],
@@ -87,7 +87,7 @@ export function parseWorkspaceBackup(input, storeNames) {
   const names = versioned ? storeNames : storeNames.filter(name => name !== 'files' && Object.hasOwn(source,name))
   if (!names.length) throw new Error('No recognized workspace collections were found.')
   for (const name of names) {
-    const records = source[name]
+    const records = name === 'notices' && versioned && !Object.hasOwn(source,name) ? [] : source[name]
     if (!Array.isArray(records)) throw new Error('Missing or invalid backup collection: ' + name)
     const ids = new Set()
     rows[name] = records.map(row => {

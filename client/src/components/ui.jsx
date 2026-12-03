@@ -551,24 +551,26 @@ export function SectionTitle({ children, hint, right }) {
 // ==========================================================================
 // UserPicker - select one or many users with search + role/team/department filters
 // ==========================================================================
-export function UserPicker({ open, onClose, users, onDone, multi = true, title = 'Select people', initialSelected = [], excludeIds = [], noteTo, teams = [] }) {
+export function UserPicker({ open, onClose, users, onDone, multi = true, title = 'Select people', initialSelected = [], excludeIds = [], noteTo, teams = [], broadcastSelection = false }) {
   const [q, setQ] = useState('')
   const [roleF, setRoleF] = useState('all')
   const [deptF, setDeptF] = useState('all')
   const [teamF, setTeamF] = useState('all')
+  const [districtF, setDistrictF] = useState('all')
   const [picked, setPicked] = useState([])
   const searchRef = useRef(null)
 
   useEffect(() => {
     if (open) {
       setPicked(initialSelected || [])
-      setQ(''); setRoleF('all'); setDeptF('all'); setTeamF('all')
+      setQ(''); setRoleF('all'); setDeptF('all'); setTeamF('all'); setDistrictF('all')
       setTimeout(() => searchRef.current && searchRef.current.focus(), 50)
     }
   }, [open])
 
   const roles = useMemo(() => Array.from(new Set(users.map((u) => u.role))), [users])
   const depts = useMemo(() => Array.from(new Set(users.map((u) => u.departmentId).filter(Boolean))), [users])
+  const districts = [...new Map(users.filter(u=>u.district?.trim()).map(u=>[u.district.trim().toLowerCase(),u.district.trim()])).entries()].sort((a,b)=>a[1].localeCompare(b[1]))
   const deptName = (id) => {
     const u = users.find((x) => x.departmentId === id)
     return u && u.deptName ? u.deptName : id
@@ -588,8 +590,9 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
       .filter((u) => roleF === 'all' || u.role === roleF)
       .filter((u) => deptF === 'all' || u.departmentId === deptF)
       .filter((u) => teamF === 'all' || inTeam(teamF, u.id))
+      .filter(u => !broadcastSelection || districtF==='all' || (u.district||'').trim().toLowerCase()===districtF)
       .filter((u) => !s || u.name.toLowerCase().includes(s) || u.email.toLowerCase().includes(s) || (u.designation || '').toLowerCase().includes(s))
-  }, [users, q, roleF, deptF, teamF, excludeIds, teams])
+  }, [users, q, roleF, deptF, teamF, excludeIds, teams, districtF, broadcastSelection])
 
   const toggle = (id) => {
     if (!multi) { onDone([id]); onClose(); return }
@@ -639,6 +642,11 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
           </select>
         )}
       </div>
+      {broadcastSelection && <div className="flex wrap mb-2" style={{gap:8}}>
+        <select aria-label="District filter" className="select" style={{width:'auto'}} value={districtF} onChange={e=>setDistrictF(e.target.value)}><option value="all">All districts</option>{districts.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!list.length} onClick={()=>setPicked(p=>[...new Set([...p,...list.map(u=>u.id)])])}>Select all matching ({list.length})</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={()=>setPicked([])}>Clear selection</button>
+      </div>}
       <div className="picker-list">
         {list.length === 0 && <Empty icon="👥" title="No people match" sub="Adjust the search or filters." />}
         {list.map((u) => (
@@ -646,7 +654,7 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
             <Avatar name={u.name} color={u.avatarColor} />
             <div style={{ minWidth: 0 }}>
               <div className="pr-name ellipsis">{u.name}</div>
-              <div className="pr-meta ellipsis">{u.designation || u.role}{u.deptName ? ` · ${u.deptName}` : ''}</div>
+              <div className="pr-meta ellipsis">{u.designation || u.role}{u.deptName ? ` · ${u.deptName}` : ''}{broadcastSelection && u.district ? ` · ${u.district}` : ''}</div>
             </div>
             {picked.includes(u.id) && <span className="tick">✓</span>}
           </div>

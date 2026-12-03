@@ -51,7 +51,8 @@ const NAV = [
     items: [
       { key: 'departments', label: 'Departments', Icon: Buildings2Icon, to: '/departments' },
       { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams', module: 'teams' },
-      { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' }
+      { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' },
+      { key: 'notices', label: 'Notices', Icon: BellIcon, to: '/notices' }
     ]
   },
   {
@@ -74,7 +75,7 @@ const PAGE_TITLES = {
   '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/audits': 'Audits',
   '/findings': 'Findings Registry', '/compliance': 'Compliance Tracking',
   '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
-  '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages',
+  '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages', '/notices': 'Notices',
   '/users': 'Users & Roles', '/activity': 'Activity Log', '/settings': 'Settings',
   '/profile': 'My Profile', '/guide': 'Project Guide'
 }
@@ -248,7 +249,9 @@ export function AppLayout({ children }) {
                         <span className={`notif-type nt-${n.type}`} title={n.type} />
                         <div style={{ flex: 1, padding: '10px 14px 10px 10px' }}>
                           <div className="t" style={unread ? { color: 'var(--text)' } : { color: 'var(--text-2)' }}>{n.title}</div>
-                          <div className="b">{n.body}</div>
+                          {n.type==='Notice' && <span className={'badge '+(n.priority==='Urgent'?'red':'amber')}>Official notice · {n.priority || 'Important'}</span>}
+                          <div className="b">{n.type==='Notice' ? (n.body||'').slice(0,150)+((n.body||'').length>150?'…':'') : n.body}</div>
+                          {n.type==='Notice' && <button className="btn btn-ghost btn-sm" onClick={e=>{e.stopPropagation();onNotifClick(n)}}>Read more</button>}
                           {n.remarks && <div className="b" style={{ color: 'var(--thistle-700)', fontStyle: 'italic' }}>“{n.remarks}”</div>}
                           <div className="time">{n.type} · {fmtRelative(n.timestamp)}</div>
                         </div>
@@ -256,6 +259,7 @@ export function AppLayout({ children }) {
                       </div>
                     )
                   })}
+                  <button className="btn btn-ghost btn-sm" style={{margin:8}} onClick={()=>{setNotifOpen(false);navigate('/notices')}}>View all notices</button>
                 </div>
               </div>
             )}

@@ -992,7 +992,8 @@ export function buildAllSeedData() {
     loginEvents,
     rolePermissions: defaultRolePermissions(),
     emailOutbox: buildEmailOutbox(),
-    commsLogs: buildCommsLogs()
+    commsLogs: buildCommsLogs(),
+    notices: []
   }
 }
 

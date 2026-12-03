@@ -32,7 +32,7 @@ export default function Users() {
     [usersNamed, roleF, statusF, deptF]
   )
 
-  const adminStores=['users','departments','audits','findings','observations','documents','messages','notifications','activity','reports','teams','loginEvents','commsLogs']
+  const adminStores=['users','departments','audits','findings','observations','documents','messages','notifications','activity','reports','teams','loginEvents','commsLogs','notices']
   const guardActor=rows=>{if(!rows.users.some(u=>u.id===currentUser.id&&u.role==='admin'&&u.status==='Active'))throw new Error('Administrator access is required.')}
   const saveUser = async (form) => {
     const exists = !!form.id
@@ -120,6 +120,7 @@ export default function Users() {
               },
               { key: 'designation', label: 'Designation', sortable: true, render: (u) => <span className="small">{u.designation}</span> },
               { key: 'departmentId', label: 'Department', sortable: true, sort: (u) => deptName(u.departmentId), render: (u) => <span className="small">{u.departmentId ? deptName(u.departmentId) : '—'}</span> },
+              { key: 'district', label: 'District', sortable: true, render: u=><span className="small">{u.district || '—'}</span> },
               { key: 'status', label: 'Status', sortable: true, render: (u) => <Badge kind={u.status}>{u.status}</Badge> },
               { key: 'lastLogin', label: 'Last Login', sortable: true, sort: (u) => u.lastLogin || '', render: (u) => <span className="small nowrap">{u.lastLogin ? fmtRelative(u.lastLogin) : 'never'}</span> },
               {
@@ -133,7 +134,7 @@ export default function Users() {
                 )
               }
             ]}
-            searchKeys={['name', 'email', 'designation', (u) => ROLES[u.role].label, (u) => deptName(u.departmentId)]}
+            searchKeys={['name', 'email', 'designation', 'district', (u) => ROLES[u.role].label, (u) => deptName(u.departmentId)]}
             searchPlaceholder="Search users…"
             filters={[
               { value: roleF, onChange: setRoleF, options: [{ value: 'all', label: 'All roles' }, ...ROLE_ORDER.map((r) => ({ value: r, label: ROLES[r].label })), { value: '__officer', label: 'Audit Officers (senior + junior)' }] },
@@ -235,6 +236,7 @@ function UserModal({ user, data, onClose, onSave }) {
     role: user ? user.role : 'junior',
     designation: user ? user.designation : 'Junior Audit Officer',
     departmentId: user ? user.departmentId || '' : '',
+    district: user?.district || '',
     phone: user ? user.phone : '',
     status: user ? user.status : 'Active'
   }))
@@ -270,6 +272,11 @@ function UserModal({ user, data, onClose, onSave }) {
             <option value="">Not department-linked</option>
             {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
+        </div>
+        <div className="field">
+          <label>District</label>
+          <input className="input" value={f.district} onChange={e=>set('district',e.target.value)} list="user-districts" placeholder="Not assigned" />
+          <datalist id="user-districts">{[...new Set(data.users.map(u=>u.district).filter(Boolean))].sort().map(d=><option key={d} value={d}/>)}</datalist>
         </div>
         <div className="field">
           <label>Designation</label>
