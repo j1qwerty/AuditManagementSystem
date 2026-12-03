@@ -7,6 +7,7 @@ export function visibleWorkspace(data,user){
  const messages=data.messages.filter(m=>messageParticipant(user.id,m))
  const documents=data.documents.filter(d=>documentAccess(user,d))
  const notices=(data.notices||[]).filter(n=>noticeVisible(user,n))
+ if(user.role==='unassigned')return {...data,messages:[],documents:[],notices:[],departments:[],audits:[],findings:[],observations:[],reports:[],transactions:[],commsLogs:[],activity:[],emailOutbox:[],loginEvents:[]}
  if(user.role!=='coordinator')return {...data,messages,documents,notices}
  const own=rows=>rows.filter(r=>inDepartmentScope(user,r))
  const audits=own(data.audits),ids=new Set(audits.map(a=>a.id))

@@ -1,3 +1,4 @@
+import AppointmentEditor from '../../components/AppointmentEditor'
 // Users & Roles - user management plus an editable role-permission matrix.
 import DistrictSelect from '../../components/DistrictSelect'
 import {districtOptions,districtKey,divisionOf,districtRecord,DESIGNATIONS} from '../../lib/upDirectory'
@@ -16,6 +17,7 @@ export default function Users() {
   const { data, usersNamed, save, updateRecord, guardedRecord, remove, setRolePermissions, currentUser, toast, can, notify, addUPDemoDirectory } = useData()
   const [tab, setTab] = useTabMemory('users')
   const [editing, setEditing] = useState(null)
+  const [appointmentUser,setAppointmentUser]=useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
   const [roleF, setRoleF] = useState('all')
   const [statusF, setStatusF] = useState('all')
@@ -124,7 +126,7 @@ export default function Users() {
               },
               {
                 key: 'role', label: 'Role', sortable: true, exportValue: u=>ROLES[u.role]?.label||u.role,
-                render: (u) => <span className="badge purple">{ROLES[u.role].label}</span>
+                render: (u) => <div><span className="badge purple">{ROLES[u.role]?.label||u.role}</span><div className="cell-sub">{u.appointmentMode==='Reviewed'?'Reviewed appointments':'Legacy compatibility'}</div></div>
               },
               { key: 'designation', label: 'Designation', sortable: true, render: (u) => <span className="small">{u.designation}</span> },
               { key: 'departmentId', label: 'Department', sortable: true, sort: (u) => deptName(u.departmentId), render: (u) => <span className="small">{u.departmentId ? deptName(u.departmentId) : '—'}</span> },
@@ -137,6 +139,7 @@ export default function Users() {
                   <div className="row-actions">
                     <button className="btn-icon" title={u.status === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(u)}>{u.status === 'Active' ? '⏸' : '▶'}</button>
                     <button className="btn-icon" title="Reset password" onClick={() => resetPassword(u)}>🔑</button>
+                    {u.role!=='admin'&&<button className="btn btn-secondary btn-sm" onClick={()=>setAppointmentUser(u.id)}>Appointments</button>}
                     <button className="btn-icon" title="Edit user" onClick={() => setEditing(u)}>✎</button>
                     <button className="btn-icon danger" title="Delete user" disabled={u.id === currentUser.id} onClick={() => setConfirmDel(u)}>🗑</button>
                   </div>
@@ -158,6 +161,7 @@ export default function Users() {
           />
 
           {demoConfirm&&<Modal open title="Add synthetic UP directory?" onClose={()=>!demoBusy&&setDemoConfirm(false)} footer={<><button className="btn btn-secondary" disabled={demoBusy} onClick={()=>setDemoConfirm(false)}>Cancel</button><button className="btn btn-primary" disabled={demoBusy} onClick={async()=>{setDemoBusy(true);try{const result=await addUPDemoDirectory();toast(result.users+' demo users and '+result.departments+' departments added');setDemoConfirm(false)}catch(e){toast(e.message,'error')}finally{setDemoBusy(false)}}}>Add demo data</button></>}>Adds fictional accounts and offices for all 75 districts without replacing existing records. These are local prototype accounts, not actual government postings.</Modal>}
+          {appointmentUser&&<AppointmentEditor userId={appointmentUser} onClose={()=>setAppointmentUser(null)}/>}
           {editing && <UserModal user={editing.new ? null : editing} data={data} onClose={() => setEditing(null)} onSave={saveUser} />}
           <ConfirmDialog
             open={!!confirmDel} onClose={() => setConfirmDel(null)}

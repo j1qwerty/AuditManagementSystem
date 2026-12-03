@@ -1,3 +1,4 @@
+import {resolveActor} from './appointmentRules.js'
 import {ORGANIZATION_TYPES} from './upDirectory.js'
 import { auditMode, planningContext } from './tenderRules.js'
 import {canAction} from './permissions.js'
@@ -5,7 +6,7 @@ export function requireAction(rows,actorId,action){
  const actor=rows.users.find(u=>u.id===actorId&&u.status==='Active')
  if(!actor)throw new Error('Your account is no longer active.')
  if(!canAction(actor,action,rows.rolePermissions))throw new Error('You do not have permission for this action.')
- return actor
+ return resolveActor(actor)
 }
 export function references(rows,field,id){
  return Object.entries(rows).filter(([name])=>!['users','rolePermissions','workspaceMeta'].includes(name)||field==='departmentId'&&name==='users').map(([name,records])=>[name,records.filter(row=>row[field]===id).length]).filter(([,count])=>count)

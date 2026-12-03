@@ -1,3 +1,4 @@
+import {resolveActor,changeAppointments} from '../lib/appointmentRules.js'
 import { prepareTransactionFeed } from '../lib/transactionFeed.js'
 import { requireAction } from '../lib/planningRules.js'
 // Application data context.
@@ -117,7 +118,10 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------------- current user ----------------
-  const currentUser = data.users.find((u) => u.id === (session && session.userId) && u.status==='Active') || null
+  const [permissionClock,setPermissionClock]=useState(Date.now)
+  useEffect(()=>{const timer=setInterval(()=>setPermissionClock(Date.now()),1000);return()=>clearInterval(timer)},[])
+  const rawUser=data.users.find(u=>u.id===session?.userId&&u.status==='Active')||null
+  const currentUser=useMemo(()=>resolveActor(rawUser,permissionClock),[rawUser,permissionClock])
 
   // users get a resolved deptName for pickers/filters
   const usersNamed = useMemo(
@@ -198,6 +202,14 @@ export function DataProvider({ children }) {
       return { ...(old || {}), id, role, actions: validated }
     }, {logAction:'Changed role permissions', logDetail:role})
   }, [data.rolePermissions, currentUser, guardedRecord])
+
+  const selectAppointment=useCallback(async(id,revision)=>{
+    if(!currentUser)throw Error('Sign in again.')
+    await guardedRecord('users',currentUser.id,[],old=>{
+      if(!old||old.status!=='Active')throw Error('Account is inactive.')
+      return changeAppointments(old,{action:'select',id,revision},[],{})
+    },{logAction:'Selected appointment',logDetail:id})
+  },[currentUser,guardedRecord])
 
   const importTransactionFeed = useCallback(async payload=>{
     if(!currentUser||currentUser.role!=='admin')throw new Error('Only an administrator can import a transaction feed.')
@@ -457,7 +469,7 @@ export function DataProvider({ children }) {
 
   const value = {
     data: visibleWorkspace(data,currentUser), ready, workspaceEmpty, loadError, currentUser, usersNamed,
-    save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions,
+    save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions, selectAppointment,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, commitCommunication, noticeMutation, toast, toasts,
     resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed, addUPDemoDirectory

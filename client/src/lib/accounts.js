@@ -32,6 +32,7 @@ export function validateAccount(next, rows) {
  return next
 }
 export function assertActiveAdmin(users,id,next){
+ if(next?.role==='admin'&&next.appointmentMode==='Reviewed')throw Error('Reviewed business accounts cannot become technical administrators.')
  const result=[...users.filter(u=>u.id!==id),...(next?[next]:[])]
  if(!result.some(u=>u.role==='admin'&&u.status==='Active'))throw new Error('At least one active administrator must remain.')
 }

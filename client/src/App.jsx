@@ -133,7 +133,7 @@ function Router() {
     return (
       <AppLayout>
         <Empty icon="⛨" title="Access denied" sub={`The ${ROLES[currentUser.role] ? ROLES[currentUser.role].label : currentUser.role} role does not have access to this module.`}>
-          <button className="btn btn-secondary" onClick={() => navigate('/dashboard')}>Back to dashboard</button>
+          <button className="btn btn-secondary" onClick={() => navigate(currentUser.role==='unassigned'?'/profile':'/dashboard')}>{currentUser.role==='unassigned'?'Choose appointment':'Back to dashboard'}</button>
         </Empty>
       </AppLayout>
     )

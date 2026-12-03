@@ -1,3 +1,4 @@
+import {resolveActor,selectedAppointment} from './appointmentRules.js'
 // Role-based access control (RBAC).
 // MODULES decide which navigation entries each role sees.
 // ACTIONS are fine-grained permissions that the administrator can edit
@@ -125,11 +126,14 @@ export function defaultRolePermissions() {
 }
 
 export function activeRole(user) {
-  return !!user && user.status === 'Active' && Object.hasOwn(ROLES, user.role)
+  const actor=resolveActor(user)
+  return !!actor && actor.status === 'Active' && Object.hasOwn(ROLES, actor.role)
 }
 
 export function canModule(user, moduleKey) {
-  return activeRole(user) && Object.hasOwn(MODULES, moduleKey) && MODULES[moduleKey].includes(user.role)
+  const actor=resolveActor(user)
+  if(actor?.status==='Active' && actor.role==='unassigned')return ['profile','guide'].includes(moduleKey)
+  return activeRole(actor) && Object.hasOwn(MODULES, moduleKey) && MODULES[moduleKey].includes(actor.role)
 }
 
 // One route policy for the router, sidebar and search. Compliance keeps its
@@ -166,7 +170,10 @@ export function effectiveActions(role, records = []) {
 }
 
 export function canAction(user, action, records = []) {
-  return activeRole(user) && Object.hasOwn(ACTIONS, action) && effectiveActions(user.role, records).includes(action)
+  const actor=resolveActor(user)
+  if(!activeRole(actor)||!Object.hasOwn(ACTIONS, action)||!effectiveActions(actor.role, records).includes(action))return false
+  if(actor.appointmentMode==='Reviewed')return !!selectedAppointment(actor)?.actions.includes(action)&&!['user.manage','settings.manage'].includes(action)
+  return true
 }
 
 // Static fallback used before the editable permission store has loaded.

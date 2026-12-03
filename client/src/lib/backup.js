@@ -1,10 +1,14 @@
+import {projectAppointments} from './appointmentRules.js'
 import {evidenceFileIds} from './evidenceFiles.js'
 // Account records exported from the browser are metadata, never credentials.
-const USER_FIELDS = ['id','name','email','role','designation','departmentId','district','districtId','officeId','officeName','demo','phone','status','avatarColor','joined','lastLogin']
+const USER_FIELDS = ['id','name','email','role','designation','departmentId','district','districtId','officeId','officeName','appointmentMode','activeAppointmentId','appointmentRevision','demo','phone','status','avatarColor','joined','lastLogin']
 
 export function projectUser(user) {
-  return Object.fromEntries(USER_FIELDS.filter(key => Object.hasOwn(user,key) &&
+  const result=Object.fromEntries(USER_FIELDS.filter(key => Object.hasOwn(user,key) &&
     (user[key] === null || ['string','number','boolean'].includes(typeof user[key]))).map(key => [key,user[key]]))
+  if(Object.hasOwn(user,'appointments'))result.appointments=projectAppointments(user.appointments)
+  if(result.appointmentMode==='Reviewed'&&(!Array.isArray(result.appointments)||result.appointments.some(a=>a.userId!==user.id)||new Set(result.appointments.map(a=>a.id)).size!==result.appointments.length||result.activeAppointmentId&&!result.appointments.some(a=>a.id===result.activeAppointmentId)))throw Error('Invalid reviewed appointment links for '+user.id)
+  return result
 }
 
 // Legacy imports cannot change an existing password or supply credentials
