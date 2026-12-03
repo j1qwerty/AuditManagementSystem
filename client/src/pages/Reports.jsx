@@ -1,3 +1,5 @@
+import {assertAuditParent,assertSameRevision} from '../lib/commandRules.js'
+import {canAction} from '../lib/permissions.js'
 import ReportSignature from '../components/ReportSignature.jsx'
 import { requireAction } from '../lib/planningRules.js'
 import { assertScope } from '../lib/scopeRules.js'
@@ -36,46 +38,41 @@ export default function Reports() {
   const directorIds = data.users.filter((u) => u.role === 'director').map((u) => u.id)
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
 
-  const generate = async (form) => {
-    const audit = data.audits.find((a) => a.id === form.auditId)
-    const tpl = data.templates.find((t) => t.id === form.templateId)
-    if (!audit || !tpl) return
-    const seq = data.reports.length + 1
-    const rec = {
-      id: uid('r'), title: form.title || `${tpl.type} Report — ${audit.code}`, templateId: tpl.id, templateName: tpl.name,
-      auditId: audit.id, departmentId: audit.departmentId, status: 'Draft',
-      generatedBy: currentUser.id, generatedByName: currentUser.name,
-      generatedAt: new Date().toISOString(), approvedBy: null, approvedAt: null, version: 1,
-      summary: form.summary || `Report generated from the "${tpl.name}" template covering ${audit.code}.`,
-      history: [{ action: 'Draft generated', by: currentUser.name, date: new Date().toISOString(), notes: '' }]
-    }
-    await save('reports', rec, { logAction: 'Generated report', logDetail: rec.title })
-    setGenerateOpen(false)
-    toast('Report generated as draft')
-    setViewReport(rec)
+  const generate=async form=>{
+    const id=uid('r')
+    try{
+      const rec=await guardedRecord('reports',id,['audits','templates'],(old,rows,write,actor)=>{
+        if(old)throw Error('Report ID already exists.')
+        const audit=rows.audits.find(a=>a.id===form.auditId),tpl=rows.templates.find(t=>t.id===form.templateId)
+        if(!audit||!tpl)throw Error('Audit or report template no longer exists.')
+        const now=new Date().toISOString()
+        return {id,title:String(form.title||'').trim()||tpl.type+' Report · '+audit.code,templateId:tpl.id,templateName:tpl.name,auditId:audit.id,departmentId:audit.departmentId,status:'Draft',generatedBy:actor.id,generatedByName:actor.name,generatedAt:now,approvedBy:null,approvedAt:null,version:1,revision:1,summary:form.summary||'',history:[{action:'Draft generated',by:actor.name,userId:actor.id,date:now,notes:''}]}
+      },{actions:['report.create'],logAction:'Generated report',logDetail:form.title})
+      setGenerateOpen(false);setViewReport(rec);toast('Report generated as draft')
+    }catch(e){toast(e.message,'error')}
   }
-
-  const saveTemplate = async (form) => {
-    const exists = !!form.id
-    const rec = {
-      id: exists ? form.id : uid('tpl'),
-      name: form.name, description: form.description, type: form.type,
-      sections: form.sections, accent: form.accent, footer: form.footer,
-      showCover: form.showCover, showTOC: form.showTOC
-    }
-    await save('templates', rec, { logAction: exists ? 'Updated report template' : 'Created report template', logDetail: form.name })
-    setEditTemplate(null)
-    toast(exists ? 'Template updated' : 'Template created')
+  const saveTemplate=async form=>{
+    const id=form.id||uid('tpl'),exists=!!form.id
+    try{await guardedRecord('templates',id,[],(old,rows,write,actor)=>{
+      if(actor.appointmentMode==='Reviewed'&&actor.appointment?.scopeKind!=='state')throw Error('Template changes require statewide authority.')
+      if(exists)assertSameRevision(old,editTemplate,['revision','name','sections','accent','footer','showCover','showTOC'])
+      else if(old)throw Error('Template ID already exists.')
+      if(!String(form.name||'').trim()||!Array.isArray(form.sections)||!form.sections.length)throw Error('Enter a name and at least one section.')
+      return {...old,id,name:form.name,description:form.description,type:form.type,sections:form.sections,accent:form.accent,footer:form.footer,showCover:form.showCover,showTOC:form.showTOC,revision:(old?.revision||0)+1}
+    },{actions:['report.template'],logAction:exists?'Updated report template':'Created report template',logDetail:form.name})
+    setEditTemplate(null);toast(exists?'Template updated':'Template created')}catch(e){toast(e.message,'error')}
   }
-
-  const applyStatus = async () => {
-    const { report, newStatus } = statusChange
-    try {
-      await updateRecord('reports', report.id, latest=>transitionReport(latest,newStatus,currentUser,remarks,data,{create:can('report.create'),approve:can('report.approve'),issue:can('audit.finalise')}),{logAction:'Report marked '+newStatus,logDetail:report.title,logRemarks:remarks})
-    }catch(error){toast(error.message,'error');return}
-    await notify([...caoIds, ...directorIds].filter((x) => x !== currentUser.id), 'Report', `Report ${newStatus.toLowerCase()} — ${report.title}`, remarks || '', '#/reports', remarks)
-    setStatusChange(null); setRemarks(''); setViewReport(null)
-    toast(`Report marked ${newStatus}`)
+  const applyStatus=async()=>{
+    const {report,newStatus}=statusChange
+    const permission=newStatus==='Final'?'audit.finalise':newStatus==='In Review'?'report.create':'report.approve'
+    try{await guardedRecord('reports',report.id,['audits','departments','templates','findings','observations'],(old,rows,write,actor)=>{
+      assertSameRevision(old,report,['version','revision','status'])
+      assertAuditParent(rows,old)
+      const grants={create:canAction(actor,'report.create',rows.rolePermissions),approve:canAction(actor,'report.approve',rows.rolePermissions),issue:canAction(actor,'audit.finalise',rows.rolePermissions)}
+      return {...transitionReport(old,newStatus,actor,remarks,rows,grants),revision:(old.revision||0)+1}
+    },{actions:[permission],logAction:'Report marked '+newStatus,logDetail:report.title,logRemarks:remarks,notifications:(next,old,rows)=>[{userIds:rows.users.filter(u=>['cao','director'].includes(u.role)).map(u=>u.id),type:'Report',title:'Report '+newStatus.toLowerCase()+' · '+next.title,body:remarks,remarks,link:'#/reports?report='+next.id}]})
+    }catch(e){toast(e.message,'error');return}
+    setStatusChange(null);setRemarks('');setViewReport(null);toast('Report marked '+newStatus)
   }
 
   const reportBody = (r) => buildReportBody(r, data, currentUser)
@@ -84,7 +81,7 @@ export default function Reports() {
   const exportDoc = (r) => exportWord(r.title.replace(/[^\w -]/g, ''), r.title, reportBody(r))
 
   const exportExcel = r => {try{downloadReportWorkbook(r,data,currentUser)}catch(error){toast(error.message,'error')}}
-  const saveRevision=async()=>{if(revisionBusy)return;setRevisionBusy(true);try{const updated=await guardedRecord('reports',revision.id,['users','rolePermissions'],(old,rows)=>{const actor=requireAction(rows,currentUser.id,'report.create');if(!old)throw new Error('Report not found.');assertScope(actor,old,rows);return reviseReport(old,revision,actor)},{logAction:'Revised report draft',logDetail:revision.title});setRevision(null);setViewReport(updated);toast('Draft revised')}catch(e){toast(e.message,'error')}finally{setRevisionBusy(false)}}
+  const saveRevision=async()=>{if(revisionBusy)return;setRevisionBusy(true);try{const updated=await guardedRecord('reports',revision.id,['users','rolePermissions'],(old,rows)=>{const actor=requireAction(rows,currentUser.id,'report.create');if(!old)throw new Error('Report not found.');assertScope(actor,old,rows);assertAuditParent(rows,old);return {...reviseReport(old,revision,actor),revision:(old.revision||0)+1}},{logAction:'Revised report draft',logDetail:revision.title});setRevision(null);setViewReport(updated);toast('Draft revised')}catch(e){toast(e.message,'error')}finally{setRevisionBusy(false)}}
 
   const tabs = [
     { key: 'reports', label: 'Reports', count: data.reports.length },
@@ -140,7 +137,7 @@ export default function Reports() {
                     {can('report.create') && r.status === 'Draft' && <button className="btn-icon" title="Send for review" onClick={() => { setStatusChange({ report: r, newStatus: 'In Review' }); setRemarks('') }}>➤</button>}
                     {can('report.approve') && r.status === 'In Review' && <button className="btn-icon" title="Approve" onClick={() => { setStatusChange({ report: r, newStatus: 'Approved' }); setRemarks('') }}>✓</button>}
                     {can('audit.finalise') && r.status === 'Approved' && <button className="btn-icon" title="Mark final" onClick={() => { setStatusChange({ report: r, newStatus: 'Final' }); setRemarks('') }}>✓</button>}
-                    {can('report.create') && r.status !== 'Final' && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(r)}>🗑</button>}
+                    {can('report.create') && ['Draft','In Review'].includes(r.status) && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(r)}>🗑</button>}
                   </div>
                 )
               }
@@ -290,10 +287,19 @@ export default function Reports() {
         danger confirmLabel="Delete"
         message={confirmDel && confirmDel.isTemplate ? `Delete the "${confirmDel.name}" template? Templates used by reports without a snapshot cannot be deleted.` : `Delete "${confirmDel ? confirmDel.title : ''}"? This cannot be undone.`}
         onConfirm={async () => {
-          if(confirmDel.isTemplate && data.reports.some(r=>r.templateId===confirmDel.id && !r.snapshot)){toast('This template is still used by reports without a snapshot.','error');return}
-          if(!confirmDel.isTemplate && data.reports.find(r=>r.id===confirmDel.id)?.status==='Final'){toast('Issued reports cannot be deleted.','error');return}
-          if (confirmDel.isTemplate) await remove('templates', confirmDel.id, { logAction: 'Deleted report template', logDetail: confirmDel.name })
-          else await remove('reports', confirmDel.id, { logAction: 'Deleted report', logDetail: confirmDel.title })
+          try{
+            if(confirmDel.isTemplate)await guardedRecord('templates',confirmDel.id,['reports'],(old,rows,write,actor)=>{
+              if(actor.appointmentMode==='Reviewed'&&actor.appointment?.scopeKind!=='state')throw Error('Template changes require statewide authority.')
+              assertSameRevision(old,confirmDel,['revision','name','sections'])
+              if(rows.reports.some(r=>r.templateId===old.id&&!r.snapshot))throw Error('This template is still used by reports without a snapshot.')
+              return null
+            },{actions:['report.template'],logAction:'Deleted report template',logDetail:confirmDel.name})
+            else await guardedRecord('reports',confirmDel.id,['audits'],(old,rows)=>{
+              assertSameRevision(old,confirmDel,['status','version','revision'])
+              if(old.status==='Final'||old.status==='Approved'||rows.audits.some(a=>a.issuedReportId===old.id))throw Error('Approved, issued or linked reports cannot be deleted.')
+              return null
+            },{actions:['report.create'],logAction:'Deleted report',logDetail:confirmDel.title})
+          }catch(e){toast(e.message,'error');return}
           setConfirmDel(null); setViewReport(null)
           toast('Deleted')
         }}
