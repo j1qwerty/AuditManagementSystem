@@ -4,6 +4,7 @@ export const COMPLIANCE_RESULTS=['Compliant','Partially Compliant','Non-Complian
 export function recordRecovery(finding,rows,actorId,form,now=new Date().toISOString()){
   const actor=requireAction(rows,actorId,'finding.close')
   if(!finding)throw new Error('Finding no longer exists.')
+  if(finding.lifecycleVersion===1)throw Error('Use the official recovery ledger.')
   assertScope(actor,finding,rows)
   if(['Closed','Resolved'].includes(finding.status))throw new Error('Record recovery before closing the finding.')
   const amount=Number(form.amount),reference=String(form.reference||'').trim(),note=String(form.note||'').trim()

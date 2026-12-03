@@ -1,3 +1,4 @@
+import {recoveryFileIds} from './recoveryRules.js'
 import {replyFileIds,linkedParaProjection} from './replyRules.js'
 import {evidenceVisible,sharedEvidence} from './evidenceShareRules.js'
 import {requestVisible,requestFiles,officeRecipient} from './requestRules.js'
@@ -24,7 +25,7 @@ export function fileVisible(fileId,workspace,user){
  if(!user||user.status!=='Active'||!fileId)return false
  if((workspace.documents||[]).some(d=>documentAccess(user,d)&&fileIds(d).includes(fileId)))return true
  if((workspace.recordRequests||[]).some(r=>requestFiles(r).includes(fileId)))return true
- if((workspace.findings||[]).some(f=>replyFileIds(f).includes(fileId)))return true
+ if((workspace.findings||[]).some(f=>(replyFileIds(f).includes(fileId)||recoveryFileIds(f).includes(fileId))))return true
  if(isAuditee(user))return (workspace.audits||[]).some(a=>(a.sharedEvidence||[]).some(v=>v.fileId===fileId))
  return (workspace.audits||[]).some(a=>(a.evidence||[]).some(e=>evidenceFileIds(e).includes(fileId)))
 }

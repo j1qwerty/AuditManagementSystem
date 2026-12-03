@@ -1,3 +1,4 @@
+import RecoveryLedger from './RecoveryLedger.jsx'
 import ParaReply from './ParaReply.jsx'
 import {useState} from 'react'
 import {useData} from '../context/DataContext'
@@ -9,6 +10,7 @@ export function RecoveryPanel({id}){
  const [form,setForm]=useState(null),[busy,setBusy]=useState(false)
  const finding=data.findings.find(f=>f.id===id)
  if(!finding)return null
+ if(finding.lifecycleVersion===1)return <RecoveryLedger id={id}/>
  const items=finding.recoveries||[]
  const save=async()=>{if(busy)return;setBusy(true);try{await guardedRecord('findings',id,['users','rolePermissions'],(old,rows)=>recordRecovery(old,rows,currentUser.id,form),{logAction:'Recorded recovery',logDetail:finding.title});setForm(null);toast('Recovery recorded')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
  return <div className="mt-3 mb-3"><SectionTitle>Recovery records</SectionTitle><p className="small muted">Recorded recoveries: {fmtINR(items.reduce((sum,r)=>sum+r.amount,0))}. Recovery does not automatically close an objection.</p>

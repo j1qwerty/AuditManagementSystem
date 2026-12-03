@@ -534,3 +534,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - D03 through D05 cumulative frontend checks 47153128453, 47153282204, 47153452467 and 47153648457 passed. E02a candidate: canonical reply transition rules, independent assessment, extensions and overdue non-response, private draft attachment audience and backup validation. E02b UI to follow.
 
 - E02b candidate: same response/extension/verification panel in finding register, audit finding and linked corrective-action views; local attachment previews/downloads; legacy observation commands reject direct mutation of managed linked paras. Checks pending.
+
+- E03 candidate: integer-paise confirmed recoverable assessment separate from involvement/savings, receipt allocation against a common reference/head/date total across paras, required attachment, independent verification/rejection, adjustment order and append-only reversal; no automatic disposal. Legacy recoveries retained. Unit/cumulative checks pending.
