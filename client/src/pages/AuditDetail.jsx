@@ -1,3 +1,4 @@
+import {closureCommand} from '../lib/closureRules.js'
 import ParaClassification from '../components/ParaClassification.jsx'
 import {draftParaFields,assertParaEdit,managedPara} from '../lib/officialParaRules.js'
 import EvidenceShares,{SharedEvidence} from '../components/EvidenceShares.jsx'
@@ -1490,7 +1491,9 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
   const [issuedReportId,setIssuedReportId]=useState('')
   const [returnItems,setReturnItems]=useState([]),[exception,setException]=useState(null)
   const managed=managedFieldwork(audit)
-  const eligibleReports=eligibleIssuedReports(reports,audit.id)
+  const {data}=useData()
+  const eligibleReports=eligibleIssuedReports(reports,audit.id).filter(r=>!r.corrigendumOf&&(!managed||r.officialInspection&&r.approvedInspection&&r.dispatch))
+  const followUp=data.findings.filter(f=>f.auditId===audit.id&&!['Resolved','Closed','Disposed'].includes(f.status)).length
 
   // ---- manual review reminder: remark + selected recipients, logged ----
   const sendReviewReminder=async({recipients,remark,operationId})=>{
@@ -1506,12 +1509,10 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
       await mutate((latest,rows,actor)=>auditTransition(latest,type,actor,remarks,new Date().toISOString(),{execute:canAction(actor,'audit.execute',rows.rolePermissions),submit:canAction(actor,'audit.submitReview',rows.rolePermissions),approve:canAction(actor,'audit.approve',rows.rolePermissions)},returnItems),labels[type]+(remarks?' · '+remarks:''),labels[type],{body:audit.code+': '+labels[type],remarks},null,permission)
     }
     if (type === 'finalise') {
-      const report=eligibleIssuedReports(reports,audit.id).find(r=>r.id===issuedReportId)
+      const report=eligibleReports.find(r=>r.id===issuedReportId)
       if(!report||!canFinalise)throw new Error('Select a matching issued report before closing the audit.')
       await mutate((latest,rows,actor)=>{
-        const issued=eligibleIssuedReports(rows.reports,latest.id).find(r=>r.id===report.id&&r.version===report.version&&r.departmentId===latest.departmentId)
-        if(latest.status!=='Completed'||!issued)throw Error('The audit or issued report changed. Reopen the closure form.')
-        return {status:'Closed',issuedReportId:issued.id,issuedReportVersion:issued.version,issuedAt:issued.issuedAt,reviewHistory:[...(latest.reviewHistory||[]),{action:'Finalised against issued report '+issued.title,by:actor.name,userId:actor.id,date:new Date().toISOString(),notes:remarks,reportId:issued.id,reportVersion:issued.version,appointmentId:actor.appointment?.id||null}]}
+        return closureCommand(latest,{id:report.id,version:report.version},rows,actor,remarks)
       },'Audit closed against issued report '+report.title,'Finalised audit',{body:audit.code+' closed against issued report '+report.title,remarks},null,'audit.finalise')
     }
     } catch(error) { toast(error.message,'error'); return }
@@ -1524,7 +1525,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
     if (['Planned','Scheduled'].includes(audit.status) && canStart&&(!managed||audit.leadAuditorId===currentUser.id)) return {type:'start',label:'Start Fieldwork',cls:'btn-primary',desc:'Begin fieldwork and record the start in the audit history.'}
     if (audit.status === 'In Progress' && canSubmit&&(!managed||audit.leadAuditorId===currentUser.id)) return { type: 'submit', label: 'Submit for Review', cls: 'btn-primary', desc: 'Submit the completed documentation for quality review.' }
     if (audit.status === 'Under Review' && canApprove&&audit.submittedBy!==currentUser.id&&(!managed||![audit.leadAuditorId,...audit.team.map(t=>t.userId)].includes(currentUser.id))) return { type: 'approve', label: 'Approve Audit', cls: 'btn-success', desc: 'Approve the audit documentation and findings.' }
-    if (audit.status === 'Completed' && canFinalise) return { type: 'finalise', label: 'Finalise & Issue', cls: 'btn-primary', desc: 'Select the matching already-issued report and close this audit.' }
+    if (audit.status === 'Completed' && canFinalise) return { type: 'finalise', label: 'Close audit against issued report', cls: 'btn-primary', desc: 'Select the matching already-issued report and close this audit.' }
     return null
   }
   const na = nextAction()
@@ -1559,6 +1560,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
               {audit.status === 'Under Review' && 'Awaiting quality review by the Chief Audit Officer.'}
               {audit.status === 'Completed' && 'Approved by CAO. Awaiting final issue by the Director.'}
               {audit.status === 'Closed' && (audit.issuedReportId ? 'Closed against issued report. Compliance tracking continues.' : 'Legacy closure: no issued report reference recorded. Compliance tracking continues.')}
+              {audit.status==='Closed'&&<p className="small">{followUp} unresolved para(s). Compliance continues. {audit.closedAt?'Closed '+fmtDate(audit.closedAt)+' by '+(audit.closedByName||audit.closedBy):'Historical closure date not recorded.'}{audit.closureReason?' Reason: '+audit.closureReason:''}</p>}
               {audit.issuedReportId&&<button className="btn btn-secondary btn-sm mt-2" onClick={()=>navigate('/reports?report='+encodeURIComponent(audit.issuedReportId))}>View issued report · v{audit.issuedReportVersion}</button>}
               {['Planned', 'Scheduled'].includes(audit.status) && 'Audit not yet started.'}
             </div>
@@ -1597,14 +1599,14 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
       {exception&&<Modal open title="Evidence exception" onClose={()=>setException(null)} footer={<button className="btn btn-primary" disabled={!remarks.trim()} onClick={decideException}>Record exception</button>}><textarea className="textarea" placeholder="Reason / review remarks" value={remarks} onChange={e=>setRemarks(e.target.value)}/></Modal>}
       <Modal
         open={!!action} onClose={() => setAction(null)}
-        title={action === 'start' ? 'Start Fieldwork' : action === 'approve' ? 'Approve Audit' : action === 'reject' ? 'Request Changes' : action === 'finalise' ? 'Finalise & Issue' : 'Submit for Review'}
+        title={action === 'start' ? 'Start Fieldwork' : action === 'approve' ? 'Approve Audit' : action === 'reject' ? 'Request Changes' : action === 'finalise' ? 'Close audit against issued report' : 'Submit for Review'}
         sub={audit.code}
         footer={
           <>
             <button className="btn btn-secondary" onClick={() => setAction(null)}>Cancel</button>
             <button
               className={`btn ${action === 'reject' ? 'btn-danger' : 'btn-primary'}`}
-              disabled={(action === 'reject' && !remarks.trim()) || (action==='finalise'&&!issuedReportId)}
+              disabled={(action === 'reject' && !remarks.trim()) || (action==='finalise'&&(!issuedReportId||!remarks.trim()))}
               onClick={() => doAction(action)}
             >
               Confirm
@@ -1615,7 +1617,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
         {managed&&action==='reject'&&<div className="field"><label>Return only selected items</label>{[...(audit.checklist||[]).map(i=>['c:'+i.id,i.item]),...(audit.workpapers||[]).map(i=>['w:'+i.id,i.title]),['evidence','Evidence']].map(([id,label])=><label key={id} className="small"><input type="checkbox" checked={returnItems.includes(id)} onChange={e=>setReturnItems(x=>e.target.checked?[...x,id]:x.filter(k=>k!==id))}/> {label}</label>)}</div>}
         {action==='finalise' && <div className="field"><label>Issued report</label><select className="select" value={issuedReportId} onChange={e=>setIssuedReportId(e.target.value)}><option value="">Select issued report</option>{eligibleReports.map(r=><option key={r.id} value={r.id}>{r.title} · v{r.version}</option>)}</select>{!eligibleReports.length&&<p className="small muted">No matching issued snapshot. Issue a report in Reports first.</p>}</div>}
         <div className="field">
-          <label>Remarks {action === 'reject' ? <span className="req">*</span> : ''}</label>
+          <label>Remarks {['reject','finalise'].includes(action) ? <span className="req">*</span> : ''}</label>
           <textarea className="textarea wide" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Recorded in the audit trail and sent with notifications" />
         </div>
       </Modal>

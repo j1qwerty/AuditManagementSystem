@@ -110,7 +110,7 @@ export const DEMOS = {
     role(cao), ...audit(irrigation), tab('Review'), b('Approve Audit',main), remarks('Quality review complete.'), b('Confirm'),
     nav('/reports','Reports'), tab('Reports'), b('+ Generate Report',main), select('select','a12',field('Audit')), select('select','tpl2',field('Template')), input('Report title',reportClose), remarks('Final audit report for issue.'), b('Generate Draft'), close(), find(reportClose), action(reportClose,'Send for review'), remarks('Ready for independent review.'), b('Confirm'),
     role(admin), nav('/reports','Reports'), tab('Reports'), find(reportClose), action(reportClose,'Approve'), remarks('Independent review complete.'), b('Confirm'),
-    role(director), nav('/reports','Reports'), tab('Reports'), find(reportClose), action(reportClose,'Mark final'), remarks('Issued by director.'), b('Confirm'), ...audit(irrigation), tab('Review'), b('Finalise & Issue',main), sel('Issued report',reportClose), remarks('Closed against issued report.'), b('Confirm'), tab('Overview'), show('Closed','.badge',main)
+    role(director), nav('/reports','Reports'), tab('Reports'), find(reportClose), action(reportClose,'Mark final'), remarks('Issued by director.'), b('Confirm'), ...audit(irrigation), tab('Review'), b('Close audit against issued report',main), sel('Issued report',reportClose), remarks('Closed against issued report.'), b('Confirm'), tab('Overview'), show('Closed','.badge',main)
   ],
   'reports': () => [
     role(cao), nav('/reports','Reports'), tab('Templates'), c('button','Edit',card('Detailed Audit Report')), c('button[title="Move down"]',null,modal),
