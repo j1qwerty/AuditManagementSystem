@@ -1,6 +1,6 @@
 import {evidenceFileIds} from './evidenceFiles.js'
 // Account records exported from the browser are metadata, never credentials.
-const USER_FIELDS = ['id','name','email','role','designation','departmentId','district','officeName','demo','phone','status','avatarColor','joined','lastLogin']
+const USER_FIELDS = ['id','name','email','role','designation','departmentId','district','districtId','officeId','officeName','demo','phone','status','avatarColor','joined','lastLogin']
 
 export function projectUser(user) {
   return Object.fromEntries(USER_FIELDS.filter(key => Object.hasOwn(user,key) &&
@@ -113,6 +113,9 @@ export function parseWorkspaceBackup(input, storeNames) {
       for (const revision of document.versions || []) assertFile(revision.fileId,document.id)
     }
     for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {for(const fileId of evidenceFileIds(evidence))assertFile(fileId,audit.id)}
+    // New explicit office links must refer to a real unit in the selected department.
+    // Old backups with only officeName remain valid and are never auto-linked.
+    for (const user of rows.users||[]) if(user.officeId && !(rows.departments||[]).some(d=>d.id===user.departmentId&&(d.units||[]).some(u=>u.id===user.officeId))) throw new Error('Missing referenced office for '+user.id)
     // Preserve historical identities and links even if an old workspace
     // already contains deleted records; don't manufacture missing entities.
     if (rows.users?.length && !rows.users.some(user=>user.role==='admin' && user.status==='Active')) throw new Error('The backup must contain an active administrator.')

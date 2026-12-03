@@ -1,6 +1,6 @@
 // Users & Roles - user management plus an editable role-permission matrix.
 import DistrictSelect from '../../components/DistrictSelect'
-import {districtOptions,districtKey,divisionOf,DESIGNATIONS} from '../../lib/upDirectory'
+import {districtOptions,districtKey,divisionOf,districtRecord,DESIGNATIONS} from '../../lib/upDirectory'
 import { useMemo, useState } from 'react'
 import { useData } from '../../context/DataContext'
 import {
@@ -129,7 +129,7 @@ export default function Users() {
               { key: 'designation', label: 'Designation', sortable: true, render: (u) => <span className="small">{u.designation}</span> },
               { key: 'departmentId', label: 'Department', sortable: true, sort: (u) => deptName(u.departmentId), render: (u) => <span className="small">{u.departmentId ? deptName(u.departmentId) : '—'}</span> },
               { key: 'district', label: 'District', sortable: true, render: u=><div className="small">{u.district || '—'}<div className="cell-sub">{divisionOf(u.district)}</div></div> },
-              {key:'officeName',label:'Office / posting',sortable:true,render:u=><span className="small">{u.officeName||'—'}</span>},
+              {key:'officeName',label:'Office / posting',sortable:true,render:u=><div className="small">{u.officeName||'—'}{u.officeName&&<div className="cell-sub">{u.officeId?'Linked office':'Unverified posting label'}</div>}</div>},
               { key: 'status', label: 'Status', sortable: true, render: (u) => <Badge kind={u.status}>{u.status}</Badge> },
               { key: 'lastLogin', label: 'Last Login', sortable: true, sort: (u) => u.lastLogin || '', render: (u) => <span className="small nowrap">{u.lastLogin ? fmtRelative(u.lastLogin) : 'never'}</span> },
               {
@@ -249,10 +249,11 @@ function UserModal({ user, data, onClose, onSave }) {
     departmentId: user ? user.departmentId || '' : '',
     district: user?.district || '',
     officeName:user?.officeName||'',
+    officeId:user?.officeId||'',
     phone: user ? user.phone : '',
     status: user ? user.status : 'Active'
   }))
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
+  const set = (k, v) => setF(x => ({ ...x, [k]: v, ...(['departmentId','district'].includes(k)&&x[k]!==v?{officeId:''}:{}) }))
   return (
     <Modal
       open onClose={onClose} title={isNew ? 'Add User' : `Edit — ${user.name}`} size="md"
@@ -286,9 +287,9 @@ function UserModal({ user, data, onClose, onSave }) {
           </select>
         </div>
         <div className="field">
-          <label>District</label>
-          <DistrictSelect value={f.district} onChange={v=>set('district',v)} extra={data.users.map(u=>u.district)}/>
-          {divisionOf(f.district)&&<div className="muted small">Division: {divisionOf(f.district)}</div>}
+          <label htmlFor="account-district">District</label>
+          <DistrictSelect id="account-district" value={f.district} onChange={v=>set('district',v)} extra={data.users.map(u=>u.district)}/>
+          {f.district&&<div className="muted small">{districtRecord(f.district)?.verified?'Division: '+divisionOf(f.district):'Custom district (unverified)'}</div>}
         </div>
         <div className="field">
           <label>Designation</label>
@@ -296,7 +297,13 @@ function UserModal({ user, data, onClose, onSave }) {
           <datalist id="government-designations">{DESIGNATIONS.map(([name,hindi])=><option key={name} value={name}>{hindi}</option>)}</datalist>
           <div className="muted small">Designation does not change application permissions.</div>
         </div>
-        <div className="field"><label>Office / posting</label><input className="input" list="posting-offices" value={f.officeName} onChange={e=>set('officeName',e.target.value)}/><datalist id="posting-offices">{(data.departments.find(d=>d.id===f.departmentId)?.units||[]).filter(u=>!f.district||!u.district||districtKey(u.district)===districtKey(f.district)).map(u=><option key={u.id} value={u.name}/>)}</datalist>
+        <div className="field"><label htmlFor="account-office">Registered office / posting</label>
+          <select id="account-office" className="select" value={f.officeId} onChange={e=>{
+            const unit=(data.departments.find(d=>d.id===f.departmentId)?.units||[]).find(u=>u.id===e.target.value)
+            setF(old=>({...old,officeId:unit?.id||'',officeName:unit?.name||old.officeName,district:unit?.district||old.district}))
+          }}><option value="">Not linked / manual posting</option>{(data.departments.find(d=>d.id===f.departmentId)?.units||[]).filter(u=>u.id===f.officeId||((u.status||'Active')==='Active'&&(!f.district||!u.district||districtKey(u.district)===districtKey(f.district)))).map(u=><option key={u.id} value={u.id}>{u.name}{u.district?' · '+u.district:''}{u.status==='Inactive'?' (inactive)':''}</option>)}</select>
+          <label htmlFor="account-office-name">Office / posting label</label><input id="account-office-name" className="input" value={f.officeName} readOnly={!!f.officeId} onChange={e=>set('officeName',e.target.value)}/>
+          <div className="muted tiny">Manual labels are unverified and do not grant access. Choose an office explicitly to link it.</div>
         </div>
         <div className="field">
           <label>Phone</label>

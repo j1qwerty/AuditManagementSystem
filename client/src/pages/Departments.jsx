@@ -1,3 +1,5 @@
+import OfficeDirectory from '../components/OfficeDirectory'
+import {ORGANIZATION_TYPES} from '../lib/upDirectory.js'
 import DepartmentUnits from '../components/DepartmentUnits'
 // Departments - registry with full management (add / edit / deactivate /
 // delete) and a detail profile with units, audits, findings and documents.
@@ -14,6 +16,7 @@ import { requireAction, references, departmentFields } from '../lib/planningRule
 export default function Departments() {
   const { data, guardedRecord, currentUser, toast, can } = useData()
   const [statusF, setStatusF] = useState('all')
+  const [showOffices,setShowOffices]=useState(false)
   const [editing, setEditing] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
 
@@ -51,9 +54,10 @@ export default function Departments() {
       <PageHead
         title="Departments"
         sub={`${data.departments.length} departments in the audit universe`}
-        actions={can('department.manage')?<button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add Department</button>:null}
+        actions={<><button className="btn btn-secondary" onClick={()=>setShowOffices(v=>!v)}>{showOffices?'Department list':'Office directory'}</button>{can('department.manage')&&!showOffices&&<button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add Department</button>}</>}
       />
 
+      {showOffices?<OfficeDirectory departments={data.departments}/>:<>
       <div className="grid grid-4 mb-3">
         <StatCard label="All Departments" value={data.departments.length} strip="#8b53ac" onClick={() => setStatusF('all')} foot="in the audit universe" />
         <StatCard label="Active" value={data.departments.filter((d) => (d.status || 'Active') === 'Active').length} strip="#0f9d6e" onClick={() => setStatusF('Active')} foot="auditable" />
@@ -69,7 +73,7 @@ export default function Departments() {
             render: (d) => (
               <div>
                 <div className="cell-strong">{d.name}</div>
-                <div className="cell-sub">{d.code} · {d.headDesignation}</div>
+                <div className="cell-sub">{d.code} · {d.organizationType||'Unclassified'} · {d.headDesignation}</div>
               </div>
             )
           },
@@ -100,7 +104,7 @@ export default function Departments() {
         csvName="departments"
         emptyTitle="No departments"
         emptySub="Add a department to the audit universe."
-      />
+      /></>}
 
       {editing && (
         <DeptModal
@@ -125,6 +129,7 @@ function DeptModal({ dept, onClose, onSave }) {
     id: dept ? dept.id : null,
     code: dept ? dept.code : '',
     name: dept ? dept.name : '',
+    organizationType:dept?.organizationType||(dept?'Unclassified':'Department'),
     headName: dept ? dept.headName : '',
     headDesignation: dept ? dept.headDesignation : '',
     annualBudget: dept ? dept.annualBudget / 1e7 : '',
@@ -158,6 +163,7 @@ function DeptModal({ dept, onClose, onSave }) {
           <label>Code <span className="req">*</span></label>
           <input className="input" value={f.code} onChange={(e) => set('code', e.target.value)} placeholder="e.g. PWD" />
         </div>
+        <div className="field"><label htmlFor="department-kind">Organization type</label><select id="department-kind" className="select" value={f.organizationType} onChange={e=>set('organizationType',e.target.value)}>{ORGANIZATION_TYPES.map(k=><option key={k}>{k}</option>)}</select></div>
         <div className="field">
           <label>Status</label>
           <select className="select" value={f.status} onChange={(e) => set('status', e.target.value)}>

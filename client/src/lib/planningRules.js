@@ -1,3 +1,4 @@
+import {ORGANIZATION_TYPES} from './upDirectory.js'
 import { auditMode, planningContext } from './tenderRules.js'
 import {canAction} from './permissions.js'
 export function requireAction(rows,actorId,action){
@@ -42,5 +43,7 @@ export function departmentFields(form,old,rows,id){
  if(rows.departments.some(d=>d.id!==id&&String(d.code).trim().toUpperCase()===code))throw new Error('This department code already exists.')
  if(!Number.isFinite(annualBudget)||annualBudget<0)throw new Error('Budget must be finite and non-negative.')
  if(!Number.isSafeInteger(employeeCount)||employeeCount<0)throw new Error('Employee count must be a non-negative whole number.')
- return {...(old||{units:[],lastAuditDate:null}),id,code,name,headName:form.headName,headDesignation:form.headDesignation,annualBudget,employeeCount,contactEmail:form.contactEmail,contactPhone:form.contactPhone,address:form.address,city:form.city||'Lucknow',established:Number(form.established)||new Date().getFullYear(),status:form.status}
+ const organizationType=form.organizationType||old?.organizationType||'Unclassified'
+ if(!ORGANIZATION_TYPES.includes(organizationType))throw new Error('Choose a valid organization type.')
+ return {...(old||{units:[],lastAuditDate:null}),id,code,name,organizationType,headName:form.headName,headDesignation:form.headDesignation,annualBudget,employeeCount,contactEmail:form.contactEmail,contactPhone:form.contactPhone,address:form.address,city:form.city||'Lucknow',established:Number(form.established)||new Date().getFullYear(),status:form.status}
 }

@@ -1,4 +1,5 @@
-import {UP_DISTRICTS,UP_DIVISIONS,divisionOf,DESIGNATIONS} from './upDirectory.js'
+import {officeIdentity} from './officeDirectory.js'
+import {UP_DISTRICTS,UP_DIVISIONS,divisionOf,DESIGNATIONS,districtRecord} from './upDirectory.js'
 import {ROLES} from './permissions.js'
 // Synthetic fixtures; not a posting order, sanctioned cadre strength or jurisdiction register.
 export const ADDITIONAL_DEPARTMENTS=[
@@ -29,12 +30,12 @@ const last=['Sharma','Verma','Gupta','Singh','Mishra','Yadav','Tiwari','Srivasta
 export function buildUPDemoDirectory(password='demo123',now=new Date().toISOString()){
  const departments=ADDITIONAL_DEPARTMENTS.map(([id,code,name,kind])=>{
   const districts=id==='d_demo_treasury'||id==='d_demo_district'?UP_DISTRICTS:kind==='Divisional office'?Object.keys(UP_DIVISIONS).map(d=>UP_DIVISIONS[d][0]):kind==='District office'?UP_DISTRICTS.filter((_,i)=>i%5===0):['Lucknow']
-  return {id,code,name,headName:'Demo office head',headDesignation:'Head of Department',annualBudget:0,employeeCount:0,units:districts.map(d=>({id:id+'_'+slug(d),name:kind==='Treasury'?'District Treasury, '+d:kind==='District office'?name+' - '+d:kind==='Divisional office'?name+' - '+divisionOf(d):name+' - '+d,head:'Demo office head',staffCount:0,district:d,kind,status:'Active',revision:0})),contactEmail:code.toLowerCase()+'@demo.invalid',contactPhone:'',address:'Illustrative office',city:'Lucknow',established:0,lastAuditDate:null,status:'Active',demo:true}
+  return {id,code,name,organizationType:kind==='Authority / Corporation'?kind:['Directorate','Treasury'].includes(kind)?'Directorate':'Department',headName:'Demo office head',headDesignation:'Head of Department',annualBudget:0,employeeCount:0,units:districts.map(d=>({id:id+'_'+slug(d),name:kind==='Treasury'?'District Treasury, '+d:kind==='District office'?name+' - '+d:kind==='Divisional office'?name+' - '+divisionOf(d):name+' - '+d,head:'Demo office head',staffCount:0,district:d,kind,status:'Active',revision:0})).map(u=>officeIdentity({id},u)),contactEmail:code.toLowerCase()+'@demo.invalid',contactPhone:'',address:'Illustrative office',city:'Lucknow',established:0,lastAuditDate:null,status:'Active',demo:true}
  })
  const users=[]
  function add(id,designation,role,departmentId,district,officeName){
   const i=users.length
-  users.push({id:'u_up_demo_'+id,name:first[i%first.length]+' '+last[Math.floor(i/first.length)%last.length]+' (Demo)',email:id+'@demo.invalid',password,role,designation,departmentId,district,officeName,phone:'',status:'Active',avatarColor:ROLES[role].color,joined:now,lastLogin:null,demo:true})
+  users.push({id:'u_up_demo_'+id,name:first[i%first.length]+' '+last[Math.floor(i/first.length)%last.length]+' (Demo)',email:id+'@demo.invalid',password,role,designation,departmentId,district,districtId:districtRecord(district)?.id||null,officeName,phone:'',status:'Active',avatarColor:ROLES[role].color,joined:now,lastLogin:null,demo:true})
  }
  for(const [i,d] of UP_DISTRICTS.entries()){
   const key=slug(d)

@@ -1,3 +1,5 @@
+import {districtRecord} from './upDirectory.js'
+import {officeIdentity} from './officeDirectory.js'
 // Seed data for the workspace. Everything is generated relative to *today* so
 // the data always looks live (overdue items, upcoming audits, recent activity).
 // Only runs on first launch (or after a reset) - see DataContext.
@@ -963,13 +965,14 @@ export function buildAllSeedData() {
   return {
     users: [...WORKSPACE_USERS.map((u) => ({
       id: u[0], name: u[1], email: u[2], password: config.defaultPassword, role: u[3],
-      designation: u[4], departmentId: u[5], district:'Lucknow', phone: '+91 9' + String(100000000 + Math.abs(u[0].split('').reduce((s, c) => s + c.charCodeAt(0), 0)) % 899999999),
+      designation: u[4], departmentId: u[5], district:'Lucknow',districtId:districtRecord('Lucknow').id, phone: '+91 9' + String(100000000 + Math.abs(u[0].split('').reduce((s, c) => s + c.charCodeAt(0), 0)) % 899999999),
       status: 'Active', avatarColor: u[6], joined: ago(300 + (u[0].length * 40)), lastLogin: ago(1, 9, 30)
     })),...upDemo.users],
     departments: [...DEPARTMENTS.map((d) => ({
       id: d[0], code: d[1], name: d[2], headName: d[3], headDesignation: d[4],
       annualBudget: d[5], employeeCount: d[6],
-      units: d[7].map((u, i) => ({ id: `${d[0]}_u${i + 1}`, name: u[0], head: u[1], staffCount: u[2] })),
+      units: d[7].map((u, i) => officeIdentity({id:d[0]},{ id: `${d[0]}_u${i + 1}`, name: u[0], head: u[1], staffCount: u[2] })),
+      organizationType:'Unclassified',
       contactEmail: `contact.${d[1].toLowerCase()}@auditms.in`,
       contactPhone: '+91 522 ' + String(2200000 + (d[0].charCodeAt(3) * 7919) % 70000).slice(0, 5),
       address: 'Administrative Campus, Lucknow', city: 'Lucknow',
