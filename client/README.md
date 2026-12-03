@@ -8,6 +8,16 @@ Built with **React + Vite**. Clean, minimal pastel UI. No chart libraries, no UI
 
 ---
 
+## Version and branch status
+
+| Branch / version | Status |
+| --- | --- |
+| [`gap`](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Current updated application code; release baseline for `V-0.2.1`. |
+| `V-0.2.1` | Release snapshot of the current `gap` branch, including the research report (planning only). |
+| `V-0.3` | Planned development branch, to be created later from this baseline. It will implement the role, jurisdiction and audit-workflow improvements in [UP_INTERNAL_AUDIT_RESEARCH.md](https://github.com/j1qwerty/AuditManagementSystem/blob/gap/UP_INTERNAL_AUDIT_RESEARCH.md) after requirements decisions. A separate release will follow implementation and verification. |
+
+The `V-0.3` backlog is not implemented in `V-0.2.1`. This is a frontend-only, browser-local prototype, not a production-certified government system.
+
 ## Quick start
 
 ```bash
@@ -48,14 +58,15 @@ Password for every account: **demo123** (configurable, see `.env`). The sign-in 
 | --- | --- |
 | **Dashboard** | Role-aware KPIs, clickable charts and tables, deadlines, pending approvals |
 | **Audit Planning** | Annual plan with full CRUD, quarterly calendar, department risk scoring, resource workload |
-| **Audit Workspace** | 8 tabs — Overview, Checklist (template library + custom), Evidence (upload/preview/versions), Findings, Observations, Work Papers, Review (with remarks), Discussion |
+| **Audit Workspace** | 8 tabs — Overview, Checklist (template library + custom), Evidence (multiple attachments, preview, download, reupload, location and versions), Findings, Observations, Work Papers, Review (with remarks), Discussion |
 | **Compliance Tracking** | Reminders & level 1–4 escalations — mandatory remarks, role-based recipient selection (audit team, coordinator, roles above/same/below), automatic system reminders & auto-escalation for overdue items, full communication log with role/team-based visibility |
 | **Analytics & Risk** | Trends & projection, risk heatmap, department benchmarking, flagged payment review |
-| **Reports** | Template designer (sections, colours, cover/TOC), draft → review → approve → final workflow, PDF/Word/CSV export |
+| **Reports** | Template designer (sections, colours, cover/TOC), draft → review → approve → final workflow, PDF/Word/Excel export |
 | **Teams** | Reusable teams with lead + members, active/inactive, loadable into planning |
 | **Documents** | Version control, inline preview (PDF/image/text/CSV/Word), sharing with notifications |
 | **Messages** | Direct + group conversations with search and role/department filters |
-| **Users & Roles** | User CRUD + an **editable permission matrix** per role |
+| **Notices** | Official broadcasts, immediate or scheduled local delivery, role/department/district/designation/office filters and read tracking |
+| **Users & Roles** | User CRUD, editable permission matrix, 75-district directory, manual district entry and additive statewide demo data |
 | **Activity Log** | Every tracked action, reminders & escalations communication log, login history with IP, browser and device |
 | **Project Guide** | Per-page/section/tab reference + 13 workflow documents (short intro, roles, duration, typed steps with tips, printable) |
 

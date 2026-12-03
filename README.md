@@ -1,0 +1,36 @@
+# Audit Management System
+
+A React and Vite frontend prototype for audit planning, execution, evidence, findings, compliance, reporting, notices and analytics. Data is stored in the browser using IndexedDB and localStorage.
+
+## Version and branch status
+
+| Branch / version | Status |
+| --- | --- |
+| [`gap`](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Current updated application code; release baseline for `V-0.2.1`. |
+| `V-0.2.1` | Release snapshot of the current `gap` branch, including the research report (planning only). |
+| `V-0.3` | Planned development branch, to be created later from this baseline. It will implement the role, jurisdiction and audit-workflow improvements in [UP_INTERNAL_AUDIT_RESEARCH.md](https://github.com/j1qwerty/AuditManagementSystem/blob/gap/UP_INTERNAL_AUDIT_RESEARCH.md) after requirements decisions. A separate release will follow implementation and verification. |
+
+The `V-0.3` backlog is not implemented in `V-0.2.1`. This is a frontend-only, browser-local prototype, not a production-certified government system.
+
+## Run the current application
+
+```bash
+git clone --branch gap https://github.com/j1qwerty/AuditManagementSystem.git
+cd AuditManagementSystem/client
+npm ci
+npm run dev
+```
+
+For a fixed release snapshot, check out the `V-0.2.1` tag instead of the moving branch.
+
+## Documentation
+
+- [Application README](client/README.md): setup, demo accounts and modules.
+- [UP internal audit research and V-0.3 implementation backlog](UP_INTERNAL_AUDIT_RESEARCH.md): proposed roles, permissions, jurisdiction, workflows and acceptance tests.
+- [Project gap report](PROJECT_GAP_REPORT.md): earlier improvement backlog.
+- [Tender requirements](TENDER_REQUIREMENTS.md): prototype coverage and production boundaries.
+- [Releases](https://github.com/j1qwerty/AuditManagementSystem/releases).
+
+## Verification
+
+From the repository root, run `npm test` and `npm --prefix client run build`. See [GitHub Actions](https://github.com/j1qwerty/AuditManagementSystem/actions) for browser and build verification. The release does not certify statutory compliance or production readiness.
