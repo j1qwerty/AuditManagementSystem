@@ -172,7 +172,7 @@ try {
  await extra.waitFor({state:'detached'})
  assert.equal((await record()).attachments.length,2)
  assert.equal((await record()).attachments[1].fileId,secondId)
- assert.equal(await get(admin,'files',extraId),undefined)
+ assert.equal(await get(admin,'files',extraId),null)
  await route(admin,'/documents')
  await button(admin,'+ Upload Document').click()
  await modal(admin).locator('input[type=file]').setInputFiles({name:'tender-test-document.txt',mimeType:'text/plain',buffer:Buffer.from('Tender document')})
