@@ -94,6 +94,7 @@ try{
  await btn(admin,'Register constitution').click()
  await admin.getByRole('heading',{name:'E05 serious committee',exact:true}).waitFor()
  await Promise.all([chair.reload(),secretary.reload(),outsider.reload()])
+ await Promise.all([chair.goto(url+'/#/committees'),secretary.goto(url+'/#/committees'),outsider.goto(url+'/#/committees')])
  const serious=p=>p.locator('section').filter({has:p.getByRole('heading',{name:'E05 serious committee',exact:true})}).first()
  const seriousBtn=(p,name)=>serious(p).getByRole('button',{name,exact:true})
  await seriousBtn(secretary,'+ Schedule meeting').click()
