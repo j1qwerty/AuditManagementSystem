@@ -62,6 +62,7 @@ export const MODULES = {
   complianceLog: ROLE_ORDER,
   notices: ROLE_ORDER,
   committees: ROLE_ORDER,
+  inbox: ROLE_ORDER,
   returns: ['admin','director','cao','senior'],
   analytics: ['admin', 'director', 'cao', 'senior'],
   reports: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
@@ -79,6 +80,8 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
+  'correspondence.issue':{label:'Dispatch official office correspondence',roles:[]},
+  'correspondence.receive':{label:'Receive official office correspondence',roles:[]},
   'notice.compose':{label:'Compose official notices',roles:[]},
   'notice.issue':{label:'Issue official notices',roles:[]},
   'notice.schedule':{label:'Schedule and revise notices',roles:[]},
@@ -130,6 +133,7 @@ export const ACTIONS = {
 }
 
 export const ACTION_GROUPS = [
+  {group:'Office correspondence',keys:['correspondence.issue','correspondence.receive']},
   {group:'Notices',keys:['notice.compose','notice.issue','notice.schedule','notice.cancel','notice.statewide']},
   {group:'Returns',keys:['returns.period.manage','returns.prepare','returns.review','returns.consolidate','returns.state.forward','returns.directive.manage','returns.directive.respond']},
   {group:'Committees',keys:['committee.constitute','committee.participate']},
@@ -168,7 +172,7 @@ export const ROUTE_MODULES = Object.freeze({
   '/dashboard':'dashboard', '/departments':'departments', '/planning':'planning',
   '/audits':'audits', '/findings':'findings', '/compliance':'complianceLog',
   '/analytics':'analytics', '/reports':'reports', '/documents':'documents',
-  '/returns':'returns', '/committees':'committees', '/notices':'notices', '/messages':'messages', '/teams':'teams', '/users':'users',
+  '/inbox':'inbox', '/returns':'returns', '/committees':'committees', '/notices':'notices', '/messages':'messages', '/teams':'teams', '/users':'users',
   '/activity':'activity', '/settings':'settings', '/profile':'profile', '/guide':'guide'
 })
 export function moduleForPath(path) {

@@ -9,7 +9,7 @@ import {assertAuditParent} from '../lib/commandRules.js'
 import { RecoveryPanel } from '../components/ParaFollowup'
 import { FINDING_CATEGORIES } from '../lib/tenderRules.js'
 // Findings registry - all findings across audits with full lifecycle actions.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { navigate, getQuery } from '../lib/router'
 import { appendFindingResponse, transitionFinding } from '../lib/findings.js'
@@ -29,6 +29,7 @@ export default function Findings() {
   const [catF, setCatF] = useState('all')
   const [partF,setPartF]=useState('all'),[sourceF,setSourceF]=useState('all'),[fyF,setFyF]=useState('all'),[officeF,setOfficeF]=useState('all'),[ageF,setAgeF]=useState('all')
   const [view, setView] = useState(null)
+  useEffect(()=>{const id=getQuery().get('finding');if(id){const f=data.findings.find(x=>x.id===id);if(f)setView(f)}},[data.findings])
   const [response, setResponse] = useState('')
   const [respondOpen, setRespondOpen] = useState(false)
   const [remarks, setRemarks] = useState('')

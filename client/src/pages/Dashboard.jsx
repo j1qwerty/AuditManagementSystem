@@ -1,3 +1,4 @@
+import {taskInbox} from '../lib/taskInbox.js'
 import OfficialMetrics from '../components/OfficialMetrics.jsx'
 import { canRoute, canModule } from '../lib/permissions'
 // Dashboard: role-aware overview with clickable KPIs, charts and tables.
@@ -126,6 +127,7 @@ export default function Dashboard() {
         </>}
       />
 
+      <div className="card card-pad mb-3"><div className="flex-between"><h3>My pending work</h3><button className="btn btn-primary" onClick={()=>navigate('/inbox')}>Open work inbox</button></div><p>{taskInbox(data,currentUser).length} actionable tasks · {taskInbox(data,currentUser).filter(t=>t.overdue).length} overdue</p></div>
       <OfficialMetrics/>
       {/* ---------------- KPI cards ---------------- */}
       <div className="grid grid-5 mb-3">

@@ -1,3 +1,4 @@
+import {correspondenceVisible,correspondenceOptions} from './correspondenceRules.js'
 import {officialRecipients,referralProjection} from './officialCommunicationRules.js'
 import {dispositionProjection} from './dispositionRules.js'
 import {committeeProjection} from './committeeRules.js'
@@ -100,6 +101,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
   if(link.startsWith('/department/'))return departmentsById.has(link.split(/[/?]/)[2])
   if(link.startsWith('/findings?referral='))return (data.incomingReferrals||[]).some(x=>x.id===new URLSearchParams(link.split('?')[1]).get('referral'))
   if(link==='/committees')return committeeProjection(data,user).committeeMeetings.some(m=>n.id.startsWith(m.id+':')&&m.invited.some(i=>i.userId===user.id&&i.appointmentId===user.appointment?.id))
+  if(link.startsWith('/inbox?letter='))return list(data.correspondence).some(x=>x.id===new URLSearchParams(link.split('?')[1]).get('letter')&&correspondenceVisible(x,user,data))
   if(link.startsWith('/notices/'))return notices.some(x=>x.id===link.split(/[/?]/)[2])
   if(link.startsWith('/reports?'))return reportIds.has(new URLSearchParams(link.split('?')[1]).get('report'))
   return link==='/messages'||link==='/profile'
@@ -119,7 +121,7 @@ export function visibleWorkspace(data,user){
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
  const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n)).map(n=>noticeProjection(n,actor))
- data={...data,noticeRecipientOptions:eligibleNoticeRecipients(actor,data)}
+ data={...data,correspondence:list(data.correspondence).filter(c=>correspondenceVisible(c,actor,data)),correspondenceOptions:correspondenceOptions(data,actor),noticeRecipientOptions:eligibleNoticeRecipients(actor,data)}
  if(actor.appointmentMode==='Reviewed')return projectAudience(reviewedWorkspace(data,actor,messages,documents,notices),actor)
  if(actor.role!=='coordinator')return projectAudience({...data,messages,documents,notices},actor)
  const own=rows=>rowsOwn(rows,r=>inDepartmentScope(actor,r))
