@@ -20,3 +20,12 @@ test('F06 unverified, scoped independent review, frozen exact source version',()
  assert.equal(report.findings[0].ruleReferenceSnapshot.number,'GO-1')
  assert.equal(referenceVisible({...current,status:'Superseded'},reviewer,rows,now),true)
 })
+
+test('F06 approved department source visible to authorized office, not outsiders or drafts',()=>{
+ const office={...user('office'),appointments:[{...user('office').appointments[0],scopeKind:'office',scopeId:'o',departmentId:'d'}]}
+ const workspace={...rows,departments:[{id:'d',units:[{id:'o'}]},{id:'other',units:[]}]}
+ const rule={id:'rule',departmentId:'d',status:'Current',authorId:author.id}
+ assert.equal(referenceVisible(rule,office,workspace,now),true)
+ assert.equal(referenceVisible({...rule,status:'Unverified'},office,workspace,now),false)
+ assert.equal(referenceVisible(rule,outsider,workspace,now),false)
+})

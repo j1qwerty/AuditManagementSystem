@@ -8,7 +8,10 @@ const authority=(u,action,record,rows,now)=>u?.appointmentMode==='Reviewed'&&!!s
 export function referenceVisible(rule,u,rows,now=Date.now()){
  if(!u||u.status!=='Active')return false
  if(rule.status==='Unverified'||rule.status==='Submitted'||rule.status==='Returned')return rule.authorId===u.id||authority(u,'reference.review',rule,rows,now)
- return rule.departmentId?canAccess(u,'view',rule,rows,now):true
+ if(!rule.departmentId)return true
+ // A reviewed departmental rule is applicable to every authorized office/audit in that department.
+ // Draft and review authority remain department-wide; this only extends approved reference reading.
+ return canAccess(u,'view',rule,rows,now)||list(rows.departments).filter(d=>d.id===rule.departmentId).some(d=>list(d.units).some(unit=>canAccess(u,'view',{departmentId:d.id,unitId:unit.id},rows,now)))||list(rows.audits).some(a=>a.departmentId===rule.departmentId&&canAccess(u,'view',a,rows,now))
 }
 export function referenceCommand(old,cmd,rows,actor,now=Date.now()){
  const at=new Date(now).toISOString(),reason=clean(cmd.reason)
