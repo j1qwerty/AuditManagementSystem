@@ -79,6 +79,11 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
+  'notice.compose':{label:'Compose official notices',roles:[]},
+  'notice.issue':{label:'Issue official notices',roles:[]},
+  'notice.schedule':{label:'Schedule and revise notices',roles:[]},
+  'notice.cancel':{label:'Cancel scheduled notices',roles:[]},
+  'notice.statewide':{label:'Select statewide notice recipients',roles:[]},
   'returns.consolidate': {label:'Prepare statewide Directorate consolidation',roles:[]},
   'returns.state.forward': {label:'Record State Internal Auditor forwarding',roles:[]},
   'returns.directive.manage': {label:'Register and review state committee directives',roles:[]},
@@ -125,6 +130,7 @@ export const ACTIONS = {
 }
 
 export const ACTION_GROUPS = [
+  {group:'Notices',keys:['notice.compose','notice.issue','notice.schedule','notice.cancel','notice.statewide']},
   {group:'Returns',keys:['returns.period.manage','returns.prepare','returns.review','returns.consolidate','returns.state.forward','returns.directive.manage','returns.directive.respond']},
   {group:'Committees',keys:['committee.constitute','committee.participate']},
   { group: 'Audits', keys: ['audit.create', 'audit.edit', 'audit.execute', 'audit.submitReview', 'audit.approve', 'audit.finalise'] },

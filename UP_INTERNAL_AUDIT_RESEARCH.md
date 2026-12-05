@@ -569,3 +569,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 
 ### UP-F03 implementation candidate (5 December 2026)
 - F01 frontend CI passed. Added dated official cohort selectors, scope/FY/geography/part/source filters, matching inline drilldown and CSV, distinct issue and fieldwork/closure, disposition, independently verified replies and recovery as-of; frozen denominator N/A; legacy unknown counts. Corrected return issue deduplication and approved programme amendments. Existing risk indicators advisory, no new unapproved formula. Full governed formula/role task refinements and candidate CI pending.
+
+- F04 candidate: reviewed notice compose/issue/schedule/cancel/statewide grants, recipient snapshot and live eligibility revalidation, schedule revision, immutable sent notice with linked corrections, explicit acknowledgment distinct from open/read, recipient-only projection. Legacy demo issuer behavior retained. Unit tests and CI verification pending.

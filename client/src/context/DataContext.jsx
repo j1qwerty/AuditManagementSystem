@@ -20,7 +20,7 @@ import ls from '../lib/storage'
 import config from '../lib/config'
 import {visibleWorkspace,mergeReader,SCOPED_STORES,scopedStores,guardScopeWrite} from '../lib/scopeRules'
 import {validateAttachment} from '../lib/documentRules'
-import { prepareNotice, deliverNotice, cancelNotice, noticeVisible } from '../lib/noticeRules'
+import { prepareNotice, deliverNotice, cancelNotice, noticeVisible, editNotice, acknowledgeNotice } from '../lib/noticeRules'
 import {buildUPDemoDirectory,planUPDemoAdditions} from '../lib/upDemoDirectory'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
@@ -383,22 +383,26 @@ export function DataProvider({ children }) {
   // Broadcasts and their notifications are committed atomically. A deterministic
   // notification ID plus the scheduled status prevents duplicate delivery across tabs.
   const noticeMutation=useCallback(async(id,operation,input)=>{
-    const result=await idb.guardedMutation('notices',id,['users','notifications','activity'],(old,rows,write)=>{
+    const result=await idb.guardedMutation('notices',id,['users','notifications','activity','rolePermissions','departments','audits'],(old,rows,write)=>{
       const actor=rows.users.find(u=>u.id===currentUser?.id&&u.status==='Active')
       const now=Date.now(), timestamp=new Date(now).toISOString()
       let next=old, plan=null, action=''
       if(operation==='create'){
         if(old||!actor)throw new Error('Notice cannot be created.')
         next=prepareNotice(rows,actor.id,input,id,now)
-        if(!next.scheduledAt){plan=deliverNotice(next,rows.users,now);next=plan.notice}
+        if(!next.scheduledAt){plan=deliverNotice(next,rows,now);next=plan.notice}
         action=next.status==='Sent'?'Broadcast notice':'Scheduled notice'
       }else if(operation==='deliver'){
         if(!actor||!old)return old
-        plan=deliverNotice(old,rows.users,now)
+        plan=deliverNotice(old,rows,now)
         if(!plan)return old
         next=plan.notice;action=next.status==='Sent'?'Broadcast scheduled notice':'Cancelled scheduled notice'
       }else if(operation==='cancel'){
-        next=cancelNotice(old,actor,now);action='Cancelled notice'
+        next=cancelNotice(old,actor,now,rows,input?.revision);action='Cancelled notice'
+      }else if(operation==='edit'){
+        next=editNotice(old,rows,actor,input,now);action='Revised scheduled notice'
+      }else if(operation==='acknowledge'){
+        next=acknowledgeNotice(old,actor,now);action='Acknowledged official notice'
       }else if(operation==='read'){
         if(!actor||!old||!noticeVisible(actor,old)||old.status!=='Sent'||!old.recipientIds.includes(actor.id))return old
         next={...old,readBy:[...new Set([...(old.readBy||[]),actor.id])]}
@@ -406,7 +410,7 @@ export function DataProvider({ children }) {
         if(n)write('notifications',{...n,readBy:[...new Set([...(n.readBy||[]),actor.id])]})
       }
       if(plan)plan.notifications.forEach(n=>write('notifications',n))
-      if(action)write('activity',{id:uid('act'),userId:next.senderId,userName:next.senderName,action,entityType:'notices',entityId:id,details:next.title+' ('+next.recipientIds.length+' recipients)',remarks:'',timestamp,location:'Local browser',ip:''})
+      if(action)write('activity',{id:uid('act'),userId:operation==='deliver'?next.senderId:actor?.id,userName:operation==='deliver'?next.senderName:actor?.name,action,entityType:'notices',entityId:id,details:next.title+' ('+next.recipientIds.length+' recipients)',remarks:'',timestamp,location:'Local browser',ip:''})
       return next
     })
     const names=['notices','notifications','activity']

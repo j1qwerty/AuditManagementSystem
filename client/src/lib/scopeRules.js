@@ -2,7 +2,7 @@ import {officialRecipients,referralProjection} from './officialCommunicationRule
 import {dispositionProjection} from './dispositionRules.js'
 import {committeeProjection} from './committeeRules.js'
 import {projectAudience,publicUser} from './audienceRules.js'
-import {noticeVisible} from './noticeRules.js'
+import {noticeVisible,noticeProjection,eligibleNoticeRecipients} from './noticeRules.js'
 import {documentAccess} from './documentRules.js'
 import {canAction,activeRole} from './permissions.js'
 import {resolveActor,selectedAppointment} from './appointmentRules.js'
@@ -118,7 +118,8 @@ export function visibleWorkspace(data,user){
  data={...data,returnConsolidations:actor.appointment?.scopeKind==='state'&&actor.appointment?.scopeId==='UP'?list(data.returnConsolidations).filter(x=>x.status!=='Draft'||x.ownerId===actor.id):[],returnDirectives:list(data.returnDirectives).filter(x=>actor.appointment?.scopeKind==='state'&&actor.appointment?.scopeId==='UP'||x.ownerId===actor.id&&actor.appointment?.id===x.ownerAppointmentId&&canAccess(actor,'view',x,data)),departmentReturns:list(data.departmentReturns).filter(x=>actor.role!=='coordinator'&&actor.role!=='junior'&&(actor.role==='admin'||canAccess(actor,'view',x,data))&&(x.status!=='Draft'&&x.status!=='Returned'||x.ownerId===actor.id||actor.role==='admin')),...referralProjection(data,actor),paraDispositionOptions:dispositionProjection(data,actor),officialRecipientOptions:list(data.findings).filter(f=>f.lifecycleVersion===1&&canAccess(actor,'view',f,data)&&actor.role!=='coordinator').map(f=>({id:f.id,recipients:officialRecipients(f,data)})),...committeeProjection(data,actor)}
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
- const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n))
+ const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n)).map(n=>noticeProjection(n,actor))
+ data={...data,noticeRecipientOptions:eligibleNoticeRecipients(actor,data)}
  if(actor.appointmentMode==='Reviewed')return projectAudience(reviewedWorkspace(data,actor,messages,documents,notices),actor)
  if(actor.role!=='coordinator')return projectAudience({...data,messages,documents,notices},actor)
  const own=rows=>rowsOwn(rows,r=>inDepartmentScope(actor,r))
