@@ -83,7 +83,7 @@ const ARRAY_FIELDS = {
   recordRequests:['items','recipientIds','history'],
   audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
   departments:['units','systemStudies'],documents:['versions','sharedWith','tags'],
-  findings:['responses','recoveries'],observations:['history','departmentResponses'],templates:['sections'],
+  findings:['responses','recoveries','dispositionHistory','authorityHistory','reopenHistory'],observations:['history','departmentResponses'],templates:['sections'],
   teams:['memberIds'],messages:['to','readBy'],notifications:['readBy'],notices:['recipientIds','readBy'],rolePermissions:['actions']
 }
 const REQUIRED_STRINGS = {

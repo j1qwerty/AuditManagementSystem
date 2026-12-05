@@ -547,3 +547,7 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 - E02b candidate: same response/extension/verification panel in finding register, audit finding and linked corrective-action views; local attachment previews/downloads; legacy observation commands reject direct mutation of managed linked paras. Checks pending.
 
 - E03 candidate: integer-paise confirmed recoverable assessment separate from involvement/savings, receipt allocation against a common reference/head/date total across paras, required attachment, independent verification/rejection, adjustment order and append-only reversal; no automatic disposal. Legacy recoveries retained. Unit/cumulative checks pending.
+
+
+### UP-E06 implementation candidate (5 December 2026)
+- Added explicit opt-in scoped reviewed appointment permissions, exact issued report/confirmed departmental minutes validation, independent compliant reply and cleared recovery gates, separate legal authority request/independent decision, disposal history and independent reopening. Findings objection bank calculates dated flows by department and part; legacy closures excluded. Unit tests cover wrong scope, stale decision, recovery, reopening and legal authority. Candidate CI and manual acceptance pending.

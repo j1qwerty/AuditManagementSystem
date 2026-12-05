@@ -1,3 +1,5 @@
+import ParaDisposition from '../components/ParaDisposition.jsx'
+import ObjectionRegister from '../components/ObjectionRegister.jsx'
 import ParaReply from '../components/ParaReply.jsx'
 import ParaClassification from '../components/ParaClassification.jsx'
 import {partOf,managedPara,PARTS} from '../lib/officialParaRules.js'
@@ -14,7 +16,7 @@ import { CommsActionModal, CommsHistory } from '../components/comms'
 import { fmtDate, fmtDateTime, fmtINR, daysFromNow } from '../lib/utils'
 
 const CATEGORIES = FINDING_CATEGORIES
-const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed']
+const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed', 'Disposed']
 
 export default function Findings() {
   const { data, guardedRecord, commitCommunication, currentUser, can, toast } = useData()
@@ -39,8 +41,8 @@ export default function Findings() {
         .filter((f) => sevF === 'all' || f.severity === sevF)
         .filter((f) => {
           if (statusF === 'all') return true
-          if (statusF === '__open') return !['Resolved', 'Closed'].includes(f.status)
-          if (statusF === '__overdue') return !['Resolved', 'Closed'].includes(f.status) && daysFromNow(f.dueDate) < 0
+          if (statusF === '__open') return !['Resolved', 'Closed','Disposed'].includes(f.status)
+          if (statusF === '__overdue') return !['Resolved', 'Closed','Disposed'].includes(f.status) && daysFromNow(f.dueDate) < 0
           if (statusF === 'Resolved+Closed') return f.status === 'Resolved' || f.status === 'Closed'
           return f.status === statusF
         })
@@ -55,9 +57,9 @@ export default function Findings() {
   )
 
   const counts = useMemo(() => ({
-    open: data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).length,
-    critical: data.findings.filter((f) => f.severity === 'Critical' && !['Resolved', 'Closed'].includes(f.status)).length,
-    overdue: data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status) && daysFromNow(f.dueDate) < 0).length,
+    open: data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length,
+    critical: data.findings.filter((f) => f.severity === 'Critical' && !['Resolved', 'Closed','Disposed'].includes(f.status)).length,
+    overdue: data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status) && daysFromNow(f.dueDate) < 0).length,
     resolved: data.findings.filter((f) => ['Resolved', 'Closed'].includes(f.status)).length
   }), [data.findings])
 
@@ -103,6 +105,7 @@ export default function Findings() {
       </div>
 
       <div className="flex wrap mb-2" style={{gap:8}}>{PARTS.map(p=><button key={p} className="btn btn-secondary btn-sm" onClick={()=>setPartF(partF===p?'all':p)}>{p}: {data.findings.filter(f=>partOf(f)===p).length}</button>)}</div>
+      <ObjectionRegister/>
       <DataTable
         rows={rows}
         columns={[
@@ -125,7 +128,7 @@ export default function Findings() {
             render: (f) => (
               <span className="nowrap small">
                 {fmtDate(f.dueDate)}
-                {daysFromNow(f.dueDate) < 0 && !['Resolved', 'Closed'].includes(f.status) && <span className="badge danger" style={{ marginLeft: 5 }}>late</span>}
+                {daysFromNow(f.dueDate) < 0 && !['Resolved', 'Closed','Disposed'].includes(f.status) && <span className="badge danger" style={{ marginLeft: 5 }}>late</span>}
               </span>
             )
           },
@@ -137,7 +140,7 @@ export default function Findings() {
             key: '__actions', label: '', render: (f) => (
               <div className="row-actions">
                 <button className="btn-icon" title="View details" onClick={() => setView(f)}>👁</button>
-                {can('reminders.send') && !['Resolved', 'Closed'].includes(f.status) && (
+                {can('reminders.send') && !['Resolved', 'Closed','Disposed'].includes(f.status) && (
                   <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindF(f)}>🔔</button>
                 )}
                 <button className="btn-icon" title="Open audit" onClick={() => navigate(`/audit/${f.auditId}`)}>↗</button>
@@ -179,7 +182,7 @@ export default function Findings() {
               <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</div></div>
             </div>
             {(view.paraReference||view.ruleReference||view.recommendation)&&<div className="card-pad"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
-            <ParaClassification id={view.id}/><ParaReply id={view.id}/><RecoveryPanel key={view.id} id={view.id}/>
+            <ParaClassification id={view.id}/><ParaReply id={view.id}/><RecoveryPanel key={view.id} id={view.id}/><ParaDisposition key={'disp-'+view.id} id={view.id}/>
             <SectionTitle>Responses & History</SectionTitle>
             <div className="timeline">
               {(view.responses || []).length === 0 && <div className="muted small mb-2">No responses yet.</div>}
@@ -201,13 +204,13 @@ export default function Findings() {
             </div>
 
             <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {can('reminders.send') && !['Resolved', 'Closed'].includes(view.status) && (
+              {can('reminders.send') && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <button className="btn btn-secondary" onClick={() => setRemindF(view)}>🔔 Send Reminder</button>
               )}
-              {can('finding.respond') && !managedPara(view) && !['Resolved', 'Closed'].includes(view.status) && (
+              {can('finding.respond') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <button className="btn btn-primary" onClick={() => { setRespondOpen(true); setResponse('') }}>Submit Department Response</button>
               )}
-              {can('finding.close') && !managedPara(view) && !['Resolved', 'Closed'].includes(view.status) && (
+              {can('finding.close') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <>
                   <button className="btn btn-secondary" onClick={() => setStatusChange({ finding: view, newStatus: 'Under Review' })}>Mark Under Review</button>
                   <button className="btn btn-success" onClick={() => setStatusChange({ finding: view, newStatus: 'Resolved' })}>Mark Resolved</button>

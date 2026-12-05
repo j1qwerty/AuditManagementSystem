@@ -1,3 +1,4 @@
+import ParaDisposition from '../components/ParaDisposition.jsx'
 import ParaReply from '../components/ParaReply.jsx'
 import {closureCommand} from '../lib/closureRules.js'
 import ParaClassification from '../components/ParaClassification.jsx'
@@ -236,7 +237,7 @@ function Overview({ audit, progress, dept, data, onGoto, canManage, mutate, toas
     void leadChanged
   }
 
-  const openFindings = data.findings.filter((f) => f.auditId === audit.id && !['Resolved', 'Closed'].includes(f.status))
+  const openFindings = data.findings.filter((f) => f.auditId === audit.id && !['Resolved', 'Closed','Disposed'].includes(f.status))
   const openObs = data.observations.filter((o) => o.auditId === audit.id && o.status !== 'Resolved')
   const doneChecklist = (audit.checklist || []).filter((c) => ['Completed', 'N/A'].includes(c.status)).length
 
@@ -930,7 +931,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
           { key: 'amount', label: 'Amount', num: true, sortable: true, sort: (f) => f.amountInvolved, render: (f) => f.amountInvolved ? fmtINR(f.amountInvolved) : '—' },
           {
             key: 'due', label: 'Due', sortable: true, sort: (f) => f.dueDate,
-            render: (f) => <span className="nowrap">{fmtDate(f.dueDate)}{daysFromNow(f.dueDate) < 0 && !['Resolved', 'Closed'].includes(f.status) && <span className="badge danger" style={{ marginLeft: 5 }}>late</span>}</span>
+            render: (f) => <span className="nowrap">{fmtDate(f.dueDate)}{daysFromNow(f.dueDate) < 0 && !['Resolved', 'Closed','Disposed'].includes(f.status) && <span className="badge danger" style={{ marginLeft: 5 }}>late</span>}</span>
           },
           {
             key: '__actions', label: '', render: (f) => (
@@ -938,7 +939,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
                 <button className="btn-icon" title="View details" onClick={() => setViewF(f)}>👁</button>
                 {canCreate && (!managedPara(f)||!f.issuedAt&&f.classificationState!=='Classified'&&f.raisedBy===currentUser.id) && <button className="btn-icon" title="Edit" onClick={() => setEditF(f)}>✎</button>}
                 {canRespond && !managedPara(f) && !['Resolved','Closed'].includes(f.status) && <button className="btn-icon" title="Respond" onClick={() => { setRespondF(f); setResponse('') }}>↩</button>}
-                {canClose && !managedPara(f) && !['Resolved', 'Closed'].includes(f.status) && (
+                {canClose && !managedPara(f) && !['Resolved', 'Closed','Disposed'].includes(f.status) && (
                   <>
                     <button className="btn-icon" title="Mark resolved" onClick={() => requestStatus(f, 'Resolved')}>✓</button>
                   </>
@@ -973,7 +974,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div><span className="muted tiny">DEPARTMENT</span><div className="small bold">{(data.departments.find((d) => d.id === viewF.departmentId) || {}).name || '—'}</div></div>
             </div>
             {(viewF.paraReference||viewF.ruleReference||viewF.recommendation)&&<KV rows={ [['Para reference',viewF.paraReference||'—'],['Rule / evidence',viewF.ruleReference||'—'],['Recommendation',viewF.recommendation||'—']] }/>}
-            <ParaClassification id={viewF.id}/><ParaReply id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/>
+            <ParaClassification id={viewF.id}/><ParaReply id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/><ParaDisposition key={'disp-'+viewF.id} id={viewF.id}/>
             <SectionTitle>Department Responses & Action History</SectionTitle>
             {(viewF.responses || []).length === 0 && <div className="muted small">No responses yet.</div>}
             <div className="timeline">
@@ -986,7 +987,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
                 </div>
               ))}
             </div>
-            {canClose && !managedPara(viewF) && !['Resolved', 'Closed'].includes(viewF.status) && (
+            {canClose && !managedPara(viewF) && !['Resolved', 'Closed','Disposed'].includes(viewF.status) && (
               <div className="flex mt-3" style={{ gap: 8 }}>
                 <button className="btn btn-secondary" onClick={() => { const f = viewF; setViewF(null); requestStatus(f, 'Under Review') }}>Mark Under Review</button>
                 <button className="btn btn-success" onClick={() => { const f = viewF; setViewF(null); requestStatus(f, 'Resolved') }}>Mark Resolved</button>
