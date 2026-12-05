@@ -1,3 +1,4 @@
+import RuleLink from '../components/RuleLink.jsx'
 import ReferralPanel from '../components/ReferralPanel.jsx'
 import OfficialFollowup from '../components/OfficialFollowup.jsx'
 import ParaDisposition from '../components/ParaDisposition.jsx'
@@ -509,7 +510,7 @@ function ChecklistTab({ audit, canEdit, canApprove, data, mutate, toast, current
                 <span style={{ fontWeight: 600, color: 'var(--text)' }}>{c.item}</span>
               </div>
               {c.notes && <div className="muted small mt-1">{c.notes}</div>}
-              {c.assignedTo&&<div className="muted tiny mt-1">Assigned to {c.assignedName||c.assignedTo}{!teamMembers.some(u=>u.id===c.assignedTo)&&' (former / inactive member)'}</div>}
+              <RuleLink auditId={audit.id} itemId={c.id}/>{c.assignedTo&&<div className="muted tiny mt-1">Assigned to {c.assignedName||c.assignedTo}{!teamMembers.some(u=>u.id===c.assignedTo)&&' (former / inactive member)'}</div>}
                {c.completedBy && <div className="muted tiny mt-1">Completed by {c.completedBy} · {fmtRelative(c.completedAt)}</div>}{managed&&<div className="small muted">Due {fmtDate(c.dueDate)} · Quality {c.qualityStatus||'Not submitted'}{c.reviewRemarks?' · '+c.reviewRemarks:''}</div>}
             </div>
             <div className="flex" style={{ gap: 6, flexShrink: 0 }}>

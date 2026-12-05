@@ -79,7 +79,7 @@ function decodeFile(file) {
   return {id:file.id,name:file.name,blob:new Blob([bytes],{type:file.type})}
 }
 const ARRAY_FIELDS = {
-  correspondence:['history','attachments'],returnPeriods:['history'],departmentReturns:['history'],returnConsolidations:['history'],returnDirectives:['history'],
+  ruleReferences:['history'],correspondence:['history','attachments'],returnPeriods:['history'],departmentReturns:['history'],returnConsolidations:['history'],returnDirectives:['history'],
   committees:['members'],committeeMeetings:['invited','conflicts','agendaVersions','minutesVersions','attendance','decisions'],
   recordRequests:['items','recipientIds','history'],
   audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
@@ -104,7 +104,7 @@ export function parseWorkspaceBackup(input, storeNames) {
   const names = versioned ? storeNames : storeNames.filter(name => name !== 'files' && Object.hasOwn(source,name))
   if (!names.length) throw new Error('No recognized workspace collections were found.')
   for (const name of names) {
-    const records = ['notices','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests','committees','committeeMeetings','returnPeriods','departmentReturns','returnConsolidations','returnDirectives','correspondence'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
+    const records = ['notices','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests','committees','committeeMeetings','returnPeriods','departmentReturns','returnConsolidations','returnDirectives','correspondence','ruleReferences'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
     if (!Array.isArray(records)) throw new Error('Missing or invalid backup collection: ' + name)
     const ids = new Set()
     rows[name] = records.map(row => {
@@ -132,6 +132,7 @@ export function parseWorkspaceBackup(input, storeNames) {
     for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {for(const fileId of evidenceFileIds(evidence))assertFile(fileId,audit.id)}
     for(const request of rows.recordRequests||[])for(const fileId of requestFiles(request))assertFile(fileId,request.id)
     for(const finding of rows.findings||[])for(const fileId of [...replyFileIds(finding),...recoveryFileIds(finding)])assertFile(fileId,finding.id)
+    for(const x of rows.ruleReferences||[]){assertFile(x.sourceFile?.id,x.id);if(x.parentId&&!(rows.ruleReferences||[]).some(p=>p.id===x.parentId&&p.familyId===x.familyId))throw Error('Missing rule predecessor: '+x.id)}
     for(const c of rows.correspondence||[]){for(const f of c.attachments||[])assertFile(f.id,c.id);for(const p of [c.sender,c.recipient])if(!p||!(rows.departments||[]).some(d=>d.id===p.departmentId&&d.units?.some(u=>u.id===p.unitId))||!(rows.users||[]).some(u=>u.id===p.userId&&u.appointments?.some(a=>a.id===p.appointmentId)))throw Error('Missing correspondence office or appointment: '+c.id)}
     for(const c of rows.returnConsolidations||[])if(!(rows.returnPeriods||[]).some(p=>p.id===c.periodId))throw Error('Missing consolidation period: '+c.id)
     for(const d of rows.returnDirectives||[])if(!(rows.returnConsolidations||[]).some(c=>c.id===d.consolidationId)||!(rows.committeeMeetings||[]).some(m=>m.id===d.meetingId))throw Error('Missing directive source: '+d.id)

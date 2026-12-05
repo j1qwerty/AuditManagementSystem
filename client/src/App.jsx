@@ -24,6 +24,7 @@ import Messages from './pages/Messages'
 import Committees from './pages/Committees'
 import Returns from './pages/Returns'
 import Inbox from './pages/Inbox'
+import RuleReferences from './pages/RuleReferences'
 import Notices from './pages/Notices'
 import Teams from './pages/Teams'
 import Users from './pages/admin/Users'
@@ -55,6 +56,7 @@ const ROUTES = [
   { path: '/analytics', render: () => <Analytics /> },
   { path: '/reports', render: () => <Reports /> },
   { path: '/documents', render: () => <Documents /> },
+  { path: '/rules', render: () => <RuleReferences /> },
   { path: '/inbox', render: () => <Inbox /> },
   { path: '/returns', render: () => <Returns /> },
   { path: '/committees', render: () => <Committees /> },

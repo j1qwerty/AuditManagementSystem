@@ -12,7 +12,7 @@ export const STORES = [
   'users', 'departments', 'audits', 'findings', 'observations',
   'documents', 'files', 'messages', 'notifications', 'activity',
   'transactions', 'reports', 'templates', 'integrations', 'checklistTemplates',
-  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'commsLogs', 'notices', 'auditees', 'coverageSnapshots', 'annualPlans', 'riskAssessments', 'auditManuals', 'recordRequests', 'committees', 'committeeMeetings', 'returnPeriods', 'departmentReturns', 'returnConsolidations', 'returnDirectives', 'correspondence'
+  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'commsLogs', 'notices', 'auditees', 'coverageSnapshots', 'annualPlans', 'riskAssessments', 'auditManuals', 'recordRequests', 'committees', 'committeeMeetings', 'returnPeriods', 'departmentReturns', 'returnConsolidations', 'returnDirectives', 'correspondence', 'ruleReferences'
 ]
 
 export const WORKSPACE_META = 'workspaceMeta'
@@ -188,7 +188,7 @@ export const idb = {
     })
   },
   async readAuthorizedFile(fileId,authorize){
-    const names=['users','departments','audits','documents','rolePermissions','recordRequests','findings','correspondence','files']
+    const names=['users','departments','audits','documents','rolePermissions','recordRequests','findings','correspondence','ruleReferences','files']
     const requests=await transaction(names,'readonly',t=>Object.fromEntries(names.map(name=>[name,name==='files'?t.objectStore(name).get(fileId):t.objectStore(name).getAll()])))
     const rows=Object.fromEntries(names.map(name=>[name,requests[name].result]))
     const {files,...metadata}=rows

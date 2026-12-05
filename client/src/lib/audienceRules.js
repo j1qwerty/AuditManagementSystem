@@ -23,6 +23,7 @@ export function publicAudit(a,user,workspace){
 export function publicUser(user){if(!user)return user;const {password,...safe}=user;return safe}
 export function fileVisible(fileId,workspace,user){
  if(!user||user.status!=='Active'||!fileId)return false
+ if((workspace.ruleReferences||[]).some(x=>x.sourceFile?.id===fileId))return true
  if((workspace.correspondence||[]).some(c=>(c.attachments||[]).some(f=>f.id===fileId)))return true
  if((workspace.documents||[]).some(d=>documentAccess(user,d)&&fileIds(d).includes(fileId)))return true
  if((workspace.recordRequests||[]).some(r=>requestFiles(r).includes(fileId)))return true

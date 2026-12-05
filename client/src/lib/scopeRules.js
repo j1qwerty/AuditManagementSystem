@@ -1,3 +1,4 @@
+import {referenceVisible} from './referenceRules.js'
 import {correspondenceVisible,correspondenceOptions} from './correspondenceRules.js'
 import {officialRecipients,referralProjection} from './officialCommunicationRules.js'
 import {dispositionProjection} from './dispositionRules.js'
@@ -121,7 +122,7 @@ export function visibleWorkspace(data,user){
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
  const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n)).map(n=>noticeProjection(n,actor))
- data={...data,correspondence:list(data.correspondence).filter(c=>correspondenceVisible(c,actor,data)),correspondenceOptions:correspondenceOptions(data,actor),noticeRecipientOptions:eligibleNoticeRecipients(actor,data)}
+ data={...data,ruleReferences:list(data.ruleReferences).filter(x=>referenceVisible(x,actor,data)),correspondence:list(data.correspondence).filter(c=>correspondenceVisible(c,actor,data)),correspondenceOptions:correspondenceOptions(data,actor),noticeRecipientOptions:eligibleNoticeRecipients(actor,data)}
  if(actor.appointmentMode==='Reviewed')return projectAudience(reviewedWorkspace(data,actor,messages,documents,notices),actor)
  if(actor.role!=='coordinator')return projectAudience({...data,messages,documents,notices},actor)
  const own=rows=>rowsOwn(rows,r=>inDepartmentScope(actor,r))

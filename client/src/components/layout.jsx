@@ -53,6 +53,7 @@ const NAV = [
     items: [
       { key: 'departments', label: 'Departments', Icon: Buildings2Icon, to: '/departments' },
       { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams' },
+      { key: 'rules', label: 'Rule references', Icon: DocumentTextIcon, to: '/rules' },
       { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' },
       { key: 'inbox', label: 'Work inbox', Icon: ClipboardListIcon, to: '/inbox' },
       { key: 'notices', label: 'Notices', Icon: BellIcon, to: '/notices' }
@@ -77,7 +78,7 @@ const NAV = [
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/committees':'Committees', '/audits': 'Audits',
   '/findings': 'Findings Registry', '/compliance': 'Compliance Tracking',
-  '/inbox': 'Work inbox', '/returns': 'Monthly and quarterly returns', '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
+  '/rules': 'Rule references', '/inbox': 'Work inbox', '/returns': 'Monthly and quarterly returns', '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
   '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages', '/notices': 'Notices',
   '/users': 'Users & Roles', '/activity': 'Activity Log', '/settings': 'Settings',
   '/profile': 'My Profile', '/guide': 'Project Guide'
