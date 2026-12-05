@@ -114,7 +114,7 @@ export const PAGES = [
       },
       {
         "name": "Programme, risk and coverage",
-        "desc": "Planning: audit universe, frozen coverage denominator, approved annual programme and amendments, assignment order and acknowledgments, risk assessment and effective manual. Special and surprise audits have release controls."
+        "desc": "Planning: audit universe, frozen coverage denominator, approved annual programme and amendments, assignment order and acknowledgments, risk assessment and effective manual. Special and surprise audits have release controls. A manual version may include documented factor weights totaling 100%; select an independently approved effective version when preparing a risk assessment. Its weights and order reference remain frozen in the assessment and programme. Without an approved formula the score is illustrative."
       },
       {
         "name": "Fieldwork and official inspection",
@@ -130,7 +130,7 @@ export const PAGES = [
       },
       {
         "name": "Monthly and quarterly returns",
-        "desc": "Configure approved April–March FY periods and deadlines, prepare dated department return, submit frozen version and accept or return independently. Directorate consolidation uses accepted versions only and shows missing coverage. State forwarding and directive follow-up remain separate from disposal."
+        "desc": "Configure approved April–March FY periods and deadlines, prepare dated department return, submit frozen version and accept or return independently. Directorate consolidation uses accepted versions only and shows missing coverage. State forwarding and directive follow-up remain separate from disposal. A current named ordinary committee chair or secretary can record monthly review against confirmed minutes without changing the frozen return or its Director acceptance status."
       },
       {
         "name": "Official metrics",
