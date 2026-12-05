@@ -10,10 +10,10 @@ try{
  const open=async()=>{const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await p.locator('.role-chip').first().waitFor();return p}
  const admin=await open(),button=(p,name)=>p.getByRole('button',{name,exact:true}),modal=p=>p.locator('.modal').last(),field=(p,name,tag='input')=>modal(p).locator('label.field').filter({hasText:name}).locator(tag)
  await admin.locator('.role-chip').filter({hasText:'System Administrator'}).click()
- await admin.waitForURL('**/#/dashboard')
- const route=async(p,path)=>{await p.goto(base+'/#'+path);await p.locator('.page-content').waitFor()}
+ await admin.waitForURL('**/#/dashboard');await admin.getByText(/Signed in as/).waitFor()
+ const route=async(p,path)=>{await p.goto(base+'/#'+path);await p.waitForURL(u=>u.hash==='#'+path);await p.locator('.page-content').waitFor()}
  const all=(p,store)=>p.evaluate(async store=>(await import('/src/lib/db.js')).idb.getAll(store),store)
- await route(admin,'/users')
+ await route(admin,'/users?tab=users');await admin.getByRole('heading',{name:'Users & Roles',exact:true}).waitFor()
  await button(admin,'Add V-0.3 scenarios').click()
  await modal(admin).getByText('users: 11',{exact:true}).waitFor()
  await button(admin,'Add synthetic scenarios').click()
@@ -22,7 +22,7 @@ try{
  await button(admin,'Add V-0.3 scenarios').click()
  await modal(admin).getByText('users: 0',{exact:true}).waitFor()
  await admin.keyboard.press('Escape')
- assert.equal(await modal(admin).count(),0)
+ await modal(admin).waitFor({state:'hidden'})
  // Enable only the explicit feature permissions needed for this disposable browser fixture.
  await admin.evaluate(async()=>{
   const {idb}=await import('/src/lib/db.js')
@@ -30,7 +30,7 @@ try{
   for(const [role,actions] of Object.entries(grants)){const p=(await idb.getAll('rolePermissions')).find(p=>p.role===role);await idb.put('rolePermissions',{...p,actions:[...new Set([...p.actions,...actions])]})}
   for(const u of (await idb.getAll('users')).filter(u=>u.id.startsWith('synthetic-v03-')))await idb.put('users',{...u,appointments:u.appointments.map(a=>({...a,actions:[...new Set([...a.actions,...(grants[u.role]||[])])] }))})
  })
- const login=async key=>{const p=await open();await p.locator('input[type=email]').fill('v03-'+key+'@demo.invalid');await p.locator('input[type=password]').fill(users[0].password);await button(p,'Sign in').click();await p.waitForURL('**/#/dashboard');return p}
+ const login=async key=>{const p=await open();await p.locator('input[type=email]').fill('v03-'+key+'@demo.invalid');await p.locator('input[type=password]').fill(users[0].password);await button(p,'Sign in').click();await p.waitForURL('**/#/dashboard');await p.getByText('Signed in successfully',{exact:true}).waitFor();return p}
  const lead=await login('lead'),cao=await login('cao'),chair=await login('chair'),ddo=await login('ddo'),outsider=await login('other-office'),director=await login('director')
  await route(lead,'/inbox');await lead.getByRole('heading',{name:'Work inbox',exact:true}).waitFor()
  await route(outsider,'/audit/synthetic-v03-issued');await outsider.getByText('Audit not found',{exact:true}).waitFor()
