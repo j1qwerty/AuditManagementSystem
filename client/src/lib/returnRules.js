@@ -1,3 +1,4 @@
+import {currentCommitteeMember} from './committeeRules.js'
 import {canAccess} from './scopeRules.js'
 import {canAction} from './permissions.js'
 import {selectedAppointment,indiaDay} from './appointmentRules.js'
@@ -57,7 +58,21 @@ export function returnSnapshot(rows,departmentId,p){
  const nilEligible=!Object.entries(auditMetrics).some(([k,v])=>k!=='unknownHistorical'&&v)&&parts.every(x=>!x.opening&&!x.additions&&!x.disposed&&!x.reopened&&!x.closing)&&!legacyUnknown&&!unclassified&&!auditMetrics.unknownHistorical
  return {period:{id:p.id,kind:p.kind,from:p.from,to:p.to,fiscalYear:p.fiscalYear,dueDate:p.dueDate,reference:p.reference,revision:p.revision},departmentId,auditMetrics,parts,legacyUnknown,unclassified,nilEligible,support:{planIds:plans.map(a=>a.id),auditIds:audits.filter(a=>planIds.has(a.id)||[a.startedAt,a.completedAt,a.closedAt].some(v=>between(v,p))||issuedIds.includes(a.id)).map(a=>a.id),reportIds:officialReports.filter(r=>between(r.issuedAt,p)).map(r=>r.id),paraIds:official.map(f=>f.id)}}
 }
+export function monthlyReviewOptions(record,rows,actor,now=Date.now()){
+ const p=list(rows.returnPeriods).find(p=>p.id===record?.periodId)
+ if(p?.kind!=='Monthly'||!record?.snapshot||!['Submitted','Accepted'].includes(record.status)||!canAccess(actor,'view',record,rows,now))return []
+ return list(rows.committeeMeetings).flatMap(m=>{
+  const c=list(rows.committees).find(c=>c.id===m.committeeId),member=currentCommitteeMember(c,actor,rows,now),minutes=list(m.minutesVersions).filter(v=>v.confirmedAt).at(-1)
+  return c?.kind==='ordinary'&&c.departmentId===record.departmentId&&['chair','secretary'].includes(member?.seat)&&m.phase==='Minutes confirmed'&&minutes&&m.date>=p.to&&Date.parse(minutes.confirmedAt)>=Date.parse(record.submittedAt)&&!list(record.committeeReviews).some(x=>x.meetingId===m.id&&x.minutesVersion===minutes.version)?[{meetingId:m.id,minutesVersion:minutes.version,date:m.date,reference:minutes.confirmationReference}]:[]
+ })
+}
 export function departmentReturnCommand(old,cmd,rows,actor,now=Date.now()){
+ if(cmd.action==='committeeReview'){
+  const option=monthlyReviewOptions(old,rows,actor,now).find(x=>x.meetingId===cmd.meetingId&&x.minutesVersion===Number(cmd.minutesVersion))
+  if(!option||old.revision!==cmd.revision||!clean(cmd.reason)||!clean(cmd.reference))throw Error('A current named committee chair or secretary, latest confirmed monthly review minutes, reference and reason required.')
+  const entry={...option,reference:clean(cmd.reference),minutesReference:option.reference,reason:clean(cmd.reason),by:actor.id,at:new Date(now).toISOString(),returnVersion:old.version}
+  return {...old,revision:old.revision+1,committeeReviews:[...list(old.committeeReviews),entry],history:[...list(old.history),{...entry,action:'committeeReview'}]}
+ }
  const p=list(rows.returnPeriods).find(p=>p.id===(old?.periodId||cmd.periodId)),departmentId=old?.departmentId||cmd.departmentId,subject={departmentId}
  const action=cmd.action,review=['accept','return'].includes(action),permission=review?'returns.review':'returns.prepare'
  if(!p||!reviewed(actor,permission,rows,now)||!canAccess(actor,permission,subject,rows,now)||!list(rows.departments).some(d=>d.id===departmentId&&d.status!=='Inactive')||(old?.revision||0)!==cmd.revision||!clean(cmd.reason))throw Error('Current reviewed department authority, configured period, latest revision and reason required.')
