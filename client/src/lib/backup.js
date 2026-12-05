@@ -79,7 +79,7 @@ function decodeFile(file) {
   return {id:file.id,name:file.name,blob:new Blob([bytes],{type:file.type})}
 }
 const ARRAY_FIELDS = {
-  committees:['members'],committeeMeetings:['invited','conflicts'],
+  committees:['members'],committeeMeetings:['invited','conflicts','agendaVersions','minutesVersions','attendance','decisions'],
   recordRequests:['items','recipientIds','history'],
   audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
   departments:['units','systemStudies'],documents:['versions','sharedWith','tags'],

@@ -2,6 +2,7 @@ import { cloneElement, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { PageHead, Badge, Empty, Modal } from '../components/ui'
 import { navigate } from '../lib/router'
+import CommitteeProceedings from '../components/CommitteeProceedings.jsx'
 import { uid } from '../lib/utils'
 import { indiaDay } from '../lib/appointmentRules.js'
 import { COMMITTEE_KINDS, CADENCES, committeeMemberEligible, currentCommitteeMember, committeePolicyReady, constituteCommittee, scheduleCommitteeMeeting, discloseCommitteeConflict } from '../lib/committeeRules.js'
@@ -36,7 +37,7 @@ export default function Committees(){
  <p>{COMMITTEE_KINDS[c.kind]} · {data.departments.find(d=>d.id===c.departmentId)?.name|| (c.kind==='state'?'Uttar Pradesh':c.departmentId)} · {c.orderRef}</p><p className="small muted">{c.startDate} to {c.endDate||'Open end'} · {c.cadence} · Quorum: {c.quorum??'Pending'} · Policy: {c.policyRef||'Pending'}</p>
  <h4>Named members</h4><ul>{c.members.map(m=><li key={m.userId}>{data.users.find(u=>u.id===m.userId)?.name||m.name||m.userId} · {m.seat} {m.alternateFor?' for '+(data.users.find(u=>u.id===m.alternateFor)?.name||c.members.find(x=>x.userId===m.alternateFor)?.name||m.alternateFor):''} · {m.appointmentId}</li>)}</ul>
  <div className="flex-between"><h4>Meetings</h4>{member?.seat==='secretary'&&<button className="btn btn-secondary" onClick={()=>setMeeting({committeeId:c.id,date:indiaDay(),time:'11:00',venue:''})}>+ Schedule meeting</button>}</div>
- {data.committeeMeetings.filter(m=>m.committeeId===c.id).sort((a,b)=>a.date.localeCompare(b.date)).map(m=><div className="card card-pad mb-2" key={m.id}><div className="flex-between"><b>{m.date} · {m.time} · {m.venue}</b><Badge>{m.status}</Badge></div><p className="small">{m.period} · {m.invited.length} local invitations · {m.orderRef}</p>{m.conflicts.map((x,i)=><p className="small" key={i}>{data.users.find(u=>u.id===x.userId)?.name||x.userId}: {x.reason}</p>)}{member&&m.status==='Scheduled'&&<button className="btn btn-secondary btn-sm" onClick={()=>setConflict({id:m.id,revision:m.revision,reason:''})}>Disclose conflict</button>}</div>)}</section>})}
+ {data.committeeMeetings.filter(m=>m.committeeId===c.id).sort((a,b)=>a.date.localeCompare(b.date)).map(m=><div className="card card-pad mb-2" key={m.id}><div className="flex-between"><b>{m.date} · {m.time} · {m.venue}</b><Badge>{m.status}</Badge></div><p className="small">{m.period} · {m.invited.length} local invitations · {m.orderRef}</p>{m.conflicts.map((x,i)=><p className="small" key={i}>{data.users.find(u=>u.id===x.userId)?.name||x.userId}: {x.reason}</p>)}{member&&m.status==='Scheduled'&&<button className="btn btn-secondary btn-sm" onClick={()=>setConflict({id:m.id,revision:m.revision,reason:''})}>Disclose conflict</button>}<CommitteeProceedings meeting={m} committee={c} member={member}/></div>)}</section>})}
  {form&&<Modal open title="Register committee constitution" size="lg" onClose={()=>setForm(null)} footer={<button className="btn btn-primary" disabled={busy} onClick={save}>Register constitution</button>}>
  <div className="grid grid-2">
  <Field label="Committee name"><Input value={form.name} onChange={v=>patch('name',v)}/></Field>

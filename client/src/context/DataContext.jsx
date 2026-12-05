@@ -1,3 +1,4 @@
+import {committeeProjection,currentCommitteeMember} from '../lib/committeeRules.js'
 import {publicUser,fileVisible} from '../lib/audienceRules.js'
 import {messageParticipant} from '../lib/scopeRules.js'
 import {liveCommandActor,commandNotifications} from '../lib/commandRules.js'
@@ -507,10 +508,11 @@ export function DataProvider({ children }) {
       return !!actor&&actor.status==='Active'&&actor.appointment?.id===currentUser?.appointment?.id&&fileVisible(fileId,visibleWorkspace(snapshot,actor),actor)
     })
   },[currentUser?.id,currentUser?.appointment?.id])
+  const readCommitteeMeeting=useCallback(async id=>{const snapshot=await idb.snapshot(),actor=resolveActor(snapshot.users.find(u=>u.id===currentUser?.id));if(!actor||actor.status!=='Active'||actor.appointment?.id!==currentUser?.appointment?.id)throw Error('Current appointment changed.');const m=snapshot.committeeMeetings.find(x=>x.id===id),c=snapshot.committees.find(x=>x.id===m?.committeeId);if(!currentCommitteeMember(c,actor,snapshot))throw Error('Named committee appointment required.');const projected=committeeProjection(snapshot,actor).committeeMeetings.find(x=>x.id===id);if(!projected)throw Error('Meeting unavailable.');return projected},[currentUser?.id,currentUser?.appointment?.id])
   const visible=visibleWorkspace(data,currentUser)
   const contactIds=new Set(visible.users.map(u=>u.id))
   const value = {
-    readFile, data: visible, ready, workspaceEmpty, loadError, currentUser, usersNamed:usersNamed.filter(u=>contactIds.has(u.id)),
+    readFile, readCommitteeMeeting, data: visible, ready, workspaceEmpty, loadError, currentUser, usersNamed:usersNamed.filter(u=>contactIds.has(u.id)),
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions, selectAppointment,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, commitCommunication, noticeMutation, toast, toasts,

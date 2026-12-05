@@ -110,7 +110,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
   commsLogs:rowsOwn(data.commsLogs,r=>ids.has(r.auditId)),activity:[],emailOutbox:[],loginEvents:[]}
 }
 export function visibleWorkspace(data,user){
- if(!user)return {...data,committees:[],committeeMeetings:[],users:list(data.users).map(publicUser)}
+ if(!user)return {...data,committees:[],committeeMeetings:[],committeeCandidates:[],users:list(data.users).map(publicUser)}
  const actor=resolveActor(user)
  data={...data,...committeeProjection(data,actor)}
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
