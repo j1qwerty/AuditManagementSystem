@@ -10,3 +10,10 @@ test('UP-F03 dated cohort, distinct issue, reopen and unknown denominator',()=>{
  assert.equal(officialMetrics(data,{...f,departmentId:'other'}).findings.length,0)
  assert.equal(officialMetrics({...data,coverageSnapshots:[{departmentId:'d',fiscalYear:'2026-27',effectiveAt:date,entries:[{id:'e',eligibility:'Eligible'}]}]},f).coverage.rate,100)
 })
+
+test('F03 older audits resolve district and division from canonical office',()=>{
+ const d={...data,departments:[{id:'d',units:[{id:'u',district:'Lucknow'}]}],audits:[{...audit,unitId:'u'}]}
+ const filtered=officialMetrics(d,{...f,districtId:'lucknow',divisionId:'lucknow'})
+ assert.equal(filtered.completed.length,1)
+ assert.equal(officialMetrics(d,{...f,districtId:'kanpur-nagar'}).completed.length,0)
+})
