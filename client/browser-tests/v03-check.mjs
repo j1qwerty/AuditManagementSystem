@@ -26,7 +26,7 @@ try{
  // Enable only the explicit feature permissions needed for this disposable browser fixture.
  await admin.evaluate(async()=>{
   const {idb}=await import('/src/lib/db.js')
-  const grants={cao:['reference.manage','reference.review','returns.prepare','notice.compose','notice.issue','notice.schedule','para.dispose','para.reopen.request','para.reopen.approve'],director:['returns.period.manage','returns.review','returns.consolidate','returns.state.forward'],coordinator:['correspondence.issue','correspondence.receive'],senior:['correspondence.issue','correspondence.receive','committee.participate'],junior:[]}
+  const grants={cao:['reference.manage','reference.review','returns.prepare','notice.compose','notice.issue','notice.schedule','para.dispose','para.authority.approve','para.reopen.request','para.reopen.approve'],director:['returns.period.manage','returns.review','returns.consolidate','returns.state.forward'],coordinator:['correspondence.issue','correspondence.receive'],senior:['correspondence.issue','correspondence.receive','committee.participate'],junior:[]}
   for(const [role,actions] of Object.entries(grants)){const p=(await idb.getAll('rolePermissions')).find(p=>p.role===role);await idb.put('rolePermissions',{...p,actions:[...new Set([...p.actions,...actions])]})}
   for(const u of (await idb.getAll('users')).filter(u=>u.id.startsWith('synthetic-v03-')))await idb.put('users',{...u,appointments:u.appointments.map(a=>({...a,actions:[...new Set([...a.actions,...(grants[u.role]||[])])] }))})
  })
@@ -88,6 +88,43 @@ try{
  await director.reload();await route(director,'/returns');await button(director,'Accept return').click();await field(director,'Reason','textarea').fill('Independent review');await field(director,'Official reference').fill('SYN-ACCEPT');await button(director,'Record').click()
  await director.getByText('Accepted',{exact:true}).first().waitFor()
  assert.ok((await all(admin,'departmentReturns')).some(x=>x.periodId==='return-period:2024:Quarterly:4'&&x.status==='Accepted'))
+ // F02 independent state forwarding from an accepted return, missing departments remain explicit.
+ await director.locator('label').filter({hasText:'Period'}).locator('select').first().selectOption('return-period:2024:Quarterly:4')
+ await button(director,'+ Prepare consolidation').click();await field(director,'Director analysis','textarea').fill('Training analysis');await field(director,'Coverage gaps and reasons','textarea').fill('Other departments have not submitted');await field(director,'Reason / response','textarea').fill('Prepare consolidation');await field(director,'Official reference').fill('SYN-CONS');await button(director,'Record action').click()
+ await button(director,'Submit Directorate analysis').click();await field(director,'Reason / response','textarea').fill('Submit');await field(director,'Official reference').fill('SYN-SUB');await button(director,'Record action').click()
+ const forwarder=await login('state-forwarder');await route(forwarder,'/returns')
+ await button(forwarder,'Record State Internal Auditor forwarding').click();await field(forwarder,'Reason / response','textarea').fill('Independent forwarding');await field(forwarder,'Official reference').fill('SYN-FWD');await button(forwarder,'Record action').click()
+ await button(forwarder,'Record government dispatch').waitFor()
+ assert.ok((await all(admin,'returnConsolidations')).some(x=>x.status==='Forwarded'&&x.snapshot.accepted===1&&x.snapshot.incomplete))
+ // E07 exact-office manual follow-up on the issued ordinary para.
+ await route(cao,'/findings?finding=synthetic-v03-ordinary-para')
+ const follow=cao.locator('section').filter({has:cao.getByText('Official para follow-up',{exact:true})}).last()
+ await follow.getByRole('checkbox',{name:'DDO (synthetic) · office',exact:true}).check()
+ await follow.locator('textarea').fill('Synthetic scoped reminder')
+ await follow.getByRole('button',{name:'Send scoped follow-up',exact:true}).click()
+ await cao.getByText('Local follow-up recorded.',{exact:true}).waitFor()
+ assert.ok((await all(admin,'commsLogs')).some(x=>x.official&&x.remark==='Synthetic scoped reminder'&&x.recipients.length===1&&x.recipients[0].userId==='synthetic-v03-ddo'))
+ // E06 independently approved separate legal authority and reopening.
+ const para='synthetic-v03-serious-para',openPara=async p=>{await route(p,'/findings?finding='+para);await p.getByLabel('Disposal or reopening reason',{exact:true}).waitFor()},disposition=async(p,label,ref)=>{await p.getByLabel('Disposal or reopening reason',{exact:true}).fill('Synthetic training action');await p.getByLabel('Disposal official reference',{exact:true}).fill(ref);await button(p,label).click();await p.getByText('Official para action recorded.',{exact:true}).waitFor()}
+ await openPara(cao);await disposition(cao,'Request separate legal authority','SYN-AUTH')
+ await openPara(chair);await disposition(chair,'Approve legal authority','SYN-APP')
+ await disposition(cao,'Dispose by approved legal authority','SYN-DISP')
+ await disposition(cao,'Request reopening','SYN-REOPEN')
+ await disposition(chair,'Approve reopening','SYN-REOPEN-APP')
+ assert.ok((await all(admin,'findings')).some(f=>f.id===para&&f.paraState==='Reopened'&&f.dispositionHistory.length===2))
+ // F04 scoped broadcast, opening versus explicit acknowledgment and outside-department denial.
+ await route(cao,'/notices');await button(cao,'New notice').click()
+ await cao.getByLabel('Notice title',{exact:true}).fill('Synthetic reviewed notice');await cao.getByLabel('Notice message',{exact:true}).fill('Synthetic department notice only')
+ await modal(cao).getByRole('button',{name:/All within my authorized scope/}).click()
+ await modal(cao).getByRole('checkbox',{name:'Require explicit acknowledgment'}).check()
+ await button(cao,'Review notice').click();await button(cao,'Broadcast now').click()
+ await cao.getByText('Notice broadcast',{exact:true}).waitFor()
+ const notice=(await all(admin,'notices')).find(n=>n.title==='Synthetic reviewed notice');assert.ok(notice.recipientIds.includes('synthetic-v03-ddo'));assert.ok(!notice.recipientIds.includes('synthetic-v03-other-dept'))
+ const otherDept=await login('other-dept');await route(otherDept,'/notices/'+notice.id);await otherDept.getByText('Notice unavailable',{exact:true}).waitFor()
+ await route(ddo,'/notices/'+notice.id);await button(ddo,'Acknowledge notice').waitFor()
+ assert.equal((await all(admin,'notices')).find(n=>n.id===notice.id).acknowledgedBy.length,0)
+ await button(ddo,'Acknowledge notice').click();await ddo.getByText('Notice acknowledged',{exact:true}).waitFor()
+ assert.ok((await all(admin,'notices')).find(n=>n.id===notice.id).acknowledgedBy.some(a=>a.userId==='synthetic-v03-ddo'))
  // F07 retention designation, original record still available.
  await route(admin,'/settings');await button(admin,'Data').click()
  const retain=admin.locator('section').filter({has:admin.getByRole('heading',{name:'Retention and archive register',exact:true})}).first()
