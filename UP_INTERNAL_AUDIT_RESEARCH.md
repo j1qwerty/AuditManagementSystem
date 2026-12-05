@@ -361,9 +361,9 @@ Every unchecked ticket is open. P0 = correctness and access foundations; P1 = co
 - Acceptance: wrong-part referral denied; one meeting with three paras can decide separately; unsigned draft minutes cannot dispose; user outside committee cannot see packet; amended agenda/minutes preserve original; decisions record actor and source order.
 
 #### Implementation record (E05 candidate)
-- E04 dedicated committee browser check passed in 47508675089 after accessible-label correction; preceding unit/build and browser checks passed. Full run status checked separately.
+- E04 dedicated committee browser check passed in 47508675089 after accessible-label correction; preceding unit/build and browser checks passed. Both full E04 runs passed: frontend 47508675089 and workflow demos 47508675062.
 - E05 adds versioned eligible case snapshots against the frozen official report, published agenda, scoped metadata projection, attendance and alternates, per-case decisions/recusals, independent chair confirmation against documented quorum/policy, correction versions, and live-authorized PDF/Excel exports. Restricted/internal evidence bytes are deliberately not copied into the shared packet; only frozen office-shareable version references and submitted replies are included. This is a local prototype, not a trusted signature. State directives cannot dispose individual paras. E06 must validate confirmed minutes and live para before disposal.
-- Added targeted unit tests; CI and dedicated browser/manual acceptance pending.
+- Added targeted unit tests and extended the committee browser scenario to three issued serious cases, wrong-part omission, draft privacy, publication, attendance, chair confirmation and Excel download. CI and manual acceptance pending.
 
 #### UP-E06 · P1 · N · Authorized disposal, reopening and audit objection bank
 - Evidence H S1 disposal via committees and dept data bank; V findingNext Open→Closed/Resolved and resolveCompliance marks any assessment terminal. Depends E02, E05.
