@@ -1,3 +1,4 @@
+import {committeeProjection} from './committeeRules.js'
 import {projectAudience,publicUser} from './audienceRules.js'
 import {noticeVisible} from './noticeRules.js'
 import {documentAccess} from './documentRules.js'
@@ -95,6 +96,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
   const link=String(n.link||'').replace(/^#/,'')
   if(link.startsWith('/audit/'))return ids.has(link.split(/[/?]/)[2])
   if(link.startsWith('/department/'))return departmentsById.has(link.split(/[/?]/)[2])
+  if(link==='/committees')return committeeProjection(data,user).committeeMeetings.some(m=>n.id.startsWith(m.id+':')&&m.invited.some(i=>i.userId===user.id&&i.appointmentId===user.appointment?.id))
   if(link.startsWith('/notices/'))return notices.some(x=>x.id===link.split(/[/?]/)[2])
   if(link.startsWith('/reports?'))return reportIds.has(new URLSearchParams(link.split('?')[1]).get('report'))
   return link==='/messages'||link==='/profile'
@@ -108,8 +110,9 @@ function reviewedWorkspace(data,user,messages,documents,notices){
   commsLogs:rowsOwn(data.commsLogs,r=>ids.has(r.auditId)),activity:[],emailOutbox:[],loginEvents:[]}
 }
 export function visibleWorkspace(data,user){
- if(!user)return {...data,users:list(data.users).map(publicUser)}
+ if(!user)return {...data,committees:[],committeeMeetings:[],users:list(data.users).map(publicUser)}
  const actor=resolveActor(user)
+ data={...data,...committeeProjection(data,actor)}
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
  const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n))

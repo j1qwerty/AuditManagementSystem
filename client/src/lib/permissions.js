@@ -61,6 +61,7 @@ export const MODULES = {
   // All existing roles can see their permitted communication logs.
   complianceLog: ROLE_ORDER,
   notices: ROLE_ORDER,
+  committees: ROLE_ORDER,
   analytics: ['admin', 'director', 'cao', 'senior'],
   reports: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
   documents: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
@@ -77,6 +78,8 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
+  'committee.constitute': {label:'Register committee constitution',roles:['admin']},
+  'committee.participate': {label:'Participate in named committee',roles:[]},
   'department.manage':{label:'Manage departments and units',roles:['admin']},
   'audit.create': { label: 'Create audits', roles: ['admin', 'cao'] },
   'audit.edit': { label: 'Edit audit details', roles: ['admin', 'cao'] },
@@ -107,6 +110,7 @@ export const ACTIONS = {
 }
 
 export const ACTION_GROUPS = [
+  {group:'Committees',keys:['committee.constitute','committee.participate']},
   { group: 'Audits', keys: ['audit.create', 'audit.edit', 'audit.execute', 'audit.submitReview', 'audit.approve', 'audit.finalise'] },
   { group: 'Findings', keys: ['finding.create', 'finding.respond', 'finding.close'] },
   { group: 'Compliance', keys: ['observation.update', 'observation.resolve', 'observation.escalate', 'reminders.send'] },
@@ -142,7 +146,7 @@ export const ROUTE_MODULES = Object.freeze({
   '/dashboard':'dashboard', '/departments':'departments', '/planning':'planning',
   '/audits':'audits', '/findings':'findings', '/compliance':'complianceLog',
   '/analytics':'analytics', '/reports':'reports', '/documents':'documents',
-  '/notices':'notices', '/messages':'messages', '/teams':'teams', '/users':'users',
+  '/committees':'committees', '/notices':'notices', '/messages':'messages', '/teams':'teams', '/users':'users',
   '/activity':'activity', '/settings':'settings', '/profile':'profile', '/guide':'guide'
 })
 export function moduleForPath(path) {

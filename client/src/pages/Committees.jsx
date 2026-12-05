@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { useData } from '../context/DataContext'
+import { PageHead, Badge, Empty, Modal } from '../components/ui'
+import { navigate } from '../lib/router'
+import { uid } from '../lib/utils'
+import { indiaDay } from '../lib/appointmentRules.js'
+import { COMMITTEE_KINDS, CADENCES, committeeMemberEligible, currentCommitteeMember, committeePolicyReady, constituteCommittee, scheduleCommitteeMeeting, discloseCommitteeConflict } from '../lib/committeeRules.js'
+
+const stores=['committees','committeeMeetings','departments','users','rolePermissions','notifications']
+const initial=()=>({name:'',kind:'ordinary',departmentId:'',orderRef:'',startDate:indiaDay(),endDate:'',cadence:'Monthly',policyRef:'',quorum:'',recusalPolicy:'',votingPolicy:'',members:[]})
+function Field({label,children}){return <label className="field"><span>{label}</span>{children}</label>}
+function Input({value,onChange,type='text'}){return <input className="input" type={type} value={value} onChange={e=>onChange(e.target.value)}/>}
+export function CommitteeCalendar({committees=[],meetings=[],year,month}){
+ const visible=meetings.filter(m=>{const [y,n]=m.date.split('-').map(Number);return month==null?(n>=4?y:y-1)===year:y===year&&n===month+1}).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time))
+ if(!visible.length)return null
+ return <section className="card card-pad mb-2"><h3>Committee meetings</h3>{visible.map(m=><div key={m.id} className="flex-between mb-2"><span>{m.date} · {m.time} · {committees.find(c=>c.id===m.committeeId)?.name} · {m.venue}</span><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/committees')}>Open register</button></div>)}</section>
+}
+export default function Committees(){
+ const {data,currentUser,can,guardedRecord,toast}=useData()
+ const [form,setForm]=useState(null),[meeting,setMeeting]=useState(null),[conflict,setConflict]=useState(null),[busy,setBusy]=useState(false)
+ const patch=(k,v)=>setForm(f=>({...f,[k]:v,...(k==='kind'?{departmentId:'',members:[],cadence:v==='ordinary'?'Monthly':v==='serious'?'Quarterly':'As approved'}:k==='departmentId'||k==='startDate'?{members:[]}: {})}))
+ const eligible=form?data.users.flatMap(u=>(u.appointments||[]).filter(a=>committeeMemberEligible({userId:u.id,appointmentId:a.id},form,data,Date.parse(form.startDate+'T12:00:00+05:30'))).map(a=>({userId:u.id,appointmentId:a.id,label:u.name+' · '+a.sourceOrderRef}))):[]
+ const run=async(fn,close)=>{setBusy(true);try{await fn();close();toast('Committee register updated')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
+ const save=()=>run(()=>{const id=uid('committee');return guardedRecord('committees',id,stores,(old,rows,write,actor)=>constituteCommittee({...form,id},rows,actor),{logAction:'Registered committee constitution',logDetail:form.name})},()=>setForm(null))
+ const schedule=()=>run(()=>{const id=uid('meeting');return guardedRecord('committeeMeetings',id,stores,(old,rows,write,actor)=>{
+ const c=rows.committees.find(x=>x.id===meeting.committeeId)
+ const next=scheduleCommitteeMeeting({...meeting,id},c,rows,actor)
+ for(const m of next.invited)if(m.userId!==actor.id)write('notifications',{id:id+':'+m.userId,userId:m.userId,type:'Committee',title:'Committee meeting invitation',body:c.name+' · '+next.date+' '+next.time,link:'/committees',timestamp:new Date().toISOString(),readBy:[]})
+ return next
+ },{logAction:'Scheduled committee meeting',refreshStores:['notifications']})},()=>setMeeting(null))
+ const disclose=()=>run(()=>guardedRecord('committeeMeetings',conflict.id,stores,(old,rows,write,actor)=>discloseCommitteeConflict(old,rows.committees.find(c=>c.id===old?.committeeId),conflict,rows,actor),{logAction:'Disclosed committee conflict'}),()=>setConflict(null))
+ return <div><PageHead title="Committees" sub="Documented constitution, named appointments and meeting calendar. Local prototype only." actions={can('committee.constitute')&&<button className="btn btn-primary" onClick={()=>setForm(initial())}>+ Register committee</button>}/>
+ <p className="small muted">Committee participation requires an explicit role permission, a current reviewed appointment and named membership. A missing quorum, recusal or voting policy prevents binding decisions. Invitations are local to this browser workspace.</p>
+ {!data.committees.length&&<Empty title="No committees available" sub="No constitution is registered or your current appointment is not a named member."/>}
+ {data.committees.map(c=>{const member=currentCommitteeMember(c,currentUser,data);return <section key={c.id} className="card card-pad mb-3"><div className="flex-between"><h3>{c.name}</h3><Badge kind={committeePolicyReady(c)?'success':'warning'}>{committeePolicyReady(c)?'Policy recorded':'Decision policy pending'}</Badge></div>
+ <p>{COMMITTEE_KINDS[c.kind]} · {data.departments.find(d=>d.id===c.departmentId)?.name|| (c.kind==='state'?'Uttar Pradesh':c.departmentId)} · {c.orderRef}</p><p className="small muted">{c.startDate} to {c.endDate||'Open end'} · {c.cadence} · Quorum: {c.quorum??'Pending'} · Policy: {c.policyRef||'Pending'}</p>
+ <h4>Named members</h4><ul>{c.members.map(m=><li key={m.userId}>{data.users.find(u=>u.id===m.userId)?.name||m.userId} · {m.seat} {m.alternateFor?' for '+(data.users.find(u=>u.id===m.alternateFor)?.name||m.alternateFor):''} · {m.appointmentId}</li>)}</ul>
+ <div className="flex-between"><h4>Meetings</h4>{member?.seat==='secretary'&&<button className="btn btn-secondary" onClick={()=>setMeeting({committeeId:c.id,date:indiaDay(),time:'11:00',venue:''})}>+ Schedule meeting</button>}</div>
+ {data.committeeMeetings.filter(m=>m.committeeId===c.id).sort((a,b)=>a.date.localeCompare(b.date)).map(m=><div className="card card-pad mb-2" key={m.id}><div className="flex-between"><b>{m.date} · {m.time} · {m.venue}</b><Badge>{m.status}</Badge></div><p className="small">{m.period} · {m.invited.length} local invitations · {m.orderRef}</p>{m.conflicts.map((x,i)=><p className="small" key={i}>{data.users.find(u=>u.id===x.userId)?.name||x.userId}: {x.reason}</p>)}{member&&m.status==='Scheduled'&&<button className="btn btn-secondary btn-sm" onClick={()=>setConflict({id:m.id,revision:m.revision,reason:''})}>Disclose conflict</button>}</div>)}</section>})}
+ {form&&<Modal open title="Register committee constitution" size="lg" onClose={()=>setForm(null)} footer={<button className="btn btn-primary" disabled={busy} onClick={save}>Register constitution</button>}>
+ <div className="grid grid-2">
+ <Field label="Committee name"><Input value={form.name} onChange={v=>patch('name',v)}/></Field>
+ <Field label="Committee kind"><select className="select" value={form.kind} onChange={e=>patch('kind',e.target.value)}>{Object.entries(COMMITTEE_KINDS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>
+ {form.kind!=='state'&&<Field label="Department"><select className="select" value={form.departmentId} onChange={e=>patch('departmentId',e.target.value)}><option value="">Select department</option>{data.departments.filter(d=>d.status==='Active').map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>}
+ <Field label="Constitution order reference"><Input value={form.orderRef} onChange={v=>patch('orderRef',v)}/></Field>
+ <Field label="Effective from"><Input type="date" value={form.startDate} onChange={v=>patch('startDate',v)}/></Field><Field label="Effective through (optional)"><Input type="date" value={form.endDate} onChange={v=>patch('endDate',v)}/></Field>
+ <Field label="Cadence (confirm against order)"><select className="select" value={form.cadence} onChange={e=>patch('cadence',e.target.value)}>{CADENCES.map(v=><option key={v}>{v}</option>)}</select></Field>
+ <Field label="Policy order reference"><Input value={form.policyRef} onChange={v=>patch('policyRef',v)}/></Field><Field label="Quorum (blank if unconfirmed)"><Input type="number" value={form.quorum} onChange={v=>patch('quorum',v)}/></Field>
+ <Field label="Recusal policy"><Input value={form.recusalPolicy} onChange={v=>patch('recusalPolicy',v)}/></Field><Field label="Voting policy"><Input value={form.votingPolicy} onChange={v=>patch('votingPolicy',v)}/></Field>
+ </div><h4>Members and alternates</h4><p className="small muted">Grant committee.participate in Roles & Permissions, then include it in each member's reviewed appointment. Only eligible appointments appear.</p>
+ {eligible.map(m=>{const selected=form.members.find(x=>x.appointmentId===m.appointmentId);return <div key={m.appointmentId} className="card card-pad mb-2"><label><input type="checkbox" checked={!!selected} disabled={!selected&&form.members.some(x=>x.userId===m.userId)} onChange={e=>patch('members',e.target.checked?[...form.members,{...m,seat:'member'}]:form.members.filter(x=>x.appointmentId!==m.appointmentId))}/> {m.label}</label>{selected&&<><Field label={'Seat for '+m.label}><select className="select" value={selected.seat} onChange={e=>patch('members',form.members.map(x=>x.appointmentId===m.appointmentId?{...x,seat:e.target.value,alternateFor:null}:x))}>{['chair','secretary','member','alternate'].map(v=><option key={v}>{v}</option>)}</select></Field>{selected.seat==='alternate'&&<Field label="Alternate for"><select className="select" value={selected.alternateFor||''} onChange={e=>patch('members',form.members.map(x=>x.appointmentId===m.appointmentId?{...x,alternateFor:e.target.value}:x))}><option value="">Select primary member</option>{form.members.filter(x=>x.seat!=='alternate').map(x=><option key={x.userId} value={x.userId}>{x.label}</option>)}</select></Field>}</>}</div>})}
+ </Modal>}
+ {meeting&&<Modal open title="Schedule committee meeting" onClose={()=>setMeeting(null)} footer={<button className="btn btn-primary" disabled={busy} onClick={schedule}>Schedule and invite</button>}><Field label="Date"><Input type="date" value={meeting.date} onChange={v=>setMeeting(m=>({...m,date:v}))}/></Field><Field label="Time (IST)"><Input type="time" value={meeting.time} onChange={v=>setMeeting(m=>({...m,time:v}))}/></Field><Field label="Venue"><Input value={meeting.venue} onChange={v=>setMeeting(m=>({...m,venue:v}))}/></Field></Modal>}
+ {conflict&&<Modal open title="Disclose conflict" onClose={()=>setConflict(null)} footer={<button className="btn btn-primary" disabled={busy} onClick={disclose}>Record disclosure</button>}><Field label="Conflict and recusal reason"><textarea className="textarea" value={conflict.reason} onChange={e=>setConflict(c=>({...c,reason:e.target.value}))}/></Field></Modal>}
+ </div>
+}

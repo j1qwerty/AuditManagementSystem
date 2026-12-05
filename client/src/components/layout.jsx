@@ -34,6 +34,7 @@ const NAV = [
     group: 'Auditing',
     items: [
       { key: 'planning', label: 'Audit Planning', Icon: CalendarDateIcon, to: '/planning' },
+      { key: 'committees', label: 'Committees', Icon: CalendarDateIcon, to: '/committees' },
       { key: 'audits', label: 'Audits', Icon: ClipboardListIcon, to: '/audits' },
       { key: 'findings', label: 'Findings', Icon: DangerTriangleIcon, to: '/findings' },
       { key: 'compliance', label: 'Compliance', Icon: ShieldCheckIcon, to: '/compliance' }
@@ -72,7 +73,7 @@ const NAV = [
 ]
 
 const PAGE_TITLES = {
-  '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/audits': 'Audits',
+  '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/committees':'Committees', '/audits': 'Audits',
   '/findings': 'Findings Registry', '/compliance': 'Compliance Tracking',
   '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
   '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages', '/notices': 'Notices',

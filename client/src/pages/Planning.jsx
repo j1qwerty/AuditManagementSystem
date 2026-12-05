@@ -1,3 +1,4 @@
+import { CommitteeCalendar } from './Committees.jsx'
 import RiskManualLibrary from '../components/RiskManualLibrary.jsx'
 import AnnualProgramme from '../components/AnnualProgramme.jsx'
 import AuditUniverse from '../components/AuditUniverse.jsx'
@@ -477,6 +478,7 @@ function CalendarTab({ data }) {
           .cal-year-month, .cal-summary-item { break-inside:avoid; } }
       `}</style>
 
+      <CommitteeCalendar committees={data.committees} meetings={data.committeeMeetings} year={mode==='year'?viewFyStart:viewDate.getFullYear()} month={mode==='year'?null:viewDate.getMonth()}/>
       <div className="cal-wrap">
         <div className="cal-toolbar">
           <div className="cal-navigation">

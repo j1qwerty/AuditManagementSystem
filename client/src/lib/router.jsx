@@ -169,7 +169,7 @@ export function useNavHistory() {
 
 // Human title for any route (used by the topbar back button tooltip).
 const ROUTE_TITLES = {
-  '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/audits': 'Audits',
+  '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/committees':'Committees', '/audits': 'Audits',
   '/findings': 'Findings Registry', '/compliance': 'Compliance Tracking',
   '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
   '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages', '/notices': 'Notices',

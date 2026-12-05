@@ -21,6 +21,7 @@ import Analytics from './pages/Analytics'
 import Reports from './pages/Reports'
 import Documents from './pages/Documents'
 import Messages from './pages/Messages'
+import Committees from './pages/Committees'
 import Notices from './pages/Notices'
 import Teams from './pages/Teams'
 import Users from './pages/admin/Users'
@@ -52,6 +53,7 @@ const ROUTES = [
   { path: '/analytics', render: () => <Analytics /> },
   { path: '/reports', render: () => <Reports /> },
   { path: '/documents', render: () => <Documents /> },
+  { path: '/committees', render: () => <Committees /> },
   { path: '/notices', render: () => <Notices /> },
   { path: '/notices/:id', render: (p) => <Notices noticeId={p.id} /> },
   { path: '/messages', render: () => <Messages /> },
