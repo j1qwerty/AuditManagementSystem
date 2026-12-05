@@ -29,7 +29,7 @@ export default function Findings() {
   const [catF, setCatF] = useState('all')
   const [partF,setPartF]=useState('all'),[sourceF,setSourceF]=useState('all'),[fyF,setFyF]=useState('all'),[officeF,setOfficeF]=useState('all'),[ageF,setAgeF]=useState('all')
   const [view, setView] = useState(null)
-  useEffect(()=>{const id=getQuery().get('finding');if(id){const f=data.findings.find(x=>x.id===id);if(f)setView(f)}},[data.findings])
+  useEffect(()=>{const id=getQuery().get('finding');if(id){const f=data.findings.find(x=>x.id===id);if(f)setView(previous=>previous?.id===f.id?previous:f)}},[data.findings])
   const [response, setResponse] = useState('')
   const [respondOpen, setRespondOpen] = useState(false)
   const [remarks, setRemarks] = useState('')

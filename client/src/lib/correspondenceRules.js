@@ -18,7 +18,7 @@ export function correspondenceOptions(rows,actor,now=Date.now()){
  if(!sender)return []
  return list(rows.users).filter(u=>u.id!==actor.id).map(u=>officeParty(u,rows,'correspondence.receive',now)).filter(Boolean)
 }
-const same=(a,b)=>a&&b&&a.userId===b.userId&&a.appointmentId===b.appointmentId&&a.departmentId===b.departmentId&&a.unitId===b.unitId
+const same=(a,b)=>!!a&&!!b&&a.userId===b.userId&&a.appointmentId===b.appointmentId&&a.departmentId===b.departmentId&&a.unitId===b.unitId
 export function correspondenceVisible(letter,actor,rows,now=Date.now()){
  return !!actor&&!!letter&&(same(letter.sender,officeParty(actor,rows,'correspondence.issue',now))||letter.status!=='Draft'&&same(letter.recipient,officeParty(actor,rows,'correspondence.receive',now)))
 }
