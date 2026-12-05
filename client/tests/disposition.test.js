@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {dispositionCommand,committeeDisposalChoices,objectionRegister} from '../src/lib/dispositionRules.js'
 const now=Date.parse('2026-12-05T10:00:00Z'),stamp=new Date(now-86400000).toISOString()
 const actions=['para.dispose','para.authority.approve','para.reopen.request','para.reopen.approve']
-const user=(id,dept='d')=>({id,name:id,role:'cao',status:'Active',appointmentMode:'Reviewed',activeAppointmentId:'app-'+id,appointments:[{id:'app-'+id,userId:id,roleKey:'cao',side:'audit',scopeKind:'department',scopeId:dept,startDate:'2026-01-01',status:'Active',actions}]})
+const user=(id,dept='d')=>({id,name:id,role:'cao',status:'Active',appointmentMode:'Reviewed',activeAppointmentId:'app-'+id,appointments:[{id:'app-'+id,userId:id,roleKey:'cao',side:'audit',scopeKind:'department',scopeId:dept,sourceOrderRef:'TEST-GO',startDate:'2026-01-01',status:'Active',actions}]})
 const actor=user('officer'),reviewer=user('reviewer'),outsider=user('outsider','other')
 const f={id:'f',auditId:'a',departmentId:'d',unitId:'u',lifecycleVersion:1,part:'II(A)',officialNumber:'A1',issuedAt:stamp,issuedReportId:'r',issuedReportVersion:1,revision:2,status:'Open',confirmedRecoverablePaise:0,replyVersions:[{version:1,state:'Compliant',by:'writer',submittedBy:'ddo',verifiedBy:'reviewer',verifiedAt:stamp}],recoveryLedger:[]}
 const item={...f,reportId:'r',reportVersion:1}
