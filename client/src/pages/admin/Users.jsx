@@ -130,7 +130,7 @@ export default function Users() {
                 key: 'role', label: 'Role', sortable: true, exportValue: u=>ROLES[u.role]?.label||u.role,
                 render: (u) => <div><span className="badge purple">{ROLES[u.role]?.label||u.role}</span><div className="cell-sub">{u.appointmentMode==='Reviewed'?'Reviewed appointments':'Legacy compatibility'}</div></div>
               },
-              { key: 'designation', label: 'Designation', sortable: true, render: (u) => <span className="small">{u.designation}</span> },
+              { key: 'designation', label: 'Designation', sortable: true, render: (u) => <span className="small">{u.designation}{DESIGNATIONS.find(([en])=>en===u.designation)?.[1]&&<span className="cell-sub" lang="hi">{DESIGNATIONS.find(([en])=>en===u.designation)[1]}</span>}</span> },
               { key: 'departmentId', label: 'Department', sortable: true, sort: (u) => deptName(u.departmentId), render: (u) => <span className="small">{u.departmentId ? deptName(u.departmentId) : '—'}</span> },
               { key: 'district', label: 'District', sortable: true, render: u=><div className="small">{u.district || '—'}<div className="cell-sub">{divisionOf(u.district)}</div></div> },
               {key:'officeName',label:'Office / posting',sortable:true,render:u=><div className="small">{u.officeName||'—'}{u.officeName&&<div className="cell-sub">{u.officeId?'Linked office':'Unverified posting label'}</div>}</div>},
@@ -148,7 +148,7 @@ export default function Users() {
                 )
               }
             ]}
-            searchKeys={['name', 'email', 'designation', 'district', 'officeName', (u) => ROLES[u.role].label, (u) => deptName(u.departmentId)]}
+            searchKeys={['name', 'email', 'designation', 'district', 'officeName', (u) => ROLES[u.role]?.label||'Unassigned', (u) => deptName(u.departmentId)]}
             searchPlaceholder="Search users…"
             filters={[
               { value: roleF, onChange: setRoleF, options: [{ value: 'all', label: 'All roles' }, ...ROLE_ORDER.map((r) => ({ value: r, label: ROLES[r].label })), { value: '__officer', label: 'Audit Officers (senior + junior)' }] },

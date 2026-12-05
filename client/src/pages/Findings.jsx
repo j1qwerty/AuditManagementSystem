@@ -11,7 +11,7 @@ import { FINDING_CATEGORIES } from '../lib/tenderRules.js'
 // Findings registry - all findings across audits with full lifecycle actions.
 import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
-import { navigate, getQuery } from '../lib/router'
+import { navigate, getQuery, useRoute } from '../lib/router'
 import { appendFindingResponse, transitionFinding } from '../lib/findings.js'
 import { Badge, DataTable, PageHead, Modal, SeverityBadge, TypeBadge, StatCard, SectionTitle, EscalationBadge, PrintButton } from '../components/ui'
 import { CommsActionModal, CommsHistory } from '../components/comms'
@@ -22,6 +22,7 @@ const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed'
 
 export default function Findings() {
   const { data, guardedRecord, commitCommunication, currentUser, can, toast } = useData()
+  const route=useRoute()
   const q0 = getQuery()
   const [sevF, setSevF] = useState(q0.get('severity') || 'all')
   const [statusF, setStatusF] = useState(q0.get('status') || 'all')
@@ -29,7 +30,7 @@ export default function Findings() {
   const [catF, setCatF] = useState('all')
   const [partF,setPartF]=useState('all'),[sourceF,setSourceF]=useState('all'),[fyF,setFyF]=useState('all'),[officeF,setOfficeF]=useState('all'),[ageF,setAgeF]=useState('all')
   const [view, setView] = useState(null)
-  useEffect(()=>{const id=getQuery().get('finding');if(id){const f=data.findings.find(x=>x.id===id);if(f)setView(previous=>previous?.id===f.id?previous:f)}},[data.findings])
+  useEffect(()=>{const id=getQuery().get('finding');if(id){const f=data.findings.find(x=>x.id===id);if(f)setView(previous=>previous?.id===f.id?previous:f)}},[route,data.findings])
   const [response, setResponse] = useState('')
   const [respondOpen, setRespondOpen] = useState(false)
   const [remarks, setRemarks] = useState('')
@@ -168,7 +169,7 @@ export default function Findings() {
       />
 
       {/* view modal */}
-      <Modal open={!!view} onClose={() => setView(null)} title={view ? view.title : ''} sub={view ? `${view.auditCode} · raised by ${view.raisedByName} · ${deptName(view.departmentId)}` : ''} size="lg">
+      <Modal open={!!view} onClose={() => {setView(null);if(getQuery().has('finding'))navigate('/findings')}} title={view ? view.title : ''} sub={view ? `${view.auditCode} · raised by ${view.raisedByName} · ${deptName(view.departmentId)}` : ''} size="lg">
         {view && (
           <div>
             <div className="flex mb-2" style={{ gap: 8 }}>

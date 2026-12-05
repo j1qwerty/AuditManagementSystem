@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {chromium} from 'playwright'
+const base='http://127.0.0.1:4193',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4193','--strictPort'],{stdio:'inherit'})
+let browser
+try{
+ for(let i=0;;i++){try{if((await fetch(base)).ok)break}catch{}if(i===100)throw Error('Vite did not start');await new Promise(r=>setTimeout(r,200))}
+ browser=await chromium.launch({headless:true})
+ const ctx=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:900}}),errors=[]
+ const open=async()=>{const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await p.locator('.role-chip').first().waitFor();return p}
+ const admin=await open(),button=(p,name)=>p.getByRole('button',{name,exact:true}),modal=p=>p.locator('.modal').last(),field=(p,name,tag='input')=>modal(p).locator('label.field').filter({hasText:name}).locator(tag)
+ await admin.locator('.role-chip').filter({hasText:'System Administrator'}).click()
+ await admin.waitForURL('**/#/dashboard')
+ const route=async(p,path)=>{await p.goto(base+'/#'+path);await p.locator('.page-content').waitFor()}
+ const all=(p,store)=>p.evaluate(async store=>(await import('/src/lib/db.js')).idb.getAll(store),store)
+ await route(admin,'/users')
+ await button(admin,'Add V-0.3 scenarios').click()
+ await modal(admin).getByText('users: 11',{exact:true}).waitFor()
+ await button(admin,'Add synthetic scenarios').click()
+ await admin.getByText(/synthetic records added/).waitFor()
+ const users=(await all(admin,'users')).filter(u=>u.id.startsWith('synthetic-v03-'));assert.equal(users.length,11)
+ await button(admin,'Add V-0.3 scenarios').click()
+ await modal(admin).getByText('users: 0',{exact:true}).waitFor()
+ await admin.keyboard.press('Escape')
+ assert.equal(await modal(admin).count(),0)
+ // Enable only the explicit feature permissions needed for this disposable browser fixture.
+ await admin.evaluate(async()=>{
+  const {idb}=await import('/src/lib/db.js')
+  const grants={cao:['reference.manage','reference.review','returns.prepare','notice.compose','notice.issue','notice.schedule','para.dispose','para.reopen.request','para.reopen.approve'],director:['returns.period.manage','returns.review','returns.consolidate','returns.state.forward'],coordinator:['correspondence.issue','correspondence.receive'],senior:['correspondence.issue','correspondence.receive','committee.participate'],junior:[]}
+  for(const [role,actions] of Object.entries(grants)){const p=(await idb.getAll('rolePermissions')).find(p=>p.role===role);await idb.put('rolePermissions',{...p,actions:[...new Set([...p.actions,...actions])]})}
+  for(const u of (await idb.getAll('users')).filter(u=>u.id.startsWith('synthetic-v03-')))await idb.put('users',{...u,appointments:u.appointments.map(a=>({...a,actions:[...new Set([...a.actions,...(grants[u.role]||[])])] }))})
+ })
+ const login=async key=>{const p=await open();await p.locator('input[type=email]').fill('v03-'+key+'@demo.invalid');await p.locator('input[type=password]').fill(users[0].password);await button(p,'Sign in').click();await p.waitForURL('**/#/dashboard');return p}
+ const lead=await login('lead'),cao=await login('cao'),chair=await login('chair'),ddo=await login('ddo'),outsider=await login('other-office'),director=await login('director')
+ await route(lead,'/inbox');await lead.getByRole('heading',{name:'Work inbox',exact:true}).waitFor()
+ await route(outsider,'/audit/synthetic-v03-issued');await outsider.getByText('Audit not found',{exact:true}).waitFor()
+ // F06 reviewed source registration, independent approval, superseding version and denial.
+ await route(cao,'/rules')
+ await button(cao,'+ Register reference').click()
+ await field(cao,'Department','select').selectOption('synthetic-v03-department')
+ await cao.getByLabel('Order number',{exact:true}).fill('SYN-GO-1')
+ await cao.getByLabel('English title',{exact:true}).fill('Synthetic source rule')
+ await cao.getByLabel('Hindi title',{exact:true}).fill('प्रशिक्षण नियम')
+ await cao.getByLabel('Issuing authority',{exact:true}).fill('Training only')
+ await cao.getByLabel('Order date',{exact:true}).fill('2020-01-01')
+ await cao.getByLabel('Effective from',{exact:true}).fill('2020-01-01')
+ await cao.getByLabel('External HTTPS source',{exact:true}).fill('https://example.invalid/source')
+ await field(cao,'Reason','textarea').fill('Training source')
+ await button(cao,'Record action').click()
+ await cao.getByRole('heading',{name:/Synthetic source rule/}).waitFor()
+ await button(cao,'Submit source for review').click();await field(cao,'Reason','textarea').fill('Submit synthetic source');await button(cao,'Record action').click()
+ await route(chair,'/rules')
+ await button(chair,'Approve verified source').click();await field(chair,'Verification reference').fill('SYN-VERIFY');await field(chair,'Reason','textarea').fill('Independent training review');await button(chair,'Record action').click()
+ await chair.getByRole('heading',{name:/Synthetic source rule/}).filter({hasText:'Current'}).waitFor()
+ const rules=await all(admin,'ruleReferences');assert.equal(rules.length,1);assert.equal(rules[0].status,'Current')
+ await route(lead,'/audit/synthetic-v03-fieldwork?tab=checklist')
+ await lead.getByText('Synthetic sample verification',{exact:true}).waitFor()
+ const task=lead.locator('.check-item').filter({hasText:'Synthetic sample verification'})
+ await task.getByRole('combobox').filter({has:lead.locator('option[value="'+rules[0].id+'"]')}).selectOption(rules[0].id)
+ await task.getByRole('button',{name:'Link exact revision',exact:true}).click()
+ await task.getByRole('button',{name:/SYN-GO-1 · v1/}).waitFor()
+ // F05 exact office correspondence and explicit receipt.
+ await route(lead,'/inbox');await button(lead,'+ Official correspondence').click()
+ await field(lead,'Official reference').fill('SYN-LETTER-1')
+ await field(lead,'Receiving office appointment','select').selectOption('synthetic-v03-ddo-appointment')
+ await field(lead,'Subject').fill('Synthetic correspondence')
+ await field(lead,'Official message','textarea').fill('Synthetic training request')
+ await field(lead,'Reason / remarks','textarea').fill('Training')
+ await modal(lead).locator('input[type=file]').setInputFiles({name:'training.txt',mimeType:'text/plain',buffer:Buffer.from('synthetic bytes')})
+ await button(lead,'Record action').click()
+ await lead.getByText('Synthetic correspondence',{exact:true}).waitFor()
+ const letters=await all(admin,'correspondence');assert.equal(letters.length,1)
+ await route(outsider,'/inbox?letter='+letters[0].id);assert.equal(await outsider.getByText('Synthetic training request',{exact:true}).count(),0)
+ await route(ddo,'/inbox?letter='+letters[0].id);await modal(ddo).getByText('Synthetic training request',{exact:true}).waitFor()
+ const download=ddo.waitForEvent('download');await button(ddo,'Download').click();assert.equal((await download).suggestedFilename(),'training.txt')
+ await button(ddo,'Record receipt').click();await field(ddo,'Official reference').fill('SYN-IN-1');await field(ddo,'Reason / remarks','textarea').fill('Received');await button(ddo,'Record action').click()
+ await ddo.getByText('Acknowledged',{exact:true}).waitFor()
+ assert.equal((await all(admin,'correspondence'))[0].status,'Acknowledged')
+ // F01 configured period and owner/reviewer return workflow.
+ await route(director,'/returns')
+ await button(director,'+ Configure period').click();await field(director,'FY starting year').fill('2024');await field(director,'Period kind','select').selectOption('Quarterly');await field(director,'Period number').fill('4');await field(director,'Approved due date').fill('2025-04-15');await field(director,'Reason','textarea').fill('Training period');await field(director,'Official reference').fill('SYN-PERIOD');await button(director,'Record').click()
+ await director.getByText(/Approved due date 2025-04-15/).waitFor()
+ await route(cao,'/returns')
+ await cao.locator('label').filter({hasText:'Period'}).locator('select').first().selectOption('return-period:2024:Quarterly:4')
+ await cao.locator('label').filter({hasText:'Department'}).locator('select').first().selectOption('synthetic-v03-department')
+ await button(cao,'+ Prepare return').click();await field(cao,'Exceptions / anomalies','textarea').fill('Training return');await field(cao,'Reason','textarea').fill('Prepare');await button(cao,'Record').click()
+ await button(cao,'Submit frozen return').click();await field(cao,'Reason','textarea').fill('Submit');await button(cao,'Record').click()
+ await director.reload();await route(director,'/returns');await button(director,'Accept return').click();await field(director,'Reason','textarea').fill('Independent review');await field(director,'Official reference').fill('SYN-ACCEPT');await button(director,'Record').click()
+ await director.getByText('Accepted',{exact:true}).first().waitFor()
+ assert.ok((await all(admin,'departmentReturns')).some(x=>x.periodId==='return-period:2024:Quarterly:4'&&x.status==='Accepted'))
+ // F07 retention designation, original record still available.
+ await route(admin,'/settings');await button(admin,'Data').click()
+ const retain=admin.locator('section').filter({has:admin.getByRole('heading',{name:'Retention and archive register',exact:true})}).first()
+ await retain.locator('label').filter({hasText:'Collection'}).locator('select').selectOption('reports')
+ await retain.locator('label').filter({hasText:'Record'}).locator('select').selectOption('synthetic-v03-report')
+ await button(admin,'Record retention policy').click();await modal(admin).getByRole('checkbox',{name:'Permanent retention'}).check();await field(admin,'Approved policy reference').fill('SYN-RETENTION');await field(admin,'Reason','textarea').fill('Training hold');await button(admin,'Record action').click()
+ await button(admin,'Designate archived').click();await field(admin,'Reason','textarea').fill('Training archive');await button(admin,'Record action').click()
+ assert.equal((await all(admin,'retentionRecords'))[0].archived,true)
+ assert.equal((await all(admin,'reports')).find(x=>x.id==='synthetic-v03-report').status,'Final')
+ // Keyboard and mobile smoke: dialog focus stays inside, Escape closes.
+ await admin.setViewportSize({width:390,height:844});await button(admin,'Restore designation').click()
+ await admin.getByRole('dialog').last().waitFor();await admin.keyboard.press('Tab')
+ assert.ok(await admin.evaluate(()=>document.activeElement.closest('.modal')!==null))
+ await admin.keyboard.press('Escape');await admin.getByRole('dialog').last().waitFor({state:'hidden'})
+ await route(ddo,'/inbox');await ddo.reload();await ddo.getByText('Acknowledged',{exact:true}).waitFor()
+ assert.deepEqual(errors,[])
+ console.log('V-0.3 browser: additive scenarios, scope denial, rule review/link, correspondence attachment/receipt, return review, retention, keyboard, reload passed.')
+}finally{await browser?.close();server.kill()}

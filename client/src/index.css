@@ -835,3 +835,8 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .notice-card { border-left: 4px solid #b45309; }
 .notice-card.urgent { border-left-color: #b91c1c; }
 .notice-card .notice-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Keyboard access to cards, table controls and dialogs. */
+:where(button,a,input,select,textarea,[tabindex="0"]):focus-visible{outline:2px solid var(--primary,#70428a);outline-offset:2px}
+.modal:focus{outline:none}.modal .field{min-width:0}.modal .field input,.modal .field select,.modal .field textarea{max-width:100%}.table-toolbar{flex-wrap:wrap}
+@media(max-width:600px){.page-head .actions{flex-wrap:wrap;max-width:100%}.modal{max-width:calc(100vw - 24px)}.modal-foot{flex-wrap:wrap}.card-pad{overflow-wrap:anywhere}.table-scroll{max-width:100%;overflow-x:auto}}

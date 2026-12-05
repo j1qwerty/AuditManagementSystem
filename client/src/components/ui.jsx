@@ -1,6 +1,6 @@
 import {districtOptions,districtKey} from '../lib/upDirectory'
 // Shared UI primitives (no UI library - clean, dependency-free components).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { initials, cx, fmtBytes } from '../lib/utils'
 import idb from '../lib/db'
 import { classifyPreview } from '../lib/filePreview'
@@ -136,18 +136,29 @@ export function EscalationBadge({ level }) {
 
 // ---------- modal ----------
 export function Modal({ open, onClose, title, sub, children, footer, size }) {
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose && onClose()
-    if (open) window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const dialogRef=useRef(null), closeRef=useRef(onClose),titleId=useId()
+  closeRef.current=onClose
+  useEffect(()=>{
+    if(!open)return
+    const dialog=dialogRef.current,previous=document.activeElement
+    const focusables=()=>[...dialog.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]):not([type=hidden]),textarea:not([disabled]),select:not([disabled]),[tabindex="0"]')].filter(x=>x.getClientRects().length)
+    const top=()=>[...document.querySelectorAll('.modal[role="dialog"]')].at(-1)===dialog
+    const frame=requestAnimationFrame(()=>{if(top()&&!dialog.contains(document.activeElement))(focusables()[0]||dialog).focus()})
+    const onKey=e=>{
+      if(!top())return
+      if(e.key==='Escape'&&closeRef.current){e.preventDefault();closeRef.current()}
+      if(e.key==='Tab'){const nodes=focusables(),first=nodes[0],last=nodes.at(-1);if(!first){e.preventDefault();dialog.focus()}else if(e.shiftKey&&(!dialog.contains(document.activeElement)||document.activeElement===first)){e.preventDefault();last.focus()}else if(!e.shiftKey&&(!dialog.contains(document.activeElement)||document.activeElement===last)){e.preventDefault();first.focus()}}
+    }
+    window.addEventListener('keydown',onKey)
+    return ()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',onKey);if(previous?.isConnected&&typeof previous.focus==='function')previous.focus()}
+  },[open])
   if (!open) return null
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose && onClose()}>
-      <div className={cx('modal', size)}>
+      <div className={cx('modal', size)} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="modal-head">
           <div>
-            <h3>{title}</h3>
+            <h3 id={titleId}>{title}</h3>
             {sub && <div className="sub">{sub}</div>}
           </div>
           <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
@@ -192,7 +203,7 @@ export function Tabs({ tabs, active, onChange }) {
   return (
     <div className="tabs">
       {tabs.map((t) => (
-        <button key={t.key} className={cx('tab', active === t.key && 'active')} onClick={() => onChange(t.key)}>
+        <button key={t.key} className={cx('tab', active === t.key && 'active')} aria-pressed={active===t.key} onClick={() => onChange(t.key)}>
           {t.label}
           {t.count !== undefined && <span className="n">{t.count}</span>}
         </button>
@@ -229,7 +240,7 @@ export function StatCard({ label, value, delta, icon, strip, onClick, foot }) {
     <div
       className={cx('stat-card', onClick && 'clickable')}
       style={pastel ? { background: pastel } : undefined}
-      onClick={onClick}
+      onClick={onClick} role={onClick?'button':undefined} tabIndex={onClick?0:undefined} onKeyDown={onClick?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onClick()}}:undefined}
       title={onClick ? 'Click to view details' : undefined}
     >
       <div className="label">
@@ -418,7 +429,8 @@ export function DataTable({
   }, [filtered, sortKey, sortDir, columns])
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize))
-  const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize)
+  const currentPage=Math.min(page,totalPages)
+  const pageRows = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   const onSort = (col) => {
     if (!col.sortable && !col.sort && !columns.find((c) => c.key === col.key)) return
@@ -435,11 +447,11 @@ export function DataTable({
         <div className="table-toolbar">
           {searchKeys && (
             <div className="search-box">
-              <input className="input" placeholder={searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input className="input" aria-label={searchPlaceholder} placeholder={searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
           )}
           {filters.map((f, i) => (
-            <select key={i} className="select" style={{ width: 'auto', minWidth: 130 }} value={f.value} onChange={(e) => f.onChange(e.target.value)}>
+            <select key={i} aria-label={f.label||'Table filter '+(i+1)} className="select" style={{ width: 'auto', minWidth: 130 }} value={f.value} onChange={(e) => f.onChange(e.target.value)}>
               {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           ))}
@@ -475,7 +487,7 @@ export function DataTable({
                   key={c.key}
                   className={cx(c.num && 'num', c.key !== '__actions' && 'sortable', c.className)}
                   style={c.width ? { width: `${c.width}%` } : undefined}
-                  onClick={() => c.key !== '__actions' && onSort(c)}
+                  onClick={() => c.key !== '__actions' && onSort(c)} tabIndex={c.key==='__actions'?undefined:0} aria-sort={sortKey===c.key?(sortDir==='asc'?'ascending':'descending'):undefined} onKeyDown={e=>{if(c.key!=='__actions'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onSort(c)}}}
                   title={c.hint}
                 >
                   {c.label}
@@ -493,7 +505,7 @@ export function DataTable({
               </tr>
             )}
             {pageRows.map((r, i) => (
-              <tr key={r.id || i} className={cx(rowClick && 'clickable')} onClick={rowClick ? () => rowClick(r) : undefined}>
+              <tr key={r.id || i} className={cx(rowClick && 'clickable')} onClick={rowClick ? () => rowClick(r) : undefined} tabIndex={rowClick?0:undefined} onKeyDown={rowClick?e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();rowClick(r)}}:undefined}>
                 {allCols.map((c) => (
                   <td key={c.key} className={cx(c.className, c.num && 'num')}>
                     {c.key === '__actions'
@@ -506,7 +518,7 @@ export function DataTable({
           </tbody>
         </table>
       </div>
-      <Pagination page={page} pages={totalPages} onPage={setPage} total={sorted.length} pageSize={pageSize} onPageSize={setPageSize} />
+      <Pagination page={currentPage} pages={totalPages} onPage={setPage} total={sorted.length} pageSize={pageSize} onPageSize={setPageSize} />
     </div>
   )
 }
@@ -528,7 +540,7 @@ export function useClickOutside(onOutside) {
 export function ToastStack({ toasts }) {
   if (!toasts || !toasts.length) return null
   return (
-    <div className="toast-stack">
+    <div className="toast-stack" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.type}`}>
           <span>{t.type === 'error' ? '✕' : t.type === 'info' ? 'ℹ' : '✓'}</span>
