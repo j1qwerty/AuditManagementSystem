@@ -42,9 +42,11 @@ export function outstandingAt(f,to){
 export function returnSnapshot(rows,departmentId,p){
  const audits=list(rows.audits).filter(a=>a.departmentId===departmentId),findings=list(rows.findings).filter(f=>f.departmentId===departmentId),official=findings.filter(f=>f.lifecycleVersion===1&&byEnd(f.issuedAt,p)&&['II(A)','II(B)'].includes(f.part))
  const plans=list(rows.annualPlans).filter(a=>a.departmentId===departmentId&&a.status==='Approved'&&byEnd(a.approvedAt,p))
- const planIds=new Set(plans.flatMap(a=>list(a.items).filter(i=>i.auditId&&between(i.startDate,p)).map(i=>i.auditId)))
+ const latestPlanItems=new Map();for(const plan of [...plans].sort((a,b)=>Date.parse(a.approvedAt)-Date.parse(b.approvedAt)))for(const item of list(plan.items))if(item.auditId)latestPlanItems.set(item.auditId,item)
+ const planIds=new Set([...latestPlanItems.values()].filter(i=>between(i.startDate,p)).map(i=>i.auditId))
  const officialReports=list(rows.reports).filter(r=>r.departmentId===departmentId&&r.status==='Final'&&r.officialInspection&&byEnd(r.issuedAt,p))
- const issuedIds=[...new Set(officialReports.filter(r=>between(r.issuedAt,p)).map(r=>r.auditId))]
+ const firstIssue=new Map();for(const report of [...officialReports].sort((a,b)=>Date.parse(a.issuedAt)-Date.parse(b.issuedAt)))if(!firstIssue.has(report.auditId))firstIssue.set(report.auditId,report)
+ const issuedIds=[...firstIssue.values()].filter(r=>between(r.issuedAt,p)).map(r=>r.auditId)
  const auditMetrics={planned:planIds.size,started:audits.filter(a=>between(a.startedAt,p)).length,fieldworkComplete:audits.filter(a=>between(a.completedAt,p)).length,issued:issuedIds.length,closed:audits.filter(a=>between(a.closedAt,p)).length,unknownHistorical:audits.filter(a=>['Completed','Closed'].includes(a.status)&&!a.completedAt||a.status==='Closed'&&!a.closedAt).length}
  const groups=objectionRegister(official,p.from,p.to)
  const parts=['II(A)','II(B)'].map(part=>{const g=groups.find(g=>g.part===part)||{opening:0,additions:0,disposed:0,reopened:0,closing:0}
@@ -72,7 +74,7 @@ export function departmentReturnCommand(old,cmd,rows,actor,now=Date.now()){
  }
  if(!old)throw Error('Return unavailable.')
  if(action==='submit'){
-  if(!['Draft','Returned'].includes(old.status)||old.ownerId!==actor.id||indiaDay(now)<p.to)throw Error('Only the owner may submit after the period closes.')
+  if(!['Draft','Returned'].includes(old.status)||old.ownerId!==actor.id||indiaDay(now)<=p.to)throw Error('Only the owner may submit after the period closes.')
   const snapshot=returnSnapshot(rows,departmentId,p)
   if(old.nil&&!snapshot.nilEligible)throw Error('Source ledger changed; nil return no longer valid.')
   if(JSON.stringify(snapshot)!==JSON.stringify(old.preview))throw Error('Source ledger or period configuration changed. Refresh draft and review before submission.')

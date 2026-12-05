@@ -565,3 +565,7 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 
 ### UP-F02 implementation candidate (5 December 2026)
 - E07 frontend and demo verification passed at 307471a. F02 adds accepted-version-only statewide consolidation, explicit incomplete coverage, duplicate detection, documented Director analysis and gap reasons, independent forwarding, recorded government dispatch, frozen versions and state directive tracking linked to confirmed state minutes, forwarded consolidation and named scoped owner. No state directive can dispose a para. CI and manual acceptance pending.
+
+
+### UP-F03 implementation candidate (5 December 2026)
+- F01 frontend CI passed. Added dated official cohort selectors, scope/FY/geography/part/source filters, matching inline drilldown and CSV, distinct issue and fieldwork/closure, disposition, independently verified replies and recovery as-of; frozen denominator N/A; legacy unknown counts. Corrected return issue deduplication and approved programme amendments. Existing risk indicators advisory, no new unapproved formula. Full governed formula/role task refinements and candidate CI pending.

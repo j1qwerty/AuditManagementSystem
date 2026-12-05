@@ -1,3 +1,4 @@
+import OfficialMetrics from '../components/OfficialMetrics.jsx'
 import { canRoute, canModule } from '../lib/permissions'
 // Dashboard: role-aware overview with clickable KPIs, charts and tables.
 // Every chart segment navigates to the relevant page with filters applied.
@@ -21,7 +22,7 @@ export default function Dashboard() {
   // ---------------- shared metrics ----------------
   const m = useMemo(() => {
     const active = data.audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status))
-    const openFindings = data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status))
+    const openFindings = data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status))
     const critical = openFindings.filter((f) => f.severity === 'Critical').length
     const overdueObs = data.observations.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0)
     const resolvedObs = data.observations.filter((o) => o.status === 'Resolved')
@@ -41,7 +42,7 @@ export default function Dashboard() {
 
   const myDeptFindings = useMemo(() => {
     if (!isCoordinator) return []
-    return data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status))
+    return data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status))
   }, [data.findings, currentUser, isCoordinator])
 
   // charts ------------------------------------------------------------------
@@ -58,7 +59,7 @@ export default function Dashboard() {
   }, [m.openFindings])
 
   const deptRisk = useMemo(() => {
-    const byDept = groupBy(data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)), (f) => {
+    const byDept = groupBy(data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)), (f) => {
       const d = data.departments.find((x) => x.id === f.departmentId)
       return d ? d.code : '—'
     })
@@ -89,7 +90,7 @@ export default function Dashboard() {
     data.observations.filter((o) => o.status !== 'Resolved').forEach((o) =>
       items.push({ kind: 'Observation', title: o.title, due: o.dueDate, to: '/compliance', late: daysFromNow(o.dueDate) < 0 })
     )
-    data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).forEach((f) =>
+    data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).forEach((f) =>
       items.push({ kind: 'Finding', title: f.title, due: f.dueDate, to: '/findings', late: daysFromNow(f.dueDate) < 0 })
     )
     data.audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).forEach((a) =>
@@ -125,6 +126,7 @@ export default function Dashboard() {
         </>}
       />
 
+      <OfficialMetrics/>
       {/* ---------------- KPI cards ---------------- */}
       <div className="grid grid-5 mb-3">
         <StatCard label="Active Audits" value={m.active.length} icon={{ glyph: '☰', color: '#70428a', soft: '#f3eef7' }} strip="#8b53ac"
@@ -136,7 +138,7 @@ export default function Dashboard() {
         <StatCard label="Overdue Compliance" value={m.overdueObs.length} icon={{ glyph: '⏰', color: '#c21f38', soft: '#ffe9ed' }} strip="#e0364f"
           foot={`${data.observations.filter((o) => o.status !== 'Resolved').length - m.overdueObs.length} on track`}
           onClick={canModule(currentUser, 'compliance') ? () => navigate('/compliance') : undefined} />
-        <StatCard label="Verified Compliance" value={`${m.complianceRate}%`} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
+        <StatCard label="Verified Compliance" value={data.observations.length?`${m.complianceRate}%`:"N/A"} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
           foot={`${m.verifiedObs.length} of ${data.observations.length} verified compliant`}
           onClick={canModule(currentUser, 'compliance') ? () => navigate('/compliance') : undefined} />
         <StatCard label="Flagged Payments" value={m.flagged.length} icon={{ glyph: '⚠', color: '#b45f06', soft: '#fdf3e3' }} strip="#d97706"

@@ -112,7 +112,7 @@ export function AppLayout({ children }) {
   )
 
   const counts = useMemo(() => {
-    const openFindings = data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).length
+    const openFindings = data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length
     const activeAudits = data.audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).length
     const overdue = data.observations.filter((o) => o.status !== 'Resolved' && new Date(o.dueDate) < new Date()).length
     return { openFindings, activeAudits, overdue, unreadMsg: unreadThreads.size }

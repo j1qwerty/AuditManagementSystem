@@ -1,3 +1,4 @@
+import OfficialMetrics from '../components/OfficialMetrics.jsx'
 import { verifiedComplianceHistory } from '../lib/tenderRules.js'
 import { requireAction } from '../lib/planningRules.js'
 // Analytics & Risk - trends, department risk, benchmarking and the flagged
@@ -61,7 +62,7 @@ export default function Analytics() {
     const colors = { Financial: '#8b53ac', Performance: '#0f9d6e', Compliance: '#d97706', IT: '#0488fb', Forensic: '#ff3381' }
     return ['Financial', 'Performance', 'Compliance', 'IT', 'Forensic'].map((t) => ({
       label: t, value: data.audits.filter((a) => a.type === t).length, color: colors[t],
-      rows: [['Audits', data.audits.filter((a) => a.type === t).length], ['Open findings', data.findings.filter((f) => { const a = data.audits.find((x) => x.id === f.auditId); return a && a.type === t && !['Resolved', 'Closed'].includes(f.status) }).length]]
+      rows: [['Audits', data.audits.filter((a) => a.type === t).length], ['Open findings', data.findings.filter((f) => { const a = data.audits.find((x) => x.id === f.auditId); return a && a.type === t && !['Resolved', 'Closed','Disposed'].includes(f.status) }).length]]
     }))
   }, [data])
 
@@ -122,7 +123,7 @@ export default function Analytics() {
         title="Analytics & Risk"
         // sub="Portfolio analytics, department risk scoring and payment anomaly screening"
         actions={<>
-          {can('risk.recalculate') && <button className="btn btn-secondary" onClick={async () => { await logActivity('Recalculated risk scores', 'System', 'risk', 'Risk scores recomputed from the analytics module'); toast('Risk scores recalculated') }}>↻ Recalculate Risk</button>}
+          {can('risk.recalculate') && <button className="btn btn-secondary" onClick={async () => { await logActivity('Reviewed advisory risk indicators', 'System', 'risk', 'Illustrative indicators only; no approved risk version was changed'); toast('Advisory risk indicators refreshed') }}>↻ Refresh advisory risk</button>}
           <PrintButton label="Print" title="Print this view (or save as PDF)" />
         </>}
       />
@@ -130,9 +131,10 @@ export default function Analytics() {
 
       {activeTab === 'overview' && (
         <div>
+          <OfficialMetrics/>
           <div className="grid grid-4 mb-3">
             <StatCard label="Audits This Cycle" value={data.audits.length} strip="#8b53ac" foot={`${data.audits.filter((a) => ['Completed', 'Closed'].includes(a.status)).length} completed`} onClick={() => navigate('/audits')} />
-            <StatCard label="Findings Raised" value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
+            <StatCard label="Findings Raised" value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
             <StatCard label="Flagged Payments" value={pendingFlags.length} strip="#d97706" foot="awaiting review" onClick={() => setTab('flagged')} />
             <StatCard label="High-Risk Departments" value={deptRisk.filter((r) => r.score >= 55).length} strip="#cc004e" foot="score ≥ 55" onClick={() => setTab('risk')} />
           </div>
@@ -187,7 +189,7 @@ export default function Analytics() {
                 <HBarChart
                   data={deptRisk.slice(0, 8).map((r) => ({
                     label: r.d.code, value: r.score, color: '#0488fb',
-                    rows: [['Risk score', r.score], ['Open findings', data.findings.filter((f) => f.departmentId === r.d.id && !['Resolved', 'Closed'].includes(f.status)).length], ['Resolved obs.', data.observations.filter((o) => o.departmentId === r.d.id && o.status === 'Resolved').length]]
+                    rows: [['Risk score', r.score], ['Open findings', data.findings.filter((f) => f.departmentId === r.d.id && !['Resolved', 'Closed','Disposed'].includes(f.status)).length], ['Resolved obs.', data.observations.filter((o) => o.departmentId === r.d.id && o.status === 'Resolved').length]]
                   }))}
                   formatValue={(v) => v}
                   onItemClick={(d) => navigate(`/department/${(deptRisk.find((r) => r.d.code === d.label) || {}).d.id}`)}
