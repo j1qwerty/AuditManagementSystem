@@ -41,7 +41,12 @@ const dept = 'Demo Records Department'
 const user = 'Demo Audit Officer'
 const senior = 'Priya Yadav', cao = 'Rajesh Kumar Singh', coord = 'Sunita Devi', admin = 'Arjun Verma', director = 'Dr. Meena Sharma'
 const hfw = 'Financial Audit of Health & Family Welfare', irrigation = 'Compliance Audit of Contractor Payments & Bank Guarantees'
-export const DEMO_ORDER = ['system-study','plan-audit','execute-audit','finding-compliance','para-followup','reminders-escalations','coordinator','review-approve','reports','flagged-payments','transaction-import','teams-departments','users-permissions','documents-messages','discussion']
+const named=(key,name)=>({kind:'account',value:{email:'v03-'+key+'@demo.invalid',name},message:'Sign in as '+name})
+const labelScope=(text,scope=modal)=>({q:'label.field',text,scope})
+const lf=(label,value,q='input',scope=modal)=>f(q,value,labelScope(label,scope),'Enter '+label+': '+value)
+const ls=(label,value,scope=modal)=>select('select',value,labelScope(label,scope))
+const setupV03=()=>[role(admin),nav('/users','Users & Roles'),tab('Users'),b('Add V-0.3 scenarios',main),show('Add fictional V-0.3 scenarios?','h3',modal),b('Add synthetic scenarios'),show('synthetic records added','.toast',{q:'body'})]
+export const DEMO_ORDER = ['system-study','plan-audit','execute-audit','finding-compliance','para-followup','reminders-escalations','coordinator','review-approve','reports','flagged-payments','transaction-import','teams-departments','users-permissions','documents-messages','discussion','v03-retention','v03-reviewed-source']
 export const DEMOS = {
   'system-study': () => [
     role(admin), nav('/departments','Departments'), find('Health & Family Welfare'), action('Health & Family Welfare','Open profile'), b('+ Add unit',main), byId('unit-name',unitName), byId('unit-district','Lucknow'), byId('unit-staffCount','10'), b('Save unit'), show(unitName,'tr'), b('Open system studies',main),
@@ -143,5 +148,7 @@ export const DEMOS = {
   ],
   'discussion': () => [
     role(senior), ...audit(), tab('Discussion'), f('[placeholder^="Write a message"]','Demo: supporting vouchers verified.',main), b('Send',main), show('Demo: supporting vouchers verified.','.chat-body',main), tab('Overview')
-  ]
+  ],
+  'v03-retention': () => [...setupV03(),nav('/settings','Settings'),tab('Data'),ls('Collection','reports',main),ls('Record','synthetic-v03-report',main),b('Record retention policy',main),checked('input[type=checkbox]',true),lf('Approved policy reference','SYNTHETIC-RETENTION'),lf('Reason','Training designation','textarea'),b('Record action'),b('Designate archived',main),lf('Reason','Training archive','textarea'),b('Record action'),show('Archive designated','p',main),b('Restore designation',main),lf('Reason','Training restore','textarea'),b('Record action')],
+  'v03-reviewed-source': () => [...setupV03(),named('cao','Independent reviewer (synthetic)'),nav('/rules','Rule references'),b('+ Register reference',main),ls('Department','synthetic-v03-department'),f('input[aria-label="Order number"]','SYN-DEMO-GO'),f('input[aria-label="English title"]','Synthetic source walkthrough'),f('input[aria-label="Issuing authority"]','Training only'),f('input[aria-label="Order date"]','2020-01-01'),f('input[aria-label="Effective from"]','2020-01-01'),f('input[aria-label="External HTTPS source"]','https://example.invalid/source'),lf('Reason','Synthetic source','textarea'),b('Record action'),b('Submit source for review',main),lf('Reason','Review request','textarea'),b('Record action'),named('chair','Committee chair (synthetic)'),nav('/rules','Rule references'),b('Approve verified source',main),lf('Verification reference','SYN-VERIFY'),lf('Reason','Independent training review','textarea'),b('Record action'),show('Current','h3',main),named('lead','Audit lead (synthetic)'),nav('/audits','Audits'),find('Synthetic fieldwork audit'),c('tr','Synthetic fieldwork audit',main),tab('Checklist'),select('select.input','SYN-DEMO-GO · Synthetic source walkthrough · v1',{q:'.check-item',text:'Synthetic sample verification',scope:main}),b('Link exact revision',main),show('SYN-DEMO-GO · v1','button',main)]
 }

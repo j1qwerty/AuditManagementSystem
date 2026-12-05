@@ -100,3 +100,9 @@ src/
 The production build includes a service worker that caches only the built static application shell. After the first successful HTTPS (or localhost) load, the same browser can reopen the app offline and work with its IndexedDB records. No personal or audit data is added to Cache Storage. Clearing site data or browser eviction can remove local content, so use complete backups. There is no cross-device synchronization or native mobile application. Development mode is not cached. See [tender traceability](../TENDER_REQUIREMENTS.md).
 
 Settings → Developer includes local JSON transaction exchange. It validates the whole batch before committing, and does not contact government APIs. The demo's SSO and notification gateways are not production integrations.
+
+## V-0.3 reviewed training scenarios
+
+Use Users & Roles > Add V-0.3 scenarios as the technical administrator. The preview is additive and existing records and permissions are not overwritten. Named fictional accounts use `v03-lead@demo.invalid`, `v03-junior@demo.invalid`, `v03-cao@demo.invalid`, `v03-director@demo.invalid`, `v03-state-forwarder@demo.invalid`, `v03-chair@demo.invalid`, `v03-secretary@demo.invalid`, `v03-ddo@demo.invalid`, `v03-accounts@demo.invalid`, `v03-other-office@demo.invalid` and `v03-other-dept@demo.invalid` with the configured demo password. In the normal workspace, grant new actions both to the role template and named reviewed appointment; the isolated workflow demo preconfigures fictional grants only within its private workspace. See [verification checklist](../V0.3_VERIFICATION_CHECKLIST.md) and [guide](GUIDE.md).
+
+New pages: Committees, Returns, Work inbox, Rule references. Settings > Data includes a retention/archival designation register; no automatic destruction. Official follow-up and disposal are in Finding Details. All behavior remains local to the browser. No legal approval, remote delivery or production signature is implied.

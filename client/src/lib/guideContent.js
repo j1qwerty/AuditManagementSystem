@@ -1,4 +1,4 @@
- // Shared source for the in-app guide and the checked-in Word guide.
+// Shared source for the in-app guide and the checked-in Word guide.
 export const PAGES = [
   {
     "group": "Getting Started",
@@ -102,6 +102,59 @@ export const PAGES = [
       {
         "name": "Settings",
         "desc": "General, Notifications, Data (backup including attachments, restore validation and reset), Developer (simulated SSO/email, environment and local JSON transaction feed import). Transaction import validates department, reference, vendor, amount and date; no live PFMS, eOffice, Kosh or DDO connection."
+      }
+    ]
+  },
+  {
+    "group": "V-0.3 reviewed audit workflows",
+    "items": [
+      {
+        "name": "Appointments and jurisdiction",
+        "desc": "Users & Roles: register reviewed appointment order, functional role, validity, scope and explicit actions. Switch current appointment in Profile. Role templates and designation alone do not grant a reviewed action. A technical administrator is not a committee member or statutory authority."
+      },
+      {
+        "name": "Programme, risk and coverage",
+        "desc": "Planning: audit universe, frozen coverage denominator, approved annual programme and amendments, assignment order and acknowledgments, risk assessment and effective manual. Special and surprise audits have release controls."
+      },
+      {
+        "name": "Fieldwork and official inspection",
+        "desc": "Audit workspace: exact-office requisitions, assigned checklist/work paper quality review, evidence classification and version provenance; review and issue a frozen official inspection report. Read and receipt acknowledgment differ. Closed audit and outstanding para are separate."
+      },
+      {
+        "name": "Official para lifecycle",
+        "desc": "Findings: II(A)/II(B) classification, submitted replies, independent verification, extension and recovery ledger. Confirmed committee decision or separate approved legal authority, compliant reply and cleared recovery are required before disposal. Reopen via separate request and approval. Objection bank uses dated history."
+      },
+      {
+        "name": "Committees",
+        "desc": "Register departmental and state constitutions against governing order and named reviewed appointments. Secretary schedules meetings, publishes versioned agenda, records attendance and case decisions; chair confirms minutes independently with documented policy and quorum. PDFs and Excel are scoped. Committee decision does not automatically dispose a para."
+      },
+      {
+        "name": "Monthly and quarterly returns",
+        "desc": "Configure approved April–March FY periods and deadlines, prepare dated department return, submit frozen version and accept or return independently. Directorate consolidation uses accepted versions only and shows missing coverage. State forwarding and directive follow-up remain separate from disposal."
+      },
+      {
+        "name": "Official metrics",
+        "desc": "Dashboard and Analytics show dated fieldwork, issue, closure, disposition, compliance, recovery and coverage with matching drilldown. Missing denominator is N/A. Legacy and unclassified rows are separate. Existing risk and anomaly suggestions are advisory."
+      },
+      {
+        "name": "Notices and follow-up",
+        "desc": "Scoped broadcast authority, local scheduled delivery, recipient revalidation, correction and withdrawal, full notice open versus acknowledgment. Official para follow-up requires exact office or assigned reviewer, documented policy and approved cross-office referral for minimum disclosure."
+      },
+      {
+        "name": "Work inbox and correspondence",
+        "desc": "Derived pending work and due dates link to source actions. Checklist handover requires lead authority and history. Dispatch official letters to named current office appointments, upload attachments and record explicit receipt or decline. Private messages are separate."
+      },
+      {
+        "name": "Government orders and rule references",
+        "desc": "Register Hindi/English titles, source URL or local file, order and effective dates, applicable type and department. Independent source review precedes linking a revision to a checklist or para. Superseded revisions remain available; issued reports retain exact references."
+      },
+      {
+        "name": "Synthetic scenarios",
+        "desc": "Administrator: Users & Roles > Add V-0.3 scenarios. Preview counts and add without overwriting. Accounts use v03-<role>@demo.invalid and configured demo password. Enable explicit new role and appointment grants before testing. The isolated workflow demo alone has synthetic feature grants preconfigured."
+      },
+      {
+        "name": "Backup and retention",
+        "desc": "Settings > Data: current backups include schema revision and all stores/files; older v1 backups default only known newer stores. Preview counts before replacing. Record approved retention policies and archive designations without changing issued records. No automatic destruction. Complete manual verification using V0.3_VERIFICATION_CHECKLIST.md."
       }
     ]
   }
@@ -722,6 +775,80 @@ export const FLOWS = [
       {
         "t": "observe",
         "text": "Open the Overview tab: every checklist update, evidence upload, finding and review action also lands in the action history — nothing in the app is untracked."
+      }
+    ]
+  },
+  {
+    "id": "v03-retention",
+    "icon": "",
+    "title": "V-0.3 scenario setup and retention",
+    "intro": "Add fictional reviewed accounts and record a retention designation without altering an issued report.",
+    "about": "The synthetic pack is additive and includes audit, para, receipt, committee and return fixtures. Retention designation is administrative metadata, not destruction or modification of a signed original.",
+    "roles": [
+      "admin"
+    ],
+    "duration": "3 min",
+    "prereq": "Technical administrator; use a disposable demo workspace.",
+    "steps": [
+      {
+        "t": "navigate",
+        "text": "Open Users & Roles and choose Add V-0.3 scenarios."
+      },
+      {
+        "t": "action",
+        "text": "Review the collection counts and add synthetic scenarios."
+      },
+      {
+        "t": "navigate",
+        "text": "Open Settings, Data, Retention and archive register."
+      },
+      {
+        "t": "action",
+        "text": "Select the synthetic final report, record a permanent training retention policy and archive designation."
+      },
+      {
+        "t": "observe",
+        "text": "Confirm archive history, then restore the designation without changing the issued report."
+      }
+    ]
+  },
+  {
+    "id": "v03-reviewed-source",
+    "icon": "",
+    "title": "Reviewed rule source and checklist reference",
+    "intro": "Register a source, obtain independent review and link the exact applicable version.",
+    "about": "Source claims are not certified by the prototype. Review authority, effective date and document reference must be recorded; the linked revision stays stable.",
+    "roles": [
+      "admin",
+      "cao",
+      "senior"
+    ],
+    "duration": "5 min",
+    "prereq": "Synthetic scenarios; reference.manage and reference.review explicitly granted to both base role and named appointments. Isolated demo has fictional grants.",
+    "steps": [
+      {
+        "t": "action",
+        "text": "As administrator, add the V-0.3 scenarios."
+      },
+      {
+        "t": "switch",
+        "text": "Sign in as v03-cao@demo.invalid."
+      },
+      {
+        "t": "action",
+        "text": "Rule references: register the synthetic order, effective date and external source. Submit for independent review."
+      },
+      {
+        "t": "switch",
+        "text": "Sign in as v03-chair@demo.invalid and approve with verification reference."
+      },
+      {
+        "t": "switch",
+        "text": "Sign in as v03-lead@demo.invalid, open the synthetic fieldwork audit and Checklist."
+      },
+      {
+        "t": "action",
+        "text": "Select the reviewed rule revision and Link exact revision; confirm the linked version."
       }
     ]
   }

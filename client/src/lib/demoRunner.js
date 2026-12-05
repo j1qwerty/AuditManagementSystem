@@ -1,3 +1,4 @@
+import config from './config.js'
 // The player only talks to the DOM of the isolated demo iframe.
 const normalize = (v) => String(v || '').replace(/\s+/g,' ').trim().toLowerCase()
 const matches = (actual, expected) => normalize(actual).includes(normalize(expected))
@@ -101,6 +102,17 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
           if(frame.contentWindow.location.hash!=='#/dashboard')throw Error('Sign-in navigation did not finish')
         }
         await acquire({q:'.user-chip',text:step.value})
+      } else if(step.kind==='account'){
+        const current=locate(doc(),{q:'.user-chip'})
+        if(current&&!matches(current.textContent,step.value.name)){await click({q:'.user-chip'});await click({q:'button.menu-item',text:'Sign out'})}
+        if(!current||!matches(current.textContent,step.value.name)){
+          const email=await acquire({q:'input[type=email]'},true);await highlight(email);setValue(email,step.value.email)
+          const password=await acquire({q:'input[type=password]'},true);await highlight(password);setValue(password,config.defaultPassword)
+          await click({q:'button[type=submit]',text:'Sign in'})
+          for(let n=0;n<150&&frame.contentWindow.location.hash!=='#/dashboard';n++){await checkpoint();await wait(100)}
+          if(frame.contentWindow.location.hash!=='#/dashboard')throw Error('Named demo account could not sign in')
+        }
+        await acquire({q:'.user-chip',text:step.value.name})
       } else if (step.kind==='completeChecklist') {
         for(let n=0;n<100;n++){
           await checkpoint()

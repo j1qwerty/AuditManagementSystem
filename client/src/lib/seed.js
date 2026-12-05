@@ -1,3 +1,4 @@
+import {isolatedScenarioPermissions} from './demoScenarios.js'
 import {districtRecord} from './upDirectory.js'
 import {officeIdentity} from './officeDirectory.js'
 // Seed data for the workspace. Everything is generated relative to *today* so
@@ -995,7 +996,7 @@ export function buildAllSeedData() {
     checklistTemplates: buildChecklistTemplateLibrary(),
     teams: buildTeams(),
     loginEvents,
-    rolePermissions: defaultRolePermissions(),
+    rolePermissions: config.isolatedWorkflowDemo?isolatedScenarioPermissions(defaultRolePermissions()):defaultRolePermissions(),
     emailOutbox: buildEmailOutbox(),
     commsLogs: buildCommsLogs(),
     notices: []

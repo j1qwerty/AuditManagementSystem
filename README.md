@@ -8,14 +8,14 @@ A React and Vite frontend prototype for audit planning, execution, evidence, fin
 | --- | --- |
 | [`gap`](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Current updated application code; release baseline for `V-0.2.1`. |
 | `V-0.2.1` | Release snapshot of the current `gap` branch, including the research report (planning only). |
-| `V-0.3` | Planned development branch, to be created later from this baseline. It will implement the role, jurisdiction and audit-workflow improvements in [UP_INTERNAL_AUDIT_RESEARCH.md](https://github.com/j1qwerty/AuditManagementSystem/blob/gap/UP_INTERNAL_AUDIT_RESEARCH.md) after requirements decisions. A separate release will follow implementation and verification. |
+| [`V-0.3`](https://github.com/j1qwerty/AuditManagementSystem/tree/V-0.3) | Active implementation branch for the UP research backlog. See [verification checklist](V0.3_VERIFICATION_CHECKLIST.md) for actual CI status and remaining acceptance criteria. Not a final release. |
 
 The `V-0.3` backlog is not implemented in `V-0.2.1`. This is a frontend-only, browser-local prototype, not a production-certified government system.
 
 ## Run the current application
 
 ```bash
-git clone --branch gap https://github.com/j1qwerty/AuditManagementSystem.git
+git clone --branch V-0.3 https://github.com/j1qwerty/AuditManagementSystem.git
 cd AuditManagementSystem/client
 npm ci
 npm run dev
@@ -25,6 +25,7 @@ For a fixed release snapshot, check out the `V-0.2.1` tag instead of the moving 
 
 ## Documentation
 
+- [V-0.3 verification checklist](V0.3_VERIFICATION_CHECKLIST.md): status, manual verification and known limitations.
 - [Application README](client/README.md): setup, demo accounts and modules.
 - [UP internal audit research and V-0.3 implementation backlog](UP_INTERNAL_AUDIT_RESEARCH.md): proposed roles, permissions, jurisdiction, workflows and acceptance tests.
 - [Project gap report](PROJECT_GAP_REPORT.md): earlier improvement backlog.

@@ -90,6 +90,56 @@ Every tracked action with quick filter chips (audits, findings, documents, messa
 
 General, Notifications, Data (backup including attachments, restore validation and reset), Developer (simulated SSO/email, environment and local JSON transaction feed import). Transaction import validates department, reference, vendor, amount and date; no live PFMS, eOffice, Kosh or DDO connection.
 
+## V-0.3 reviewed audit workflows
+
+### Appointments and jurisdiction
+
+Users & Roles: register reviewed appointment order, functional role, validity, scope and explicit actions. Switch current appointment in Profile. Role templates and designation alone do not grant a reviewed action. A technical administrator is not a committee member or statutory authority.
+
+### Programme, risk and coverage
+
+Planning: audit universe, frozen coverage denominator, approved annual programme and amendments, assignment order and acknowledgments, risk assessment and effective manual. Special and surprise audits have release controls.
+
+### Fieldwork and official inspection
+
+Audit workspace: exact-office requisitions, assigned checklist/work paper quality review, evidence classification and version provenance; review and issue a frozen official inspection report. Read and receipt acknowledgment differ. Closed audit and outstanding para are separate.
+
+### Official para lifecycle
+
+Findings: II(A)/II(B) classification, submitted replies, independent verification, extension and recovery ledger. Confirmed committee decision or separate approved legal authority, compliant reply and cleared recovery are required before disposal. Reopen via separate request and approval. Objection bank uses dated history.
+
+### Committees
+
+Register departmental and state constitutions against governing order and named reviewed appointments. Secretary schedules meetings, publishes versioned agenda, records attendance and case decisions; chair confirms minutes independently with documented policy and quorum. PDFs and Excel are scoped. Committee decision does not automatically dispose a para.
+
+### Monthly and quarterly returns
+
+Configure approved April–March FY periods and deadlines, prepare dated department return, submit frozen version and accept or return independently. Directorate consolidation uses accepted versions only and shows missing coverage. State forwarding and directive follow-up remain separate from disposal.
+
+### Official metrics
+
+Dashboard and Analytics show dated fieldwork, issue, closure, disposition, compliance, recovery and coverage with matching drilldown. Missing denominator is N/A. Legacy and unclassified rows are separate. Existing risk and anomaly suggestions are advisory.
+
+### Notices and follow-up
+
+Scoped broadcast authority, local scheduled delivery, recipient revalidation, correction and withdrawal, full notice open versus acknowledgment. Official para follow-up requires exact office or assigned reviewer, documented policy and approved cross-office referral for minimum disclosure.
+
+### Work inbox and correspondence
+
+Derived pending work and due dates link to source actions. Checklist handover requires lead authority and history. Dispatch official letters to named current office appointments, upload attachments and record explicit receipt or decline. Private messages are separate.
+
+### Government orders and rule references
+
+Register Hindi/English titles, source URL or local file, order and effective dates, applicable type and department. Independent source review precedes linking a revision to a checklist or para. Superseded revisions remain available; issued reports retain exact references.
+
+### Synthetic scenarios
+
+Administrator: Users & Roles > Add V-0.3 scenarios. Preview counts and add without overwriting. Accounts use v03-<role>@demo.invalid and configured demo password. Enable explicit new role and appointment grants before testing. The isolated workflow demo alone has synthetic feature grants preconfigured.
+
+### Backup and retention
+
+Settings > Data: current backups include schema revision and all stores/files; older v1 backups default only known newer stores. Preview counts before replacing. Record approved retention policies and archive designations without changing issued records. No automatic destruction. Complete manual verification using V0.3_VERIFICATION_CHECKLIST.md.
+
 ## Workflows
 
 ### Sign in and orient
@@ -356,3 +406,36 @@ Before you start: Sign in as a member of an audit team (e.g. Priya Yadav).
 1. Open any active audit and switch to the Discussion tab.
 2. Post a message to the team — the chat shows sender names and roles, with your own messages aligned right.
 3. Open the Overview tab: every checklist update, evidence upload, finding and review action also lands in the action history — nothing in the app is untracked.
+
+### V-0.3 scenario setup and retention
+
+Add fictional reviewed accounts and record a retention designation without altering an issued report.
+
+The synthetic pack is additive and includes audit, para, receipt, committee and return fixtures. Retention designation is administrative metadata, not destruction or modification of a signed original.
+
+Roles: System Administrator
+
+Before you start: Technical administrator; use a disposable demo workspace.
+
+1. Open Users & Roles and choose Add V-0.3 scenarios.
+2. Review the collection counts and add synthetic scenarios.
+3. Open Settings, Data, Retention and archive register.
+4. Select the synthetic final report, record a permanent training retention policy and archive designation.
+5. Confirm archive history, then restore the designation without changing the issued report.
+
+### Reviewed rule source and checklist reference
+
+Register a source, obtain independent review and link the exact applicable version.
+
+Source claims are not certified by the prototype. Review authority, effective date and document reference must be recorded; the linked revision stays stable.
+
+Roles: System Administrator, Chief Audit Officer, Senior Audit Officer
+
+Before you start: Synthetic scenarios; reference.manage and reference.review explicitly granted to both base role and named appointments. Isolated demo has fictional grants.
+
+1. As administrator, add the V-0.3 scenarios.
+2. Sign in as v03-cao@demo.invalid.
+3. Rule references: register the synthetic order, effective date and external source. Submit for independent review.
+4. Sign in as v03-chair@demo.invalid and approve with verification reference.
+5. Sign in as v03-lead@demo.invalid, open the synthetic fieldwork audit and Checklist.
+6. Select the reviewed rule revision and Link exact revision; confirm the linked version.

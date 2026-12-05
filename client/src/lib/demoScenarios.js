@@ -27,6 +27,7 @@ const roleActions={
  junior:['audit.execute','finding.create'],
  coordinator:['finding.respond','document.upload','observation.update','correspondence.receive','correspondence.issue','returns.directive.respond']
 }
+export function isolatedScenarioPermissions(records){return records.map(r=>({...r,actions:[...new Set([...r.actions,...(roleActions[r.role]||[]).filter(x=>x.startsWith('reference.')||x.startsWith('correspondence.')||x.startsWith('returns.')||x.startsWith('committee.')||x.startsWith('para.')||x.startsWith('notice.')||x.startsWith('reminders.'))])] }))}
 export function buildDemoScenarios(password,permissions=[],now=Date.now()){
  const id=s=>prefix+s,main=id('department'),other=id('other-department'),one=id('office-one'),two=id('office-two'),three=id('office-three')
  const offices=[{id:one,name:'Synthetic Lucknow office A'},{id:two,name:'Synthetic Lucknow office B'}].map(o=>({...o,status:'Active',district:'Lucknow',districtId:districtRecord('Lucknow').id,kind:'District office',staffCount:0,demo:true}))
