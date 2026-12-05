@@ -1,3 +1,4 @@
+import ReferralPanel from '../components/ReferralPanel.jsx'
 import OfficialFollowup from '../components/OfficialFollowup.jsx'
 import ParaDisposition from '../components/ParaDisposition.jsx'
 import ParaReply from '../components/ParaReply.jsx'
@@ -975,7 +976,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div><span className="muted tiny">DEPARTMENT</span><div className="small bold">{(data.departments.find((d) => d.id === viewF.departmentId) || {}).name || '—'}</div></div>
             </div>
             {(viewF.paraReference||viewF.ruleReference||viewF.recommendation)&&<KV rows={ [['Para reference',viewF.paraReference||'—'],['Rule / evidence',viewF.ruleReference||'—'],['Recommendation',viewF.recommendation||'—']] }/>}
-            <ParaClassification id={viewF.id}/><ParaReply id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/><ParaDisposition key={'disp-'+viewF.id} id={viewF.id}/><OfficialFollowup key={'follow-'+viewF.id} id={viewF.id}/>
+            <ParaClassification id={viewF.id}/><ParaReply id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/><ParaDisposition key={'disp-'+viewF.id} id={viewF.id}/><OfficialFollowup key={'follow-'+viewF.id} id={viewF.id}/><ReferralPanel key={'ref-'+viewF.id} id={viewF.id}/>
             <SectionTitle>Department Responses & Action History</SectionTitle>
             {(viewF.responses || []).length === 0 && <div className="muted small">No responses yet.</div>}
             <div className="timeline">

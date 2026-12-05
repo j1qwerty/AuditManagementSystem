@@ -78,6 +78,8 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
+  'reminders.referral.request': {label:'Request a limited cross-office referral',roles:[]},
+  'reminders.referral.approve': {label:'Independently approve cross-office referrals',roles:[]},
   'reminders.policy': {label:'Record approved official follow-up policy',roles:[]},
   'para.dispose': {label:'Record official para disposal / request legal authority',roles:[]},
   'para.authority.approve': {label:'Independently decide legal disposal authority',roles:[]},
@@ -118,7 +120,7 @@ export const ACTION_GROUPS = [
   {group:'Committees',keys:['committee.constitute','committee.participate']},
   { group: 'Audits', keys: ['audit.create', 'audit.edit', 'audit.execute', 'audit.submitReview', 'audit.approve', 'audit.finalise'] },
   { group: 'Findings', keys: ['finding.create', 'finding.respond', 'finding.close','para.dispose','para.authority.approve','para.reopen.request','para.reopen.approve'] },
-  { group: 'Compliance', keys: ['observation.update', 'observation.resolve', 'observation.escalate', 'reminders.send','reminders.policy'] },
+  { group: 'Compliance', keys: ['observation.update', 'observation.resolve', 'observation.escalate', 'reminders.send','reminders.policy','reminders.referral.request','reminders.referral.approve'] },
   { group: 'Planning & Teams', keys: ['department.manage','planning.manage', 'team.manage', 'risk.recalculate'] },
   { group: 'Reports', keys: ['report.create', 'report.approve', 'report.template'] },
   { group: 'Documents & Messages', keys: ['document.upload', 'document.share', 'document.delete', 'message.send'] },

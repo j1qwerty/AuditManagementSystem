@@ -1,4 +1,4 @@
-import {officialRecipients} from './officialCommunicationRules.js'
+import {officialRecipients,referralProjection} from './officialCommunicationRules.js'
 import {dispositionProjection} from './dispositionRules.js'
 import {committeeProjection} from './committeeRules.js'
 import {projectAudience,publicUser} from './audienceRules.js'
@@ -98,6 +98,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
   const link=String(n.link||'').replace(/^#/,'')
   if(link.startsWith('/audit/'))return ids.has(link.split(/[/?]/)[2])
   if(link.startsWith('/department/'))return departmentsById.has(link.split(/[/?]/)[2])
+  if(link.startsWith('/findings?referral='))return (data.incomingReferrals||[]).some(x=>x.id===new URLSearchParams(link.split('?')[1]).get('referral'))
   if(link==='/committees')return committeeProjection(data,user).committeeMeetings.some(m=>n.id.startsWith(m.id+':')&&m.invited.some(i=>i.userId===user.id&&i.appointmentId===user.appointment?.id))
   if(link.startsWith('/notices/'))return notices.some(x=>x.id===link.split(/[/?]/)[2])
   if(link.startsWith('/reports?'))return reportIds.has(new URLSearchParams(link.split('?')[1]).get('report'))
@@ -114,7 +115,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
 export function visibleWorkspace(data,user){
  if(!user)return {...data,committees:[],committeeMeetings:[],committeeCandidates:[],users:list(data.users).map(publicUser)}
  const actor=resolveActor(user)
- data={...data,paraDispositionOptions:dispositionProjection(data,actor),officialRecipientOptions:list(data.findings).filter(f=>f.lifecycleVersion===1&&canAccess(actor,'view',f,data)&&actor.role!=='coordinator').map(f=>({id:f.id,recipients:officialRecipients(f,data)})),...committeeProjection(data,actor)}
+ data={...data,...referralProjection(data,actor),paraDispositionOptions:dispositionProjection(data,actor),officialRecipientOptions:list(data.findings).filter(f=>f.lifecycleVersion===1&&canAccess(actor,'view',f,data)&&actor.role!=='coordinator').map(f=>({id:f.id,recipients:officialRecipients(f,data)})),...committeeProjection(data,actor)}
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
  const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n))

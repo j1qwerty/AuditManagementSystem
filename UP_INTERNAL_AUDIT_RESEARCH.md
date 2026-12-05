@@ -555,3 +555,5 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 
 ### UP-E07 implementation candidate (5 December 2026)
 - Official issued paras use the existing atomic communication transaction, live exact office recipients, assigned reviewed audit recipients, opt-in documented per-para policy, no invented SLA, deterministic browser scheduler and delivery/pending status. Canonical observations cannot dispatch duplicate legacy follow-up. Arbitrary cross-department notices blocked for official paras; explicit approved referral workflow remains outstanding. Legacy demonstration communications retained. Automated and manual acceptance pending.
+
+- E06 full frontend and workflow-demo CI passed at b05956a; direct disposal browser acceptance remains manual. E07 follow-up adds limited cross-office referral request and independent approval, exact reviewed recipient appointment and minimal text-only incoming request projection. Local notices contain no source audit data. Corrected retry when all recipients disable notifications and blank policy numbers. Dedicated unit checks added; CI pending.
