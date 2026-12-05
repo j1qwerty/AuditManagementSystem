@@ -62,6 +62,7 @@ export const MODULES = {
   complianceLog: ROLE_ORDER,
   notices: ROLE_ORDER,
   committees: ROLE_ORDER,
+  returns: ['admin','director','cao','senior'],
   analytics: ['admin', 'director', 'cao', 'senior'],
   reports: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
   documents: ['admin', 'director', 'cao', 'senior', 'junior', 'coordinator'],
@@ -78,6 +79,9 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
+  'returns.period.manage': {label:'Configure approved return periods',roles:[]},
+  'returns.prepare': {label:'Prepare and submit department returns',roles:[]},
+  'returns.review': {label:'Independently review department returns',roles:[]},
   'reminders.referral.request': {label:'Request a limited cross-office referral',roles:[]},
   'reminders.referral.approve': {label:'Independently approve cross-office referrals',roles:[]},
   'reminders.policy': {label:'Record approved official follow-up policy',roles:[]},
@@ -117,6 +121,7 @@ export const ACTIONS = {
 }
 
 export const ACTION_GROUPS = [
+  {group:'Returns',keys:['returns.period.manage','returns.prepare','returns.review']},
   {group:'Committees',keys:['committee.constitute','committee.participate']},
   { group: 'Audits', keys: ['audit.create', 'audit.edit', 'audit.execute', 'audit.submitReview', 'audit.approve', 'audit.finalise'] },
   { group: 'Findings', keys: ['finding.create', 'finding.respond', 'finding.close','para.dispose','para.authority.approve','para.reopen.request','para.reopen.approve'] },
@@ -153,7 +158,7 @@ export const ROUTE_MODULES = Object.freeze({
   '/dashboard':'dashboard', '/departments':'departments', '/planning':'planning',
   '/audits':'audits', '/findings':'findings', '/compliance':'complianceLog',
   '/analytics':'analytics', '/reports':'reports', '/documents':'documents',
-  '/committees':'committees', '/notices':'notices', '/messages':'messages', '/teams':'teams', '/users':'users',
+  '/returns':'returns', '/committees':'committees', '/notices':'notices', '/messages':'messages', '/teams':'teams', '/users':'users',
   '/activity':'activity', '/settings':'settings', '/profile':'profile', '/guide':'guide'
 })
 export function moduleForPath(path) {

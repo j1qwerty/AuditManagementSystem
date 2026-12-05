@@ -79,6 +79,7 @@ function decodeFile(file) {
   return {id:file.id,name:file.name,blob:new Blob([bytes],{type:file.type})}
 }
 const ARRAY_FIELDS = {
+  returnPeriods:['history'],departmentReturns:['history'],
   committees:['members'],committeeMeetings:['invited','conflicts','agendaVersions','minutesVersions','attendance','decisions'],
   recordRequests:['items','recipientIds','history'],
   audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
@@ -103,7 +104,7 @@ export function parseWorkspaceBackup(input, storeNames) {
   const names = versioned ? storeNames : storeNames.filter(name => name !== 'files' && Object.hasOwn(source,name))
   if (!names.length) throw new Error('No recognized workspace collections were found.')
   for (const name of names) {
-    const records = ['notices','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests','committees','committeeMeetings'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
+    const records = ['notices','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests','committees','committeeMeetings','returnPeriods','departmentReturns'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
     if (!Array.isArray(records)) throw new Error('Missing or invalid backup collection: ' + name)
     const ids = new Set()
     rows[name] = records.map(row => {
@@ -131,6 +132,7 @@ export function parseWorkspaceBackup(input, storeNames) {
     for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {for(const fileId of evidenceFileIds(evidence))assertFile(fileId,audit.id)}
     for(const request of rows.recordRequests||[])for(const fileId of requestFiles(request))assertFile(fileId,request.id)
     for(const finding of rows.findings||[])for(const fileId of [...replyFileIds(finding),...recoveryFileIds(finding)])assertFile(fileId,finding.id)
+    for(const ret of rows.departmentReturns||[])if(!(rows.returnPeriods||[]).some(p=>p.id===ret.periodId)||!(rows.departments||[]).some(d=>d.id===ret.departmentId))throw Error('Missing return period or department: '+ret.id)
     for(const c of rows.committees||[]){if(c.kind!=='state'&&!(rows.departments||[]).some(d=>d.id===c.departmentId))throw Error('Missing committee department: '+c.id);if(!Array.isArray(c.members)||c.members.some(m=>!(rows.users||[]).some(u=>u.id===m.userId&&u.appointments?.some(a=>a.id===m.appointmentId))))throw Error('Missing committee appointment: '+c.id)}
     for(const m of rows.committeeMeetings||[])if(!(rows.committees||[]).some(c=>c.id===m.committeeId))throw Error('Missing meeting constitution: '+m.id)
     // New explicit office links must refer to a real unit in the selected department.

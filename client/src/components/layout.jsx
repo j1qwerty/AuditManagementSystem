@@ -44,6 +44,7 @@ const NAV = [
     group: 'Insights',
     items: [
       { key: 'analytics', label: 'Analytics & Risk', Icon: ChartIcon, to: '/analytics' },
+      { key: 'returns', label: 'Returns', Icon: DocumentTextIcon, to: '/returns' },
       { key: 'reports', label: 'Reports', Icon: DocumentTextIcon, to: '/reports' }
     ]
   },
@@ -75,7 +76,7 @@ const NAV = [
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/committees':'Committees', '/audits': 'Audits',
   '/findings': 'Findings Registry', '/compliance': 'Compliance Tracking',
-  '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
+  '/returns': 'Monthly and quarterly returns', '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
   '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages', '/notices': 'Notices',
   '/users': 'Users & Roles', '/activity': 'Activity Log', '/settings': 'Settings',
   '/profile': 'My Profile', '/guide': 'Project Guide'
