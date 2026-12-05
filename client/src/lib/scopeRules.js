@@ -65,7 +65,7 @@ export function assertAccess(user,action,record,workspace,asOf=Date.now()){
 export function assertScope(user,record,workspace={}){
  if(!inDepartmentScope(user,record,workspace))throw Error('This record is outside your department or appointment scope.')
 }
-export const SCOPED_STORES=['audits','findings','observations','reports','documents','transactions','departments','commsLogs','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests','departmentReturns']
+export const SCOPED_STORES=['audits','findings','observations','reports','documents','transactions','departments','commsLogs','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests','departmentReturns','returnDirectives']
 export function scopedStores(store,readStores){
  return SCOPED_STORES.includes(store)?[...new Set([...readStores,'users','rolePermissions','audits','departments'])]:readStores
 }
@@ -115,7 +115,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
 export function visibleWorkspace(data,user){
  if(!user)return {...data,committees:[],committeeMeetings:[],committeeCandidates:[],users:list(data.users).map(publicUser)}
  const actor=resolveActor(user)
- data={...data,departmentReturns:list(data.departmentReturns).filter(x=>actor.role!=='coordinator'&&actor.role!=='junior'&&(actor.role==='admin'||canAccess(actor,'view',x,data))&&(x.status!=='Draft'&&x.status!=='Returned'||x.ownerId===actor.id||actor.role==='admin')),...referralProjection(data,actor),paraDispositionOptions:dispositionProjection(data,actor),officialRecipientOptions:list(data.findings).filter(f=>f.lifecycleVersion===1&&canAccess(actor,'view',f,data)&&actor.role!=='coordinator').map(f=>({id:f.id,recipients:officialRecipients(f,data)})),...committeeProjection(data,actor)}
+ data={...data,returnConsolidations:actor.appointment?.scopeKind==='state'&&actor.appointment?.scopeId==='UP'?list(data.returnConsolidations).filter(x=>x.status!=='Draft'||x.ownerId===actor.id):[],returnDirectives:list(data.returnDirectives).filter(x=>actor.appointment?.scopeKind==='state'&&actor.appointment?.scopeId==='UP'||x.ownerId===actor.id&&actor.appointment?.id===x.ownerAppointmentId&&canAccess(actor,'view',x,data)),departmentReturns:list(data.departmentReturns).filter(x=>actor.role!=='coordinator'&&actor.role!=='junior'&&(actor.role==='admin'||canAccess(actor,'view',x,data))&&(x.status!=='Draft'&&x.status!=='Returned'||x.ownerId===actor.id||actor.role==='admin')),...referralProjection(data,actor),paraDispositionOptions:dispositionProjection(data,actor),officialRecipientOptions:list(data.findings).filter(f=>f.lifecycleVersion===1&&canAccess(actor,'view',f,data)&&actor.role!=='coordinator').map(f=>({id:f.id,recipients:officialRecipients(f,data)})),...committeeProjection(data,actor)}
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
  const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n))

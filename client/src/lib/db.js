@@ -12,7 +12,7 @@ export const STORES = [
   'users', 'departments', 'audits', 'findings', 'observations',
   'documents', 'files', 'messages', 'notifications', 'activity',
   'transactions', 'reports', 'templates', 'integrations', 'checklistTemplates',
-  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'commsLogs', 'notices', 'auditees', 'coverageSnapshots', 'annualPlans', 'riskAssessments', 'auditManuals', 'recordRequests', 'committees', 'committeeMeetings', 'returnPeriods', 'departmentReturns'
+  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'commsLogs', 'notices', 'auditees', 'coverageSnapshots', 'annualPlans', 'riskAssessments', 'auditManuals', 'recordRequests', 'committees', 'committeeMeetings', 'returnPeriods', 'departmentReturns', 'returnConsolidations', 'returnDirectives'
 ]
 
 export const WORKSPACE_META = 'workspaceMeta'

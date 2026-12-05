@@ -561,3 +561,7 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 
 ### UP-F01 implementation candidate (5 December 2026)
 - Added return periods and department returns stores, April–March boundaries, explicit approved deadlines, dated audit and para flow/recovery selectors, aging and source IDs, nil eligibility, draft/source reconciliation, immutable submitted snapshots, independent Director acceptance and new amendment versions. Historical unknowns counted separately rather than manufactured. Candidate unit tests and CI pending; monthly committee linkage and manual review remain to verify.
+
+
+### UP-F02 implementation candidate (5 December 2026)
+- E07 frontend and demo verification passed at 307471a. F02 adds accepted-version-only statewide consolidation, explicit incomplete coverage, duplicate detection, documented Director analysis and gap reasons, independent forwarding, recorded government dispatch, frozen versions and state directive tracking linked to confirmed state minutes, forwarded consolidation and named scoped owner. No state directive can dispose a para. CI and manual acceptance pending.

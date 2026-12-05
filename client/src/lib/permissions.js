@@ -79,6 +79,10 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
+  'returns.consolidate': {label:'Prepare statewide Directorate consolidation',roles:[]},
+  'returns.state.forward': {label:'Record State Internal Auditor forwarding',roles:[]},
+  'returns.directive.manage': {label:'Register and review state committee directives',roles:[]},
+  'returns.directive.respond': {label:'Respond to assigned state directive',roles:[]},
   'returns.period.manage': {label:'Configure approved return periods',roles:[]},
   'returns.prepare': {label:'Prepare and submit department returns',roles:[]},
   'returns.review': {label:'Independently review department returns',roles:[]},
@@ -121,7 +125,7 @@ export const ACTIONS = {
 }
 
 export const ACTION_GROUPS = [
-  {group:'Returns',keys:['returns.period.manage','returns.prepare','returns.review']},
+  {group:'Returns',keys:['returns.period.manage','returns.prepare','returns.review','returns.consolidate','returns.state.forward','returns.directive.manage','returns.directive.respond']},
   {group:'Committees',keys:['committee.constitute','committee.participate']},
   { group: 'Audits', keys: ['audit.create', 'audit.edit', 'audit.execute', 'audit.submitReview', 'audit.approve', 'audit.finalise'] },
   { group: 'Findings', keys: ['finding.create', 'finding.respond', 'finding.close','para.dispose','para.authority.approve','para.reopen.request','para.reopen.approve'] },
