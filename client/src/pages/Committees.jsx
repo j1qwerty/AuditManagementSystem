@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { cloneElement, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { PageHead, Badge, Empty, Modal } from '../components/ui'
 import { navigate } from '../lib/router'
@@ -8,8 +8,8 @@ import { COMMITTEE_KINDS, CADENCES, committeeMemberEligible, currentCommitteeMem
 
 const stores=['committees','committeeMeetings','departments','users','rolePermissions','notifications']
 const initial=()=>({name:'',kind:'ordinary',departmentId:'',orderRef:'',startDate:indiaDay(),endDate:'',cadence:'Monthly',policyRef:'',quorum:'',recusalPolicy:'',votingPolicy:'',members:[]})
-function Field({label,children}){return <label className="field"><span>{label}</span>{children}</label>}
-function Input({value,onChange,type='text'}){return <input className="input" type={type} value={value} onChange={e=>onChange(e.target.value)}/>}
+function Field({label,children}){return <label className="field"><span>{label}</span>{cloneElement(children,{'aria-label':label})}</label>}
+function Input({value,onChange,type='text',...props}){return <input {...props} className="input" type={type} value={value} onChange={e=>onChange(e.target.value)}/>}
 export function CommitteeCalendar({committees=[],meetings=[],year,month}){
  const visible=meetings.filter(m=>{const [y,n]=m.date.split('-').map(Number);return month==null?(n>=4?y:y-1)===year:y===year&&n===month+1}).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time))
  if(!visible.length)return null
