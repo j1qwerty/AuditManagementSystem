@@ -50,6 +50,9 @@ jobs:
       - name: Verify assigned fieldwork and independent quality review
         working-directory: client
         run: node browser-tests/quality-check.mjs
+      - name: Verify committee constitution and meeting workflow
+        working-directory: client
+        run: node browser-tests/committee-check.mjs
       - name: Verify jurisdiction and scoped exports
         working-directory: client
         run: node browser-tests/jurisdiction-check.mjs

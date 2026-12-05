@@ -351,7 +351,7 @@ Every unchecked ticket is open. P0 = correctness and access foundations; P1 = co
 
 #### Implementation record (E04 candidate)
 - Branch V-0.3; starting revision 08eedcb. Added documented constitution register, membership against live reviewed appointment, secretary-only scheduling, FY-period duplicate prevention, local invitations, calendar and conflict history. Explicit committee participation is opt-in through the role editor and appointment; no legal quorum assumed. Admin configures register, not binding decisions.
-- Unit tests added; CI and browser acceptance pending. Confirmed minutes and scoped case bundles belong to E05. No completion claim until checks run.
+- Unit tests passed in frontend run 47508304363; full run not yet confirmed. Follow-up handles empty date safely, snapshots member names and adds dedicated browser test for creation, invitation, outsider denial and conflict disclosure. Confirmed minutes and scoped case bundles belong to E05. No completion claim until checks run.
 
 #### UP-E05 · P1 · N · Agenda, case bundle, proceedings and minutes
 - Evidence H S1 committee review and dispute resolution; current app only decisionReference text. Depends E02, E03, E04, A06.

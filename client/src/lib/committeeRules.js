@@ -10,6 +10,7 @@ const dayTime = s => Date.parse(s+'T12:00:00+05:30')
 const effective = (c,day) => !!c && c.startDate<=day && (!c.endDate||day<=c.endDate)
 const authority = (a,c) => a && (c.kind==='state' ? a.scopeKind==='state' && a.scopeId==='UP' && !a.departmentId : (!a.departmentId||a.departmentId===c.departmentId) && ((a.scopeKind==='state'&&a.scopeId==='UP')||(a.scopeKind==='department'&&a.scopeId===c.departmentId)))
 export function committeeMemberEligible(member,c,rows,now=Date.now()){
+ if(!Number.isFinite(now)||!member||!c)return false
  const u=list(rows.users).find(x=>x.id===member.userId)
  if(u?.status!=='Active'||u.appointmentMode!=='Reviewed')return false
  const a=list(u.appointments).find(x=>x.id===member.appointmentId&&x.userId===u.id)
@@ -33,7 +34,7 @@ export function committeeProjection(rows,user,now=Date.now()){
 }
 export function constituteCommittee(form,rows,actor,now=Date.now()){
  if(!canConstitute(actor,rows,now))throw Error('Only the technical administrator may register a documented constitution.')
- const c={id:clean(form.id),name:clean(form.name),kind:form.kind,departmentId:form.kind==='state'?null:clean(form.departmentId),orderRef:clean(form.orderRef),startDate:clean(form.startDate),endDate:clean(form.endDate),cadence:form.cadence,policyRef:clean(form.policyRef),quorum:form.quorum===''||form.quorum==null?null:Number(form.quorum),recusalPolicy:clean(form.recusalPolicy),votingPolicy:clean(form.votingPolicy),members:list(form.members).map(m=>({userId:clean(m.userId),appointmentId:clean(m.appointmentId),seat:m.seat,alternateFor:clean(m.alternateFor)||null})),createdBy:actor.id,createdAt:new Date(now).toISOString()}
+ const c={id:clean(form.id),name:clean(form.name),kind:form.kind,departmentId:form.kind==='state'?null:clean(form.departmentId),orderRef:clean(form.orderRef),startDate:clean(form.startDate),endDate:clean(form.endDate),cadence:form.cadence,policyRef:clean(form.policyRef),quorum:form.quorum===''||form.quorum==null?null:Number(form.quorum),recusalPolicy:clean(form.recusalPolicy),votingPolicy:clean(form.votingPolicy),members:list(form.members).map(m=>({userId:clean(m.userId),appointmentId:clean(m.appointmentId),seat:m.seat,name:list(rows.users).find(u=>u.id===m.userId)?.name||m.userId,alternateFor:clean(m.alternateFor)||null})),createdBy:actor.id,createdAt:new Date(now).toISOString()}
  if(!c.id||!c.name||!Object.hasOwn(COMMITTEE_KINDS,c.kind)||!c.orderRef||!dateValid(c.startDate)||c.endDate&&(!dateValid(c.endDate)||c.endDate<c.startDate)||!CADENCES.includes(c.cadence))throw Error('Enter the constitution order, effective dates, name and cadence.')
  if(c.kind!=='state'&&!list(rows.departments).some(d=>d.id===c.departmentId&&d.status==='Active'))throw Error('Select an active department.')
  if(list(rows.committees).some(x=>x.id===c.id||x.kind===c.kind&&x.departmentId===c.departmentId&&(!x.endDate||x.endDate>=c.startDate)&&(!c.endDate||c.endDate>=x.startDate)))throw Error('An overlapping constitution already exists for this jurisdiction and kind.')
