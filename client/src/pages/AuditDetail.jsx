@@ -87,7 +87,7 @@ export default function AuditDetail({ id }) {
   // central mutation helper - patches the audit, appends a timeline event,
   // logs to the activity trail.
   const mutate = async (patch, event, action, extraNotify, fileOps, permission) => {
-    return guardedRecord('audits',audit.id,['reports','recordRequests','findings',...(fileOps?['files','documents']:[])],(latest,rows,write,actor)=>{
+    return guardedRecord('audits',audit.id,['reports','recordRequests','findings',...(fileOps?['files','documents','correspondence','ruleReferences']:[])],(latest,rows,write,actor)=>{
       if(!latest)throw Error('Audit no longer exists.')
       if(permission)assertAccess(actor,permission,latest,rows)
       const changes=typeof patch==='function'?patch(latest,rows,actor):patch
@@ -717,7 +717,7 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
   }
   const cleanFiles=(ids,latest,changes,rows,write)=>{
     const remaining=rows.audits.filter(a=>a.id!==latest.id).concat({...latest,...changes})
-    for(const id of ids)if(!fileReferenced(id,rows.documents,remaining))write('files',id,'delete')
+    for(const id of ids)if(!fileReferenced(id,rows.documents,remaining,rows))write('files',id,'delete')
   }
   const deleteAttachment=(ev,attachment)=>confirm({
     title:'Delete attachment',message:'Remove "'+(attachment.fileName||attachment.name)+'" and its version history? Other attachments will be retained.',confirmLabel:'Delete attachment',danger:true,

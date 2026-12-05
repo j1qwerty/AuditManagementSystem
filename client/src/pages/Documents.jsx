@@ -1,3 +1,4 @@
+import {retentionRegistered} from '../lib/retentionRegistry.js'
 import { recordMetadata, retentionProtected, validateRetentionChange } from '../lib/tenderRules.js'
 // Document Repository - central store with version control, preview, sharing
 // and full-text search. Supports PDF, images, text, Word and Excel/CSV files.
@@ -55,7 +56,7 @@ export default function Documents() {
     [visible, catF, kindF, deptF,archiveF]
   )
 
-  const stores=['users','rolePermissions','files','audits']
+  const stores=['users','rolePermissions','files','audits','findings','recordRequests','correspondence','ruleReferences','retentionRecords']
   const authorize=(rows,old,action,key)=>{
     const actor=requireAction(rows,currentUser.id,key)
     if(!documentAccess(actor,old,action,()=>true))throw new Error('Document access has changed.')
@@ -109,8 +110,8 @@ export default function Documents() {
   const deleteDoc=()=>run(async()=>{
     await guardedRecord('documents',confirmDel.id,stores,(old,rows,write)=>{
       authorize(rows,old,'delete','document.delete')
-      if(retentionProtected(old)) throw new Error('This document has an active retention designation. Review the approved records policy before deletion.')
-      for(const id of fileIds(old))if(!fileReferenced(id,rows.documents.filter(d=>d.id!==old.id),rows.audits))write('files',id,'delete')
+      if(retentionProtected(old)||retentionRegistered(rows,'documents',old.id)) throw new Error('This document has an active retention designation. Review the approved records policy before deletion.')
+      for(const id of fileIds(old))if(!fileReferenced(id,rows.documents.filter(d=>d.id!==old.id),rows.audits,rows))write('files',id,'delete')
       return null
     },{logAction:'Deleted document',logDetail:confirmDel.name})
     setConfirmDel(null);setPreview(null);toast('Document deleted')

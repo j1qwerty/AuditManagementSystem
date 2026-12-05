@@ -1,3 +1,4 @@
+import RetentionRegister from '../../components/RetentionRegister.jsx'
 import TransactionFeedPanel from '../../components/TransactionFeedPanel'
 // Settings - workspace preferences, notifications, data backup/restore and a
 // developer section (integration + environment) as the last tab.
@@ -157,6 +158,7 @@ export default function Settings() {
         </div>
       )}
 
+      {tab === 'data' && <RetentionRegister/>}
       {tab === 'developer' && (
         <div className="flex-col" style={{ gap: 16 }}>
           <div className="card">

@@ -38,5 +38,5 @@ export function assertActiveAdmin(users,id,next){
 }
 export function referencesToUser(rows,id){
  const contains=v=>v===id||(Array.isArray(v)?v.some(contains):v&&typeof v==='object'?Object.values(v).some(contains):false)
- return Object.entries(rows).filter(([name])=>!['users','departments','rolePermissions'].includes(name)).map(([name,records])=>[name,records.filter(contains).length]).filter(([,count])=>count>0)
+ return Object.entries(rows).filter(([name])=>!['users','rolePermissions','files'].includes(name)).map(([name,records])=>[name,records.filter(contains).length]).filter(([,count])=>count>0)
 }

@@ -21,7 +21,7 @@ export default function BackupRestoreDialog({open,onClose,onRestore,allowLegacy=
       const plan=parseWorkspaceBackup(content,STORES)
       if(!allowLegacy && plan.metadataOnly) throw new Error('An empty workspace requires a complete versioned backup.')
       setText(content)
-      setPreview({mode:plan.mode,counts:plan.counts,fileCount:plan.fileCount})
+      setPreview({mode:plan.mode,counts:plan.counts,fileCount:plan.fileCount,schemaRevision:plan.schemaRevision,defaultedStores:plan.defaultedStores})
     } catch (e) {setError(e.message || 'Could not read this backup.')}
   }
   const restore=async()=>{
@@ -41,6 +41,7 @@ export default function BackupRestoreDialog({open,onClose,onRestore,allowLegacy=
       <p className="small">{preview.mode==='replace'
         ? 'All current records and files in this browser will be replaced. Restored accounts use the configured demo password and all open sessions will end. Browser preferences are not replaced.'
         : 'Existing records with matching IDs will be updated. Local attachments and existing account passwords are retained, but this backup cannot recover missing files. New accounts use the configured demo password.'}</p>
+      <p className="small">Schema revision {preview.schemaRevision||'legacy metadata'}. {preview.defaultedStores?.length?'Known new empty stores: '+preview.defaultedStores.join(', '):'No new collection defaults required.'} Source references and file encodings were checked before applying.</p>
       <div className="kv" style={{maxHeight:220,overflowY:'auto'}}>{Object.entries(preview.counts).map(([name,count])=><div key={name}><dt>{name}</dt><dd>{count}</dd></div>)}</div>
       <label className="flex mt-2" style={{gap:8}}><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I understand and want to apply this backup.</label>
     </>}

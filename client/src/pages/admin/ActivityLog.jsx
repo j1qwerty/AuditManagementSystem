@@ -29,6 +29,7 @@ const ENTITY_GROUP = {
   'User': 'users', 'users': 'users', 'rolePermissions': 'users', 'teams': 'users',
   'Team': 'users',
   'Report': 'system', 'reports': 'system', 'templates': 'system',
+  'committees':'audits','committeeMeetings':'findings','annualPlans':'audits','recordRequests':'audits','coverageSnapshots':'audits','auditees':'audits','riskAssessments':'audits','auditManuals':'documents','ruleReferences':'documents','retentionRecords':'documents','notices':'messages','correspondence':'messages','returnPeriods':'system','departmentReturns':'system','returnConsolidations':'system','returnDirectives':'findings',
   'transactions': 'system', 'System': 'system'
 }
 

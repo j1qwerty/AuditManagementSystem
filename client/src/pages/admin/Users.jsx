@@ -1,3 +1,4 @@
+import {STORES} from '../../lib/db.js'
 import AppointmentEditor from '../../components/AppointmentEditor'
 // Users & Roles - user management plus an editable role-permission matrix.
 import DistrictSelect from '../../components/DistrictSelect'
@@ -41,7 +42,7 @@ export default function Users() {
     [usersNamed, roleF, statusF, deptF, districtF]
   )
 
-  const adminStores=['users','departments','audits','findings','observations','documents','messages','notifications','activity','reports','teams','loginEvents','commsLogs','notices']
+  const adminStores=STORES.filter(name=>name!=='files')
   const guardActor=rows=>{if(!rows.users.some(u=>u.id===currentUser.id&&u.role==='admin'&&u.status==='Active'))throw new Error('Administrator access is required.')}
   const saveUser = async (form) => {
     const exists = !!form.id

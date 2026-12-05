@@ -20,7 +20,7 @@ export function publicAudit(a,user,workspace){
  const fields=['id','code','title','type','departmentId','departmentName','unitId','unitName','fiscalYear','status','priority','startDate','endDate','auditPeriod','auditMode','objectives','scope','issuedReportId','closedAt']
  return {...Object.fromEntries(fields.map(k=>[k,a[k]])),team:[],checklist:[],evidence:[],sharedEvidence:workspace?sharedEvidence(a,user,workspace):[],workpapers:[],comments:[],timeline:[],reviewHistory:[],estimatedDays:null,allocatedBudget:0,riskScore:0,leadAuditorName:null,leadAuditorId:null}
 }
-export function publicUser(user){if(!user)return user;const {password,...safe}=user;return safe}
+export function publicUser(user){if(!user)return user;const {password,session,token,refreshToken,accessToken,credentials,...safe}=user;return safe}
 export function fileVisible(fileId,workspace,user){
  if(!user||user.status!=='Active'||!fileId)return false
  if((workspace.ruleReferences||[]).some(x=>x.sourceFile?.id===fileId))return true

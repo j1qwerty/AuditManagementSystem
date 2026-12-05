@@ -33,6 +33,8 @@ export function workspaceDiagnostics(data) {
 
 export const BACKUP_FORMAT = 'ams-workspace'
 export const BACKUP_VERSION = 1
+export const WORKSPACE_SCHEMA_REVISION = 3
+export const LEGACY_OPTIONAL_STORES = ['notices','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests','committees','committeeMeetings','returnPeriods','departmentReturns','returnConsolidations','returnDirectives','correspondence','ruleReferences','retentionRecords']
 
 // Chunk the conversion so large evidence files do not exceed call-stack limits.
 export function bytesToBase64(bytes) {
@@ -57,7 +59,7 @@ export async function buildWorkspaceBackup(snapshot, appName) {
     } else stores[store] = rows
   }
   if (!Object.hasOwn(stores,'files')) throw new Error('File collection was not read')
-  return { format:BACKUP_FORMAT,version:BACKUP_VERSION,exportedAt:new Date().toISOString(),app:appName,preferences:'excluded',stores }
+  return { format:BACKUP_FORMAT,version:BACKUP_VERSION,schemaRevision:WORKSPACE_SCHEMA_REVISION,exportedAt:new Date().toISOString(),app:appName,preferences:'excluded',stores }
 }
 
 function isRecord(value) {
@@ -79,7 +81,7 @@ function decodeFile(file) {
   return {id:file.id,name:file.name,blob:new Blob([bytes],{type:file.type})}
 }
 const ARRAY_FIELDS = {
-  ruleReferences:['history'],correspondence:['history','attachments'],returnPeriods:['history'],departmentReturns:['history'],returnConsolidations:['history'],returnDirectives:['history'],
+  retentionRecords:['history'],ruleReferences:['history'],correspondence:['history','attachments'],returnPeriods:['history'],departmentReturns:['history'],returnConsolidations:['history'],returnDirectives:['history'],
   committees:['members'],committeeMeetings:['invited','conflicts','agendaVersions','minutesVersions','attendance','decisions'],
   recordRequests:['items','recipientIds','history'],
   audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
@@ -99,12 +101,17 @@ export function parseWorkspaceBackup(input, storeNames) {
   if (versioned && (raw.format !== BACKUP_FORMAT || raw.version !== BACKUP_VERSION || !isRecord(raw.stores))) {
     throw new Error('Unsupported backup format or version.')
   }
+  const schemaRevision=versioned?(raw.schemaRevision??1):0
+  if(versioned&&(!Number.isInteger(schemaRevision)||schemaRevision<1||schemaRevision>WORKSPACE_SCHEMA_REVISION))throw Error('Unsupported workspace schema revision.')
   const source = versioned ? raw.stores : raw
+  const defaultedStores=[]
   const rows = {}
   const names = versioned ? storeNames : storeNames.filter(name => name !== 'files' && Object.hasOwn(source,name))
   if (!names.length) throw new Error('No recognized workspace collections were found.')
   for (const name of names) {
-    const records = ['notices','auditees','coverageSnapshots','annualPlans','riskAssessments','auditManuals','recordRequests','committees','committeeMeetings','returnPeriods','departmentReturns','returnConsolidations','returnDirectives','correspondence','ruleReferences'].includes(name) && versioned && !Object.hasOwn(source,name) ? [] : source[name]
+    const optional=versioned&&schemaRevision<WORKSPACE_SCHEMA_REVISION&&LEGACY_OPTIONAL_STORES.includes(name)&&!Object.hasOwn(source,name)
+    if(optional)defaultedStores.push(name)
+    const records=optional?[]:source[name]
     if (!Array.isArray(records)) throw new Error('Missing or invalid backup collection: ' + name)
     const ids = new Set()
     rows[name] = records.map(row => {
@@ -132,6 +139,7 @@ export function parseWorkspaceBackup(input, storeNames) {
     for (const audit of rows.audits || []) for (const evidence of audit.evidence || []) {for(const fileId of evidenceFileIds(evidence))assertFile(fileId,audit.id)}
     for(const request of rows.recordRequests||[])for(const fileId of requestFiles(request))assertFile(fileId,request.id)
     for(const finding of rows.findings||[])for(const fileId of [...replyFileIds(finding),...recoveryFileIds(finding)])assertFile(fileId,finding.id)
+    for(const x of rows.retentionRecords||[])if(!['documents','audits','findings','reports','committees','committeeMeetings','departmentReturns','returnConsolidations','returnDirectives','correspondence','ruleReferences'].includes(x.store)||x.id!==x.store+':'+x.recordId||!(rows[x.store]||[]).some(r=>r.id===x.recordId))throw Error('Missing retained record: '+x.id)
     for(const x of rows.ruleReferences||[]){assertFile(x.sourceFile?.id,x.id);if(x.parentId&&!(rows.ruleReferences||[]).some(p=>p.id===x.parentId&&p.familyId===x.familyId))throw Error('Missing rule predecessor: '+x.id)}
     for(const c of rows.correspondence||[]){for(const f of c.attachments||[])assertFile(f.id,c.id);for(const p of [c.sender,c.recipient])if(!p||!(rows.departments||[]).some(d=>d.id===p.departmentId&&d.units?.some(u=>u.id===p.unitId))||!(rows.users||[]).some(u=>u.id===p.userId&&u.appointments?.some(a=>a.id===p.appointmentId)))throw Error('Missing correspondence office or appointment: '+c.id)}
     for(const c of rows.returnConsolidations||[])if(!(rows.returnPeriods||[]).some(p=>p.id===c.periodId))throw Error('Missing consolidation period: '+c.id)
@@ -139,6 +147,9 @@ export function parseWorkspaceBackup(input, storeNames) {
     for(const ret of rows.departmentReturns||[])if(!(rows.returnPeriods||[]).some(p=>p.id===ret.periodId)||!(rows.departments||[]).some(d=>d.id===ret.departmentId))throw Error('Missing return period or department: '+ret.id)
     for(const c of rows.committees||[]){if(c.kind!=='state'&&!(rows.departments||[]).some(d=>d.id===c.departmentId))throw Error('Missing committee department: '+c.id);if(!Array.isArray(c.members)||c.members.some(m=>!(rows.users||[]).some(u=>u.id===m.userId&&u.appointments?.some(a=>a.id===m.appointmentId))))throw Error('Missing committee appointment: '+c.id)}
     for(const m of rows.committeeMeetings||[])if(!(rows.committees||[]).some(c=>c.id===m.committeeId))throw Error('Missing meeting constitution: '+m.id)
+    for(const ret of rows.departmentReturns||[])if(ret.previousAcceptedId&&!(rows.departmentReturns||[]).some(x=>x.id===ret.previousAcceptedId&&x.departmentId===ret.departmentId&&x.periodId===ret.periodId))throw Error('Missing previous accepted return: '+ret.id)
+    for(const c of rows.returnConsolidations||[])if(c.previousId&&!(rows.returnConsolidations||[]).some(x=>x.id===c.previousId&&x.periodId===c.periodId))throw Error('Missing previous consolidation: '+c.id)
+    for(const f of rows.findings||[])if(f.ruleReferenceSnapshot?.id&&!(rows.ruleReferences||[]).some(x=>x.id===f.ruleReferenceSnapshot.id&&x.version===f.ruleReferenceSnapshot.version))throw Error('Missing linked rule revision: '+f.id)
     // New explicit office links must refer to a real unit in the selected department.
     // Old backups with only officeName remain valid and are never auto-linked.
     for (const user of rows.users||[]) if(user.officeId && !(rows.departments||[]).some(d=>d.id===user.departmentId&&(d.units||[]).some(u=>u.id===user.officeId))) throw new Error('Missing referenced office for '+user.id)
@@ -147,5 +158,5 @@ export function parseWorkspaceBackup(input, storeNames) {
     if (rows.users?.length && !rows.users.some(user=>user.role==='admin' && user.status==='Active')) throw new Error('The backup must contain an active administrator.')
   }
   const counts = Object.fromEntries(Object.entries(rows).map(([name,records])=>[name,records.length]))
-  return { mode:versioned?'replace':'merge',rows,counts,fileCount:versioned?counts.files:0,metadataOnly:!versioned }
+  return { mode:versioned?'replace':'merge',rows,counts,fileCount:versioned?counts.files:0,metadataOnly:!versioned,schemaRevision,defaultedStores }
 }

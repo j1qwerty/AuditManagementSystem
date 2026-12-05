@@ -6,13 +6,13 @@
 // the database one version higher, which runs onupgradeneeded and creates it -
 // no manual reset is ever needed on machines that ran an older build.
 import config from './config.js'
-import { restoreUser } from './backup.js'
+import { WORKSPACE_SCHEMA_REVISION, restoreUser } from './backup.js'
 
 export const STORES = [
   'users', 'departments', 'audits', 'findings', 'observations',
   'documents', 'files', 'messages', 'notifications', 'activity',
   'transactions', 'reports', 'templates', 'integrations', 'checklistTemplates',
-  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'commsLogs', 'notices', 'auditees', 'coverageSnapshots', 'annualPlans', 'riskAssessments', 'auditManuals', 'recordRequests', 'committees', 'committeeMeetings', 'returnPeriods', 'departmentReturns', 'returnConsolidations', 'returnDirectives', 'correspondence', 'ruleReferences'
+  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'commsLogs', 'notices', 'auditees', 'coverageSnapshots', 'annualPlans', 'riskAssessments', 'auditManuals', 'recordRequests', 'committees', 'committeeMeetings', 'returnPeriods', 'departmentReturns', 'returnConsolidations', 'returnDirectives', 'correspondence', 'ruleReferences', 'retentionRecords'
 ]
 
 export const WORKSPACE_META = 'workspaceMeta'
@@ -29,6 +29,7 @@ function openAtVersion(version) {
       SCHEMA_STORES.forEach((s) => {
         if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' })
       })
+      req.transaction.objectStore(WORKSPACE_META).put({id:'schema',revision:WORKSPACE_SCHEMA_REVISION,stores:STORES.slice()})
     }
     req.onsuccess = () => {
       if (blocked) { req.result.close(); return }
