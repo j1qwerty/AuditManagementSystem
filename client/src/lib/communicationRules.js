@@ -1,17 +1,20 @@
+import {prepareOfficialDispatch} from './officialCommunicationRules.js'
 import {requireAction} from './planningRules.js'
 import {assertScope} from './scopeRules.js'
 const DAY=86400000
-export function autoEligibility(o,now){const due=Date.parse(o.dueDate),overdue=Math.floor((now-due)/DAY);if(!Number.isFinite(due)||['Resolved','Closed'].includes(o.status)||overdue<3)return [];return [...(!o.lastAutoReminderAt||now-Date.parse(o.lastAutoReminderAt)>=3*DAY?['Reminder']:[]),...(overdue>=14&&!o.escalationLevel&&!o.autoEscalatedAt?['Escalation']:[])]}
+export function autoEligibility(o,now){const due=Date.parse(o.dueDate),overdue=Math.floor((now-due)/DAY);if(!Number.isFinite(due)||['Resolved','Closed','Disposed'].includes(o.status)||overdue<3)return [];return [...(!o.lastAutoReminderAt||now-Date.parse(o.lastAutoReminderAt)>=3*DAY?['Reminder']:[]),...(overdue>=14&&!o.escalationLevel&&!o.autoEscalatedAt?['Escalation']:[])]}
 export function recipientsFor(ids,users,self){return [...new Set(ids)].filter(id=>id!==self).map(id=>users.find(u=>u.id===id&&u.status==='Active')).filter(Boolean).map(u=>({userId:u.id,name:u.name,role:u.role,email:u.email}))}
 export function preferenceKey(type){return ({Message:'notifyMessages',Finding:'notifyFindings',Review:'notifyReviews',Deadline:'notifyDeadlines',Reminder:'notifyDeadlines',Escalation:'notifyEscalations'})[type]}
 export function notificationAllowed(user,type){const key=preferenceKey(type);return !key||user?.notificationPreferences?.[key]!==false}
 export function prepareDispatch(record,rows,options,now){
  const {kind,contextType,mode='Manual',contextId,operationId,actorId,remark='',altDeptId,level=0}=options
+ if(contextType==='Finding'&&record?.lifecycleVersion===1)return prepareOfficialDispatch(record,rows,options,now,notificationAllowed)
+ if(contextType==='Observation'&&(rows.findings||[]).some(f=>f.id===record?.findingId&&f.lifecycleVersion===1)){if(mode==='Automatic')return null;throw Error('Use the linked official para follow-up.') }
  if(!record)return mode==='Automatic'?null:(()=>{throw new Error('Record no longer exists.')})()
  const automatic=mode==='Automatic'
  const actor=automatic?{id:'system',name:'System',role:'system'}:requireAction(rows,actorId,kind==='Escalation'?'observation.escalate':'reminders.send')
  if(!automatic){assertScope(actor,record,rows);if(!remark.trim())throw new Error('Enter remarks.')}
- if(['Resolved','Closed'].includes(record.status))return automatic?null:(()=>{throw new Error('This record is already closed or resolved.')})()
+ if(['Resolved','Closed','Disposed'].includes(record.status))return automatic?null:(()=>{throw new Error('This record is already closed or resolved.')})()
  if(automatic&&!autoEligibility(record,now).includes(kind))return null
  const audit=contextType==='Audit'?record:rows.audits.find(a=>a.id===record.auditId)
  const coord=rows.users.filter(u=>u.role==='coordinator'&&u.departmentId===record.departmentId&&u.status==='Active').map(u=>u.id)

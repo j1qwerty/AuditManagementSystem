@@ -1,3 +1,4 @@
+import {officialAutoEligibility} from '../lib/officialCommunicationRules.js'
 import {committeeProjection,currentCommitteeMember} from '../lib/committeeRules.js'
 import {publicUser,fileVisible} from '../lib/audienceRules.js'
 import {messageParticipant} from '../lib/scopeRules.js'
@@ -342,7 +343,7 @@ export function DataProvider({ children }) {
     const store=({Audit:'audits',Finding:'findings',Observation:'observations'})[options.contextType]
     if(!store)throw Error('Unsupported communication context.')
     let applied=false
-    const result=await idb.guardedMutation(store,options.contextId,['users','rolePermissions','audits','departments','commsLogs','notifications','activity','emailOutbox'],(old,rows,write)=>{
+    const result=await idb.guardedMutation(store,options.contextId,['users','rolePermissions','audits','departments','findings','commsLogs','notifications','activity','emailOutbox'],(old,rows,write)=>{
       if(options.mode!=='Automatic')liveCommandActor(rows,currentUser,[options.kind==='Escalation'?'observation.escalate':'reminders.send'])
       const plan=prepareDispatch(old,rows,{...options,actorId:currentUser?.id,email:config.emailSimulation},options.now??Date.now())
       if(!plan){if(!old)throw new Error('Record unavailable.');return old}
@@ -365,6 +366,7 @@ export function DataProvider({ children }) {
       if(running||cancelled)return;running=true
       try{
         const observations=await idb.getAll('observations'),now=Date.now()
+        for(const f of await idb.getAll('findings'))for(const kind of officialAutoEligibility(f,now)){if(cancelled)return;await commitCommunication({kind,contextType:'Finding',contextId:f.id,mode:'Automatic',now})}
         for(const o of observations)for(const kind of autoEligibility(o,now)){
           if(cancelled)return
           await commitCommunication({kind,contextType:'Observation',contextId:o.id,mode:'Automatic',now})

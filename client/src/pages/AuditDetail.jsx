@@ -1,3 +1,4 @@
+import OfficialFollowup from '../components/OfficialFollowup.jsx'
 import ParaDisposition from '../components/ParaDisposition.jsx'
 import ParaReply from '../components/ParaReply.jsx'
 import {closureCommand} from '../lib/closureRules.js'
@@ -974,7 +975,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
               <div><span className="muted tiny">DEPARTMENT</span><div className="small bold">{(data.departments.find((d) => d.id === viewF.departmentId) || {}).name || '—'}</div></div>
             </div>
             {(viewF.paraReference||viewF.ruleReference||viewF.recommendation)&&<KV rows={ [['Para reference',viewF.paraReference||'—'],['Rule / evidence',viewF.ruleReference||'—'],['Recommendation',viewF.recommendation||'—']] }/>}
-            <ParaClassification id={viewF.id}/><ParaReply id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/><ParaDisposition key={'disp-'+viewF.id} id={viewF.id}/>
+            <ParaClassification id={viewF.id}/><ParaReply id={viewF.id}/><RecoveryPanel key={viewF.id} id={viewF.id}/><ParaDisposition key={'disp-'+viewF.id} id={viewF.id}/><OfficialFollowup key={'follow-'+viewF.id} id={viewF.id}/>
             <SectionTitle>Department Responses & Action History</SectionTitle>
             {(viewF.responses || []).length === 0 && <div className="muted small">No responses yet.</div>}
             <div className="timeline">
@@ -1167,8 +1168,8 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
             key: '__actions', label: '', render: (o) => (
               <div className="row-actions">
                 <button className="btn-icon" title="View details" onClick={() => setViewO(o)}>👁</button>
-                {canRemind && o.status !== 'Resolved' && <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindO(o)}>🔔</button>}
-                {canEscalate && o.status !== 'Resolved' && <button className="btn-icon danger" title="Escalate" onClick={() => { setEscalateO(o); setEscLevel(Math.min(4, (o.escalationLevel || 0) + 1)); setAltDept('') }}>↑</button>}
+                {canRemind && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindO(o)}>🔔</button>}
+                {canEscalate && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon danger" title="Escalate" onClick={() => { setEscalateO(o); setEscLevel(Math.min(4, (o.escalationLevel || 0) + 1)); setAltDept('') }}>↑</button>}
                 {canResolve && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Resolve" onClick={() => setResolveO(o)}>✓</button>}
               </div>
             )
@@ -1222,8 +1223,8 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
               ))}
             </div>
             <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {canRemind && viewO.status !== 'Resolved' && <button className="btn btn-secondary" onClick={() => setRemindO(viewO)}>🔔 Send Reminder</button>}
-              {canEscalate && viewO.status !== 'Resolved' && (
+              {canRemind && !viewO.canonicalParaId && viewO.status !== 'Resolved' && <button className="btn btn-secondary" onClick={() => setRemindO(viewO)}>🔔 Send Reminder</button>}
+              {canEscalate && !viewO.canonicalParaId && viewO.status !== 'Resolved' && (
                 <button className="btn btn-danger" onClick={() => { setEscalateO(viewO); setEscLevel(Math.min(4, (viewO.escalationLevel || 0) + 1)); setAltDept('') }}>↑ Escalate</button>
               )}
               {canResolve && !viewO.canonicalParaId && viewO.status !== 'Resolved' && <button className="btn btn-success" onClick={() => setResolveO(viewO)}>✓ Resolve</button>}

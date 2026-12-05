@@ -1,3 +1,4 @@
+import {officialRecipients} from './officialCommunicationRules.js'
 import {dispositionProjection} from './dispositionRules.js'
 import {committeeProjection} from './committeeRules.js'
 import {projectAudience,publicUser} from './audienceRules.js'
@@ -113,7 +114,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
 export function visibleWorkspace(data,user){
  if(!user)return {...data,committees:[],committeeMeetings:[],committeeCandidates:[],users:list(data.users).map(publicUser)}
  const actor=resolveActor(user)
- data={...data,paraDispositionOptions:dispositionProjection(data,actor),...committeeProjection(data,actor)}
+ data={...data,paraDispositionOptions:dispositionProjection(data,actor),officialRecipientOptions:list(data.findings).filter(f=>f.lifecycleVersion===1&&canAccess(actor,'view',f,data)&&actor.role!=='coordinator').map(f=>({id:f.id,recipients:officialRecipients(f,data)})),...committeeProjection(data,actor)}
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
  const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n))

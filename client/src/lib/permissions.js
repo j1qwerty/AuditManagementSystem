@@ -78,6 +78,7 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
+  'reminders.policy': {label:'Record approved official follow-up policy',roles:[]},
   'para.dispose': {label:'Record official para disposal / request legal authority',roles:[]},
   'para.authority.approve': {label:'Independently decide legal disposal authority',roles:[]},
   'para.reopen.request': {label:'Request official para reopening',roles:[]},
@@ -117,7 +118,7 @@ export const ACTION_GROUPS = [
   {group:'Committees',keys:['committee.constitute','committee.participate']},
   { group: 'Audits', keys: ['audit.create', 'audit.edit', 'audit.execute', 'audit.submitReview', 'audit.approve', 'audit.finalise'] },
   { group: 'Findings', keys: ['finding.create', 'finding.respond', 'finding.close','para.dispose','para.authority.approve','para.reopen.request','para.reopen.approve'] },
-  { group: 'Compliance', keys: ['observation.update', 'observation.resolve', 'observation.escalate', 'reminders.send'] },
+  { group: 'Compliance', keys: ['observation.update', 'observation.resolve', 'observation.escalate', 'reminders.send','reminders.policy'] },
   { group: 'Planning & Teams', keys: ['department.manage','planning.manage', 'team.manage', 'risk.recalculate'] },
   { group: 'Reports', keys: ['report.create', 'report.approve', 'report.template'] },
   { group: 'Documents & Messages', keys: ['document.upload', 'document.share', 'document.delete', 'message.send'] },

@@ -163,8 +163,8 @@ export default function Compliance() {
               key: '__actions', label: '', render: (o) => (
                 <div className="row-actions">
                   <button className="btn-icon" title="View details" onClick={() => setView(o)}>👁</button>
-                  {can('reminders.send') && o.status !== 'Resolved' && <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindO(o)}>🔔</button>}
-                  {can('observation.escalate') && o.status !== 'Resolved' && (
+                  {can('reminders.send') && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindO(o)}>🔔</button>}
+                  {can('observation.escalate') && !o.canonicalParaId && o.status !== 'Resolved' && (
                     <button className="btn-icon danger" title="Escalate" onClick={() => { setEscalateO(o); setEscLevel(Math.min(4, (o.escalationLevel || 0) + 1)); setAltDept('') }}>↑</button>
                   )}
                   {can('observation.resolve') && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Resolve" onClick={() => { setResolveO(o); setResolveNote('') }}>✓</button>}
@@ -226,8 +226,8 @@ export default function Compliance() {
               ))}
             </div>
             <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {can('reminders.send') && view.status !== 'Resolved' && <button className="btn btn-secondary" onClick={() => setRemindO(view)}>🔔 Send Reminder</button>}
-              {can('observation.escalate') && view.status !== 'Resolved' && (
+              {can('reminders.send') && !view.canonicalParaId && view.status !== 'Resolved' && <button className="btn btn-secondary" onClick={() => setRemindO(view)}>🔔 Send Reminder</button>}
+              {can('observation.escalate') && !view.canonicalParaId && view.status !== 'Resolved' && (
                 <button className="btn btn-danger" onClick={() => { setEscalateO(view); setEscLevel(Math.min(4, (view.escalationLevel || 0) + 1)); setAltDept('') }}>↑ Escalate</button>
               )}
               {can('observation.resolve') && !view.canonicalParaId && view.status !== 'Resolved' && <button className="btn btn-success" onClick={() => { setResolveO(view); setResolveNote('') }}>✓ Resolve</button>}

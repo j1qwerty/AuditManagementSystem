@@ -551,3 +551,7 @@ Collect from Directorate / Finance: latest internal audit manual and applicable 
 
 ### UP-E06 implementation candidate (5 December 2026)
 - Added explicit opt-in scoped reviewed appointment permissions, exact issued report/confirmed departmental minutes validation, independent compliant reply and cleared recovery gates, separate legal authority request/independent decision, disposal history and independent reopening. Findings objection bank calculates dated flows by department and part; legacy closures excluded. Unit tests cover wrong scope, stale decision, recovery, reopening and legal authority. Candidate CI and manual acceptance pending.
+
+
+### UP-E07 implementation candidate (5 December 2026)
+- Official issued paras use the existing atomic communication transaction, live exact office recipients, assigned reviewed audit recipients, opt-in documented per-para policy, no invented SLA, deterministic browser scheduler and delivery/pending status. Canonical observations cannot dispatch duplicate legacy follow-up. Arbitrary cross-department notices blocked for official paras; explicit approved referral workflow remains outstanding. Legacy demonstration communications retained. Automated and manual acceptance pending.

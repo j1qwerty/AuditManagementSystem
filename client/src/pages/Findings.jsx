@@ -1,3 +1,4 @@
+import OfficialFollowup from '../components/OfficialFollowup.jsx'
 import ParaDisposition from '../components/ParaDisposition.jsx'
 import ObjectionRegister from '../components/ObjectionRegister.jsx'
 import ParaReply from '../components/ParaReply.jsx'
@@ -140,7 +141,7 @@ export default function Findings() {
             key: '__actions', label: '', render: (f) => (
               <div className="row-actions">
                 <button className="btn-icon" title="View details" onClick={() => setView(f)}>👁</button>
-                {can('reminders.send') && !['Resolved', 'Closed','Disposed'].includes(f.status) && (
+                {can('reminders.send') && !managedPara(f) && !['Resolved', 'Closed','Disposed'].includes(f.status) && (
                   <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindF(f)}>🔔</button>
                 )}
                 <button className="btn-icon" title="Open audit" onClick={() => navigate(`/audit/${f.auditId}`)}>↗</button>
@@ -182,7 +183,7 @@ export default function Findings() {
               <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</div></div>
             </div>
             {(view.paraReference||view.ruleReference||view.recommendation)&&<div className="card-pad"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
-            <ParaClassification id={view.id}/><ParaReply id={view.id}/><RecoveryPanel key={view.id} id={view.id}/><ParaDisposition key={'disp-'+view.id} id={view.id}/>
+            <ParaClassification id={view.id}/><ParaReply id={view.id}/><RecoveryPanel key={view.id} id={view.id}/><ParaDisposition key={'disp-'+view.id} id={view.id}/><OfficialFollowup key={'follow-'+view.id} id={view.id}/>
             <SectionTitle>Responses & History</SectionTitle>
             <div className="timeline">
               {(view.responses || []).length === 0 && <div className="muted small mb-2">No responses yet.</div>}
@@ -204,7 +205,7 @@ export default function Findings() {
             </div>
 
             <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {can('reminders.send') && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
+              {can('reminders.send') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <button className="btn btn-secondary" onClick={() => setRemindF(view)}>🔔 Send Reminder</button>
               )}
               {can('finding.respond') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
