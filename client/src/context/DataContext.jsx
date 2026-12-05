@@ -1,3 +1,4 @@
+import {buildDemoScenarios,planScenarioAdditions,DEMO_SCENARIO_STORES} from '../lib/demoScenarios.js'
 import {officialAutoEligibility} from '../lib/officialCommunicationRules.js'
 import {committeeProjection,currentCommitteeMember} from '../lib/committeeRules.js'
 import {publicUser,fileVisible} from '../lib/audienceRules.js'
@@ -461,6 +462,13 @@ export function DataProvider({ children }) {
     names.forEach(broadcast)
     return counts
   },[currentUser?.id,broadcast])
+  const addDemoScenarios=useCallback(async(preview=false)=>{
+    if(!config.seedDemoData)throw Error('Demo data is disabled for this workspace.')
+    const snapshot=await idb.snapshot(),actor=snapshot.users.find(u=>u.id===currentUser?.id&&u.role==='admin'&&u.status==='Active');if(!actor)throw Error('Administrator required.')
+    const plan=rows=>planScenarioAdditions(rows,buildDemoScenarios(config.defaultPassword,rows.rolePermissions));const count=rows=>Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,v.length]));if(preview)return count(plan(snapshot));let counts
+    const id=uid('act');await idb.guardedMutation('activity',id,[...DEMO_SCENARIO_STORES,'rolePermissions'],(old,rows,write)=>{if(!rows.users.some(u=>u.id===actor.id&&u.role==='admin'&&u.status==='Active'))throw Error('Administrator required.');const additions=plan(rows);counts=count(additions);for(const [store,records] of Object.entries(additions))for(const row of records)write(store,row);return {id,userId:actor.id,userName:actor.name,action:'Added synthetic V-0.3 scenarios',entityType:'users',entityId:id,details:JSON.stringify(counts),timestamp:todayISO(),remarks:'Synthetic only; no role permissions changed',location:'Local browser',ip:''}})
+    const names=[...DEMO_SCENARIO_STORES.filter(n=>n!=='files'),'activity'];const values=await Promise.all(names.map(n=>idb.getAll(n)));setData(d=>({...d,...Object.fromEntries(names.map((n,i)=>[n,values[i]]))}));names.forEach(broadcast);return counts
+  },[currentUser?.id,broadcast])
   // ---------------- workspace data reset ----------------
   const resetWorkspaceData = useCallback(async () => {
     const seed = buildAllSeedData()
@@ -522,7 +530,7 @@ export function DataProvider({ children }) {
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions, selectAppointment,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, commitCommunication, noticeMutation, toast, toasts,
-    resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed, addUPDemoDirectory
+    resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed, addUPDemoDirectory, addDemoScenarios
   }
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
