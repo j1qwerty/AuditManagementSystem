@@ -14,3 +14,12 @@ test('risk versions require independent review and preserve score snapshot',()=>
  assert.throws(()=>programmeReferences({riskAssessmentId:'risk'},rows,{...fields,riskScore:90}),/departure/)
  assert.throws(()=>programmeReferences({manualId:'missing'},rows,fields),/approved manual/)
 })
+
+test('F03 approved formula weights and immutable assessment snapshot',()=>{
+ const at='2026-12-05T10:00:00Z',workspace={...rows,riskAssessments:[],auditManuals:[]};const weights=Object.fromEntries(RISK_FACTORS.map((k,i)=>[k,i===0?100:0]));const cmd={action:'save',id:'m',revision:0,departmentId:'dept',title:'Test formula',reference:'SYN-GO',type:'Any',effectiveFrom:'2026-01-01',checkpointText:'Test',riskWeights:weights}
+ assert.throws(()=>riskManualCommand('manual',null,{...cmd,riskWeights:{...weights,[RISK_FACTORS[0]]:99}},workspace,a,at),/100 percent/)
+ let m=riskManualCommand('manual',null,cmd,workspace,a,at);m=riskManualCommand('manual',m,{action:'submit',revision:m.revision},workspace,a,at);m=riskManualCommand('manual',m,{action:'approve',revision:m.revision,remarks:'Reviewed'},workspace,d,at);workspace.auditManuals=[m]
+ const r=riskManualCommand('risk',null,{action:'save',id:'r',revision:0,auditeeId:'e',formulaManualId:m.id,factors:RISK_FACTORS.map((name,i)=>({name,score:i===0?80:0,source:'File'}))},workspace,a,at)
+ assert.equal(r.computed,80);assert.equal(r.formulaSnapshot.reference,'SYN-GO');assert.equal(r.formulaSnapshot.version,1)
+ assert.throws(()=>riskManualCommand('risk',null,{action:'save',id:'r2',revision:0,auditeeId:'e',formulaManualId:'missing'},workspace,a,at),/reviewed effective/)
+})
