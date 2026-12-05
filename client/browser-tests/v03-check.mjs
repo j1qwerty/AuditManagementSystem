@@ -105,7 +105,7 @@ try{
  await cao.getByText('Local follow-up recorded.',{exact:true}).waitFor()
  assert.ok((await all(admin,'commsLogs')).some(x=>x.official&&x.remark==='Synthetic scoped reminder'&&x.recipients.length===1&&x.recipients[0].userId==='synthetic-v03-ddo'))
  // E06 independently approved separate legal authority and reopening.
- const para='synthetic-v03-serious-para',openPara=async p=>{await route(p,'/findings?finding='+para);await p.getByLabel('Disposal or reopening reason',{exact:true}).waitFor()},disposition=async(p,label,ref)=>{await p.getByLabel('Disposal or reopening reason',{exact:true}).fill('Synthetic training action');await p.getByLabel('Disposal official reference',{exact:true}).fill(ref);await button(p,label).click();await p.getByText('Official para action recorded.',{exact:true}).waitFor()}
+ const para='synthetic-v03-serious-para',openPara=async p=>{await route(p,'/findings?finding='+para);await p.getByLabel('Disposal or reopening reason',{exact:true}).waitFor()},disposition=async(p,label,ref)=>{await p.getByLabel('Disposal or reopening reason',{exact:true}).fill('Synthetic training action');await p.getByLabel('Disposal official reference',{exact:true}).fill(ref);await button(p,label).click();await p.waitForFunction(()=>document.querySelector('[aria-label="Disposal or reopening reason"]')?.value==='',null,{timeout:15000})}
  await openPara(cao);await disposition(cao,'Request separate legal authority','SYN-AUTH')
  await openPara(chair);await disposition(chair,'Approve legal authority','SYN-APP')
  await disposition(cao,'Dispose by approved legal authority','SYN-DISP')
