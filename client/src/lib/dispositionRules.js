@@ -76,19 +76,31 @@ export function dispositionCommand(f,cmd,rows,actor,now=Date.now()){
  throw Error('Unknown disposition action.')
 }
 const day=v=>{const n=Date.parse(v);return Number.isFinite(n)?new Date(n+19800000).toISOString().slice(0,10):''}
-export function objectionRegister(findings,from,to){
- if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return []
- const groups=new Map()
- for(const f of findings){
+const validDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v
+export const OBJECTION_FLOW_KEYS=['opening','additions','disposed','reopened','closing']
+const emptyFlow=()=>Object.fromEntries(OBJECTION_FLOW_KEYS.map(key=>[key,0]))
+export function objectionRegisterRows(findings,from,to){
+ if(!validDay(from)||!validDay(to)||from>to)return []
+ const rows=[]
+ for(const f of list(findings)){
   const issued=day(f.issuedAt)
   if(f.lifecycleVersion!==1||!issued||issued>to||!['II(A)','II(B)'].includes(f.part))continue
-  const key=f.departmentId+'|'+f.part,g=groups.get(key)||{departmentId:f.departmentId,part:f.part,opening:0,additions:0,disposed:0,reopened:0,closing:0}
+  const row={id:f.id,departmentId:f.departmentId,part:f.part,issuedDay:issued,...emptyFlow()}
   let open=false
-  const events=[{type:'Issued',at:f.issuedAt},...list(f.dispositionHistory)].filter(e=>day(e.at)&&day(e.at)<=to).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
+  const events=[{type:'Issued',at:f.issuedAt},...list(f.dispositionHistory).filter(e=>['Disposed','Reopened'].includes(e.type)&&Date.parse(e.at)>=Date.parse(f.issuedAt))].filter(e=>day(e.at)&&day(e.at)<=to).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
   for(const e of events.filter(e=>day(e.at)<from)){if(e.type==='Issued'||e.type==='Reopened')open=true;else if(e.type==='Disposed')open=false}
-  if(open)g.opening++
-  for(const e of events.filter(e=>day(e.at)>=from)){if(e.type==='Issued'&&!open){g.additions++;open=true}else if(e.type==='Reopened'&&!open){g.reopened++;open=true}else if(e.type==='Disposed'&&open){g.disposed++;open=false}}
-  if(open)g.closing++
+  if(open)row.opening++
+  for(const e of events.filter(e=>day(e.at)>=from)){if(e.type==='Issued'&&!open){row.additions++;open=true}else if(e.type==='Reopened'&&!open){row.reopened++;open=true}else if(e.type==='Disposed'&&open){row.disposed++;open=false}}
+  if(open)row.closing++
+  rows.push(row)
+ }
+ return rows
+}
+export function objectionRegister(findings,from,to){
+ const groups=new Map()
+ for(const row of objectionRegisterRows(findings,from,to)){
+  const key=row.departmentId+'|'+row.part,g=groups.get(key)||{departmentId:row.departmentId,part:row.part,...emptyFlow()}
+  for(const k of OBJECTION_FLOW_KEYS)g[k]+=row[k]
   groups.set(key,g)
  }
  return [...groups.values()]

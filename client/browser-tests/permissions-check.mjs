@@ -14,11 +14,11 @@ try{
  const pages={}
  const routes=[
  ['/departments','Departments'],['/department/unknown','Department not found'],['/department/unknown/study','Department not found'],
- ['/planning','Audit Planning',['admin','director','cao','senior']],['/audits','Audits'],['/audit/unknown','Audit not found'],['/findings','Findings Registry'],
+ ['/planning','Audit Planning',['admin','director','cao','senior']],['/audits','Audits'],['/audit/unknown','Audit not found'],['/findings','Findings Registry'],['/objections','Audit Objection Register'],
  ['/compliance','Compliance Tracking'],['/analytics','Analytics',['admin','director','cao','senior']],['/reports','Reports'],
  ['/documents','Document Repository'],['/notices','Notices'],['/notices/unknown','Notice unavailable'],['/messages','Messages'],
  ['/teams','Teams',['admin','director','cao']],['/users','Users & Roles',['admin']],['/activity','Activity Log',['admin','director']],['/settings','Settings',['admin']],['/profile','My Profile'],['/guide','Project Guide']]
- const navPaths=new Set(['/departments','/planning','/audits','/findings','/compliance','/analytics','/reports','/documents','/notices','/teams','/users','/activity','/settings','/guide'])
+ const navPaths=new Set(['/departments','/planning','/audits','/findings','/objections','/compliance','/analytics','/reports','/documents','/notices','/teams','/users','/activity','/settings','/guide'])
  for(const [role,name] of Object.entries(roleNames)){
   const page=pages[role]=await login(name)
   assert.equal(await page.locator('.sidebar-nav a[href="#/dashboard"]').count(),1)

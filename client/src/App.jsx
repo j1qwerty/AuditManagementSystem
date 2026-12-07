@@ -16,6 +16,7 @@ import Planning from './pages/Planning'
 import Audits from './pages/Audits'
 import AuditDetail from './pages/AuditDetail'
 import Findings from './pages/Findings'
+import ObjectionRegister from './components/ObjectionRegister'
 import Compliance from './pages/Compliance'
 import Analytics from './pages/Analytics'
 import Reports from './pages/Reports'
@@ -52,6 +53,7 @@ const ROUTES = [
   { path: '/audits', render: () => <Audits /> },
   { path: '/audit/:id', render: (p) => <AuditDetail key={p.id} id={p.id} /> },
   { path: '/findings', render: () => <Findings /> },
+  { path: '/objections', render: () => <ObjectionRegister /> },
   { path: '/compliance', render: () => <Compliance /> },
   { path: '/analytics', render: () => <Analytics /> },
   { path: '/reports', render: () => <Reports /> },

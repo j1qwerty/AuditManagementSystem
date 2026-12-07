@@ -174,7 +174,7 @@ export function canModule(user, moduleKey) {
 // original URL: junior auditors see only their permitted communication log.
 export const ROUTE_MODULES = Object.freeze({
   '/dashboard':'dashboard', '/departments':'departments', '/planning':'planning',
-  '/audits':'audits', '/findings':'findings', '/compliance':'complianceLog',
+  '/audits':'audits', '/findings':'findings', '/objections':'findings', '/compliance':'complianceLog',
   '/analytics':'analytics', '/reports':'reports', '/documents':'documents',
   '/rules':'rules', '/inbox':'inbox', '/returns':'returns', '/committees':'committees', '/notices':'notices', '/messages':'messages', '/teams':'teams', '/users':'users',
   '/activity':'activity', '/settings':'settings', '/profile':'profile', '/guide':'guide'

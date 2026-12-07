@@ -1,7 +1,6 @@
 import ReferralPanel,{IncomingReferrals} from '../components/ReferralPanel.jsx'
 import OfficialFollowup from '../components/OfficialFollowup.jsx'
 import ParaDisposition from '../components/ParaDisposition.jsx'
-import ObjectionRegister from '../components/ObjectionRegister.jsx'
 import ParaReply from '../components/ParaReply.jsx'
 import ParaClassification from '../components/ParaClassification.jsx'
 import {partOf,managedPara,PARTS} from '../lib/officialParaRules.js'
@@ -110,7 +109,7 @@ export default function Findings() {
       </div>
 
       <div className="flex wrap mb-2" style={{gap:8}}>{PARTS.map(p=><button key={p} className="btn btn-secondary btn-sm" onClick={()=>setPartF(partF===p?'all':p)}>{p}: {data.findings.filter(f=>partOf(f)===p).length}</button>)}</div>
-      <IncomingReferrals/><ObjectionRegister/>
+      <IncomingReferrals/><div className="card card-pad mb-3"><div className="flex-between"><div><b>Official objection bank</b><p className="small muted">Review dated opening, issue, reopening, disposal and outstanding balances in the dedicated register.</p></div><button className="btn btn-secondary" onClick={()=>navigate('/objections')}>Open Audit Objection Register</button></div></div>
       <DataTable
         rows={rows}
         columns={[
