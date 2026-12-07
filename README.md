@@ -44,6 +44,33 @@ The [project guide](client/GUIDE.md) and [editable Word guide](Guide.docx) descr
 
 From the repository root, run `npm test` and `npm --prefix client run build`. See [GitHub Actions](https://github.com/j1qwerty/AuditManagementSystem/actions) for browser and build verification. The release does not certify statutory compliance or production readiness.
 
+### Run CI only when requested
+
+On the current branch, the two verification workflows use opt-in CI. Normal commits and pushes do not start any of the five test jobs. GitHub may still display a skipped workflow entry because branch pushes are evaluated against the job condition.
+
+- Add `[ci]` to the latest commit message and push to `V-0.3` or `gap` (where this configuration is present). A prefix or suffix works; a suffix is recommended. If pushing multiple commits, the marker must be in the newest commit, not an earlier commit.
+- Push a new `ci-*` verification tag or a `V-*` version tag pointing at the commit you want to verify. A CI tag does not create a GitHub release.
+- Alternatively, open [Actions](https://github.com/j1qwerty/AuditManagementSystem/actions), select **Frontend verification** and **Workflow demo browser test**, and use **Run workflow** with the desired branch where manual dispatch is available. Both must be dispatched to run all five jobs.
+- Pull requests no longer automatically start these verification workflows. Trigger CI explicitly before merging or releasing.
+
+Example after several ordinary commits:
+
+```bash
+git commit -m "fix: improve report preview"
+git push origin HEAD
+# No test runners are started for this push.
+
+git commit --allow-empty -m "chore: verify current branch [ci]"
+git push origin HEAD
+# Runs the complete five-job verification suite.
+
+# Alternative: verify the current commit without an extra commit.
+git tag ci-v0.3-check-01
+git push origin refs/tags/ci-v0.3-check-01
+```
+
+All test steps remain unchanged: frontend verification, the sequential demo suite and three independent demo groups. A skipped check is not a passing test. Existing release publishing workflows are separate and unchanged. Do not move existing version tags. Tags created automatically using the repository's built-in Actions token do not normally trigger another workflow; verify explicitly before publishing a release.
+
 ## Workspace reference data
 
 The complete starter workspace is initialized automatically, including the original records, researched Uttar Pradesh department/office nomenclature, reviewed workflow accounts and notices. **Settings > Developer > Reseed data** replaces all local records after confirmation. Existing recognized starter workspaces are upgraded additively without replacing custom data or permission settings. See [UP_WORKSPACE_DATA.md](UP_WORKSPACE_DATA.md) for sources and limitations. The local account identities and financial/workflow records remain illustrative, not official postings or actual audit records.

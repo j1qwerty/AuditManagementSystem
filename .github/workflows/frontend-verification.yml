@@ -1,14 +1,14 @@
 name: Frontend verification
 on:
-  pull_request:
-    branches: [main, gap-implementation, gap, V-0.3]
   push:
     branches: [gap, V-0.3]
+    tags: ['ci-*', 'V-*']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_type == 'tag' || contains(github.event.head_commit.message, '[ci]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
