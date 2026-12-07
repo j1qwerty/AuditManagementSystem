@@ -64,3 +64,10 @@ export function reportHtmlBlocks(html){
  return blocks
 }
 export function downloadReportDocx(title,html){downloadDocx(title,reportHtmlBlocks(html))}
+
+// A completion bundle contains editable Word files, never raw evidence or a new issuance.
+export async function buildDocxBundle(documents){
+ if(!Array.isArray(documents)||!documents.length)throw Error('No documents available for this bundle.')
+ const entries=await Promise.all(documents.map(async(d,i)=>({name:String(i+1).padStart(2,'0')+' - '+docxFilename(d.title),data:new Uint8Array(await buildDocx(d.blocks).arrayBuffer())})))
+ return new Blob([zipStore(entries)],{type:'application/zip'})
+}

@@ -151,3 +151,13 @@ export function auditPaperworkBlocks(kind,s,lang='en'){
  out.push(p(l('Prepared / reviewed by: ____________________','तैयार / परीक्षणकर्ता: ____________________')),p(l('Designation and signature: ____________________','पदनाम एवं हस्ताक्षर: ____________________')))
  return out
 }
+
+export function paperworkBundleTypes(s){
+ if(!s?.audit||s.audit.status!=='Closed'||!['closure','historical'].includes(s.source))throw Error('A closed audit source is required.')
+ const ids=['completion','detailed'],paras=list(s.findings).filter(official)
+ if(paras.length)ids.push('objections','pending','atr','atr-blank','recovery')
+ if(s.report?.dispatch?.number&&s.report?.issuedAt)ids.push('forwarding')
+ if(list(s.evidenceIndex).length)ids.push('evidence-index')
+ if(list(s.workpapers).length)ids.push('workpaper-index')
+ return ids
+}
