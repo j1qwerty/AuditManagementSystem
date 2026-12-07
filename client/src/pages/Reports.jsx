@@ -202,9 +202,9 @@ export default function Reports() {
       )}
 
       {/* generate modal */}
-      {generateOpen && (
+      {generateOpen && can('report.create') && (
         <GenerateModal
-          data={data} original={corrigendum} onClose={() => setGenerateOpen(false)} onSave={generate}
+          data={data} original={corrigendum} initialAuditId={getQuery().get('audit')} onClose={() => setGenerateOpen(false)} onSave={generate}
         />
       )}
 
@@ -325,9 +325,9 @@ export default function Reports() {
 
 
 function InspectionFields({f,set}){return <div className="form-grid">{inspectionFields.map(k=><div className="field span-all" key={k}><label>{k==='officeDDO'?'Office / DDO':k==='previousObjections'?'Previous audit objections / compliance (optional)':k[0].toUpperCase()+k.slice(1)}</label><textarea className="textarea" rows={2} value={f.inspection?.[k]||''} onChange={e=>set('inspection',{...(f.inspection||{}),[k]:e.target.value})}/></div>)}<div className="field"><label>Approved response period (days)</label><input className="input" type="number" min="1" max="365" value={f.responseDays||''} onChange={e=>set('responseDays',e.target.value)}/></div></div>}
-function GenerateModal({ data, onClose, onSave,original }) {
+function GenerateModal({ data, onClose, onSave,original,initialAuditId }) {
   const [f, setF] = useState(() => ({
-    auditId: original?.auditId||(data.audits[0] || {}).id || '',
+    auditId: original?.auditId||data.audits.find(a=>a.id===initialAuditId)?.id||(data.audits[0] || {}).id || '',
     templateId: original?.templateId||(data.templates[0] || {}).id || '',
     title: original?'Corrigendum · '+original.title:'',
     summary: '',officialInspection:!!original,corrigendumOf:original?.id||null,inspection:original?.inspection||{},responseDays:original?.responseDays||''

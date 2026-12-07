@@ -60,6 +60,9 @@ try{
  await page.goto(url+'/#/audit/a1?tab=reports')
  await page.getByText('Completion paperwork becomes available after authorized audit closure.').waitFor()
  assert.equal(await page.getByRole('button',{name:'Download Word (.docx)',exact:true}).count(),0)
+ await page.goto(url+'/#/reports?tab=generate&audit=a16')
+ await page.getByRole('heading',{name:'Generate Report',exact:true}).waitFor()
+ assert.equal(await page.locator('.modal select').first().inputValue(),'a16','Selected audit is prefilled from task/Reports link')
  assert.deepEqual(errors,[])
  console.log('Audit paperwork: closed audit, bilingual editable OOXML, historical source, scoped data, current follow-up, active audit guard and no mutation passed.')
 }finally{await browser?.close();server.kill()}

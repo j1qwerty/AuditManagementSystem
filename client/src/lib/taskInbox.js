@@ -29,7 +29,7 @@ export function taskInbox(data,actor,now=Date.now()){
   if(a.status==='Completed'&&!a.closedAt&&actor.role!=='coordinator'){
    const reports=list(data.reports).filter(r=>r.auditId===a.id&&r.departmentId===a.departmentId&&!r.corrigendumOf)
    if(can('audit.finalise',a)&&reports.some(r=>closureReportReady(a,r)&&can('view',r)))add('Close approved audit',a,'audit.finalise',link('review'),a.title)
-   else if(can('report.create',a)&&!reports.some(r=>['Draft','Under Review','In Review','Approved','Final'].includes(r.status)))add('Prepare inspection report',a,'report.create',link('reports'),a.title)
+   else if(can('report.create',a)&&!reports.some(r=>['Draft','Under Review','In Review','Approved','Final'].includes(r.status)))add('Prepare inspection report',a,'report.create','/reports?tab=generate&audit='+encodeURIComponent(a.id),a.title)
   }
   if(a.status==='Under Review'&&can('audit.approve',a)&&a.submittedBy!==actor.id&&(!managedFieldwork(a)||![a.leadAuditorId,...list(a.team).map(t=>t.userId)].includes(actor.id)))add('Audit quality approval',a,'audit.approve',link('review'),a.title,a.endDate)
  }
