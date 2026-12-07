@@ -42,28 +42,36 @@ export const PAGES = [
       },
       {
         "name": "Audit Workspace (core)",
-        "desc": "Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (multiple attachments per record, individual file rows with preview, download, version history, replacement, delete and consent-based map location; add more files to an existing record; expand inside preview; missing-file warnings and replacement remarks), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen."
+        "desc": "Overview; Fieldwork (Checklist, Requests and Work Papers); Evidence (multiple attachments, preview, download, provenance and replacement history); Findings & Objections (Findings and Corrective Actions); Review; Reports; Activity (discussion). Fieldwork is locked during review and after approval. Old links remain supported. Office audiences see released records only."
       },
       {
-        "name": "Findings Registry",
+        "name": "Findings & Objections",
         "desc": "Scoped findings with severity, category, due date, para and reference, departmental responses, status remarks, and recoveries recorded against a receipt/treasury reference. Reminders are logged. Record recovery before resolution or closure."
       },
       {
-        "name": "Compliance Tracking",
+        "name": "Audit Objection Register",
+        "desc": "Separate dated register of issued official paras with opening, issued, reopened, disposed and closing counts. Filter by period and permitted metadata, drill into contributing paras and export CSV. Historical legacy closures are excluded from official ledger calculations."
+      },
+      {
+        "name": "Individual audit paperwork",
+        "desc": "Open a closed audit and choose Generate audit documents. Preview and download editable DOCX completion report, detailed report, objection and pending-objection statements, action taken report and blank departmental response, recovery statement or forwarding letter. An existing closure snapshot is frozen; legacy reconstruction and latest compliance are labeled separately. The text is not a statutory opinion or signed report; officers complete missing narrative and use approved departmental formats."
+      },
+      {
+        "name": "Compliance & Follow-up",
         "desc": "Open, Escalated, Resolved, All and Communication Log. Department coordinators submit action-taken responses and optional evidence references. A different authorised officer records a verified compliant, partially compliant or non-compliant position with remarks and optional decision reference. Administrative closure is not automatically compliance. Reminder and escalation recipients and history are recorded locally."
       }
     ]
   },
   {
-    "group": "Insights",
+    "group": "Reporting & MIS",
     "items": [
       {
-        "name": "Analytics & Risk",
+        "name": "Analytics & MIS",
         "desc": "Overview, Trends & Projection, Risk Matrix, Flagged Payments. Review rule-based anomaly alerts with remarks; they are not proof of irregularity. Verified compliance metrics use recorded outcomes, not closure alone. Imported transactions remain local."
       },
       {
-        "name": "Reports",
-        "desc": "Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word and a structured Excel (.xlsx) workbook with Summary, applicable audit data sheets and Workflow History. Excel uses typed currency and date cells, filters and frozen headers; issued reports use their frozen snapshot. Registry CSV export remains separate. Close an approved audit by selecting its matching issued report."
+        "name": "Audit Reports",
+        "desc": "Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word and a structured Excel (.xlsx) workbook with Summary, applicable audit data sheets and Workflow History. Excel uses typed currency and date cells, filters and frozen headers; issued reports use their frozen snapshot. Registry CSV export remains separate. Close an approved audit by selecting its matching issued report. Native editable .docx export now replaces the HTML-based .doc export. In an individual closed audit, Generate audit documents opens a separate Word-only paperwork workspace. Choose document type, English/Hindi/bilingual headings and permitted closure/latest data. Existing issued snapshots remain authoritative."
       }
     ]
   },
@@ -71,15 +79,15 @@ export const PAGES = [
     "group": "Workspace",
     "items": [
       {
-        "name": "Departments",
+        "name": "Departments & Offices",
         "desc": "Audit universe: administrator manages departments and units, including active/inactive status; users view permitted profiles and audit history. System study & analysis records as-is/to-be process, control gaps, risk, recommendations and integration references. Draft, submit, return, revise and independently approve studies for planning."
       },
       {
-        "name": "Teams",
+        "name": "Audit Teams",
         "desc": "Create, edit, deactivate and delete reusable audit teams. Leads and members are picked with the people picker (search + role filters); active teams can be loaded directly when planning an audit."
       },
       {
-        "name": "Documents",
+        "name": "Document Repository",
         "desc": "Scoped record repository with actual file attachments, preview/download, version history, and per-person View/Edit access. Record/file reference, physical location, retain-until or permanent retention support approved records policy. Archive/restore preserves versions; protected records cannot be deleted. Back up browser data in Settings."
       },
       {
@@ -122,14 +130,14 @@ export const PAGES = [
       },
       {
         "name": "Official para lifecycle",
-        "desc": "Findings: II(A)/II(B) classification, submitted replies, independent verification, extension and recovery ledger. Confirmed committee decision or separate approved legal authority, compliant reply and cleared recovery are required before disposal. Reopen via separate request and approval. Objection bank uses dated history."
+        "desc": "Findings: II(A)/II(B) classification, submitted replies, independent verification, extension and recovery ledger. Confirmed committee decision or separate approved legal authority, compliant reply and cleared recovery are required before disposal. Reopen via separate request and approval. Objection bank uses dated history. Individual corrective tasks are stored on issued paras and verified against their official reply, without closing the para. Existing legacy and independent compliance cases remain available."
       },
       {
-        "name": "Committees",
+        "name": "Audit Committees",
         "desc": "Register departmental and state constitutions against governing order and named reviewed appointments. Secretary schedules meetings, publishes versioned agenda, records attendance and case decisions; chair confirms minutes independently with documented policy and quorum. PDFs and Excel are scoped. Committee decision does not automatically dispose a para."
       },
       {
-        "name": "Monthly and quarterly returns",
+        "name": "Periodic Returns",
         "desc": "Configure approved April–March FY periods and deadlines, prepare dated department return, submit frozen version and accept or return independently. Directorate consolidation uses accepted versions only and shows missing coverage. State forwarding and directive follow-up remain separate from disposal. A current named ordinary committee chair or secretary can record monthly review against confirmed minutes without changing the frozen return or its Director acceptance status."
       },
       {
@@ -141,11 +149,11 @@ export const PAGES = [
         "desc": "All notices opens by default, showing only notices visible to the signed-in account, newest first. Scoped broadcast authority, local scheduled delivery, recipient revalidation, correction and withdrawal, full notice open versus acknowledgment. Official para follow-up requires exact office or assigned reviewer, documented policy and approved cross-office referral for minimum disclosure."
       },
       {
-        "name": "Work inbox and correspondence",
+        "name": "My Tasks and correspondence",
         "desc": "Derived pending work and due dates link to source actions. Checklist handover requires lead authority and history. Dispatch official letters to named current office appointments, upload attachments and record explicit receipt or decline. Private messages are separate."
       },
       {
-        "name": "Government orders and rule references",
+        "name": "Rules & Government Orders",
         "desc": "Register Hindi/English titles, source URL or local file, order and effective dates, applicable type and department. Independent source review precedes linking a revision to a checklist or para. Superseded revisions remain available; issued reports retain exact references."
       },
       {
@@ -222,7 +230,7 @@ export const FLOWS = [
     "steps": [
       {
         "t": "navigate",
-        "text": "As administrator, open Departments → Health & Family Welfare profile → Add unit. Enter Demo District Office, district and staff count. Save."
+        "text": "As administrator, open Departments & Offices → Health & Family Welfare profile → Add unit. Enter Demo District Office, district and staff count. Save."
       },
       {
         "t": "action",
@@ -310,7 +318,7 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Open Overview, then Checklist. Apply a standard financial checklist or suggested pre/post-audit checklist."
+        "text": "Open Overview, then Fieldwork → Checklist. Apply a standard financial checklist or suggested pre/post-audit checklist."
       },
       {
         "t": "action",
@@ -322,7 +330,7 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Preview and download the attachment. Check the Work Papers, Discussion and Overview tabs."
+        "text": "Preview and download the attachment. Check Fieldwork → Work Papers, Activity and Overview."
       },
       {
         "t": "action",
@@ -335,7 +343,7 @@ export const FLOWS = [
     "icon": "⚠",
     "title": "Raise a finding and track compliance",
     "intro": "Raise a finding on an audit, let the department respond, move it through review — then raise a compliance observation linked to it.",
-    "about": "Follows a finding end-to-end: raising it in the audit workspace, the coordinator’s response from the Findings Registry, the reviewer’s status transitions with remarks, and finally linking a time-bound compliance observation that feeds Compliance Tracking.",
+    "about": "Follows a finding end-to-end: raising it in the audit workspace, the coordinator’s response from the Findings & Objections, the reviewer’s status transitions with remarks, and finally linking a time-bound compliance observation that feeds Compliance & Follow-up.",
     "roles": [
       "admin",
       "cao",
@@ -347,7 +355,7 @@ export const FLOWS = [
     "steps": [
       {
         "t": "navigate",
-        "text": "As Priya Yadav, open the in-progress HFW audit → Findings → Raise Finding."
+        "text": "As Priya Yadav, open the in-progress HFW audit → Findings & Objections → Findings → Raise Finding."
       },
       {
         "t": "action",
@@ -355,7 +363,7 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Switch to Sunita Devi, open Findings Registry, and submit a department response."
+        "text": "Switch to Sunita Devi, open Findings & Objections, and submit a department response."
       },
       {
         "t": "action",
@@ -363,11 +371,11 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Open the audit Observations tab, raise an observation with due date and link to the finding."
+        "text": "Open the audit Findings & Objections → Corrective Actions tab, raise an observation with due date and link to the finding."
       },
       {
         "t": "action",
-        "text": "Open Compliance Tracking to confirm the observation. For recovery and independent verification, use the separate follow-up workflow."
+        "text": "Open Compliance & Follow-up to confirm the observation. For recovery and independent verification, use the separate follow-up workflow."
       }
     ]
   },
@@ -388,11 +396,11 @@ export const FLOWS = [
     "steps": [
       {
         "t": "navigate",
-        "text": "As Priya Yadav, open Findings Registry and the unspent balance finding. Choose Record recovery, enter ₹25,000, receipt reference and remarks; record."
+        "text": "As Priya Yadav, open Findings & Objections and the unspent balance finding. Choose Record recovery, enter ₹25,000, receipt reference and remarks; record."
       },
       {
         "t": "action",
-        "text": "Switch to Sunita Devi. Open Compliance Tracking, locate the medicine quality observation and View details. Submit compliance response with action taken and evidence reference."
+        "text": "Switch to Sunita Devi. Open Compliance & Follow-up, locate the medicine quality observation and View details. Submit compliance response with action taken and evidence reference."
       },
       {
         "t": "action",
@@ -421,7 +429,7 @@ export const FLOWS = [
     "steps": [
       {
         "t": "navigate",
-        "text": "Open Compliance Tracking from the sidebar."
+        "text": "Open Compliance & Follow-up from the sidebar."
       },
       {
         "t": "observe",
@@ -450,7 +458,7 @@ export const FLOWS = [
       },
       {
         "t": "navigate",
-        "text": "In Compliance Tracking, switch to the Communication Log tab."
+        "text": "In Compliance & Follow-up, switch to the Communication Log tab."
       },
       {
         "t": "observe",
@@ -492,11 +500,11 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Open Findings Registry and submit the department response to a medicine supplier finding."
+        "text": "Open Findings & Objections and submit the department response to a medicine supplier finding."
       },
       {
         "t": "action",
-        "text": "Open Compliance Tracking, view an outstanding observation and its history."
+        "text": "Open Compliance & Follow-up, view an outstanding observation and its history."
       },
       {
         "t": "action",
@@ -533,7 +541,7 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Switch to CAO. In Work Papers, select Review on the submitted paper, then Approve with remarks."
+        "text": "Switch to CAO. In Fieldwork → Work Papers, select Review on the submitted paper, then Approve with remarks."
       },
       {
         "t": "action",
@@ -570,15 +578,15 @@ export const FLOWS = [
     "steps": [
       {
         "t": "navigate",
-        "text": "As CAO, open Reports → Templates. Edit the detailed template, reorder sections, choose accent and contents page."
+        "text": "As CAO, open Audit Reports → Templates. Edit the detailed template, reorder sections, choose accent and contents page."
       },
       {
         "t": "action",
-        "text": "Open Reports → Generate Report. Choose an audit and template; enter title and summary."
+        "text": "Open Audit Reports → Generate Report. Choose an audit and template; enter title and summary."
       },
       {
         "t": "action",
-        "text": "Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as Word, structured multi-sheet Excel or print/PDF."
+        "text": "Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as editable Word (.docx), structured multi-sheet Excel or print/PDF."
       },
       {
         "t": "action",
@@ -672,7 +680,7 @@ export const FLOWS = [
     "steps": [
       {
         "t": "navigate",
-        "text": "As CAO, open Teams and create a reusable team with lead and members."
+        "text": "As CAO, open Audit Teams and create a reusable team with lead and members."
       },
       {
         "t": "action",
@@ -680,7 +688,7 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Switch to System Administrator. Open Departments; add a department, edit its head and budget, deactivate it and open the profile."
+        "text": "Switch to System Administrator. Open Departments & Offices; add a department, edit its head and budget, deactivate it and open the profile."
       },
       {
         "t": "action",
@@ -754,7 +762,7 @@ export const FLOWS = [
     "icon": "💬",
     "title": "Team discussion inside an audit",
     "intro": "Keep the conversation with the work: post to the audit team chat and watch every workspace action feed the action history.",
-    "about": "The Discussion tab is the audit’s own chat. Combined with the Overview action history, it gives a complete picture of who did what and what was said, in one place.",
+    "about": "The Activity tab is the audit’s own chat. Combined with the Overview action history, it gives a complete picture of who did what and what was said, in one place.",
     "roles": [
       "admin",
       "cao",
@@ -766,7 +774,7 @@ export const FLOWS = [
     "steps": [
       {
         "t": "navigate",
-        "text": "Open any active audit and switch to the Discussion tab."
+        "text": "Open any active audit and switch to the Activity tab."
       },
       {
         "t": "action",
@@ -836,7 +844,7 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Rule references: register the synthetic order, effective date and external source. Submit for independent review."
+        "text": "Rules & Government Orders: register the synthetic order, effective date and external source. Submit for independent review."
       },
       {
         "t": "switch",
@@ -844,7 +852,7 @@ export const FLOWS = [
       },
       {
         "t": "switch",
-        "text": "Sign in as v03-lead@demo.invalid, open Financial audit of minor irrigation works and Checklist."
+        "text": "Sign in as v03-lead@demo.invalid, open Financial audit of minor irrigation works and Fieldwork → Checklist."
       },
       {
         "t": "action",

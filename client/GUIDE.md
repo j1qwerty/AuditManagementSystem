@@ -38,37 +38,45 @@ The engagement registry: search, filter by status/type/department, sort any colu
 
 ### Audit Workspace (core)
 
-Overview, Checklist (method-specific templates, assignments, completion and N/A reasons), Evidence (multiple attachments per record, individual file rows with preview, download, version history, replacement, delete and consent-based map location; add more files to an existing record; expand inside preview; missing-file warnings and replacement remarks), Findings (para, rule and recommendation), Observations, Work Papers (Draft → Submitted → Reviewed → Approved), Review (start, submit, return, approve and close against a matching issued report), Discussion. Fieldwork is locked during review and after approval; request changes to reopen.
+Overview; Fieldwork (Checklist, Requests and Work Papers); Evidence (multiple attachments, preview, download, provenance and replacement history); Findings & Objections (Findings and Corrective Actions); Review; Reports; Activity (discussion). Fieldwork is locked during review and after approval. Old links remain supported. Office audiences see released records only.
 
-### Findings Registry
+### Findings & Objections
 
 Scoped findings with severity, category, due date, para and reference, departmental responses, status remarks, and recoveries recorded against a receipt/treasury reference. Reminders are logged. Record recovery before resolution or closure.
 
-### Compliance Tracking
+### Audit Objection Register
+
+Separate dated register of issued official paras with opening, issued, reopened, disposed and closing counts. Filter by period and permitted metadata, drill into contributing paras and export CSV. Historical legacy closures are excluded from official ledger calculations.
+
+### Individual audit paperwork
+
+Open a closed audit and choose Generate audit documents. Preview and download editable DOCX completion report, detailed report, objection and pending-objection statements, action taken report and blank departmental response, recovery statement or forwarding letter. An existing closure snapshot is frozen; legacy reconstruction and latest compliance are labeled separately. The text is not a statutory opinion or signed report; officers complete missing narrative and use approved departmental formats.
+
+### Compliance & Follow-up
 
 Open, Escalated, Resolved, All and Communication Log. Department coordinators submit action-taken responses and optional evidence references. A different authorised officer records a verified compliant, partially compliant or non-compliant position with remarks and optional decision reference. Administrative closure is not automatically compliance. Reminder and escalation recipients and history are recorded locally.
 
-## Insights
+## Reporting & MIS
 
-### Analytics & Risk
+### Analytics & MIS
 
 Overview, Trends & Projection, Risk Matrix, Flagged Payments. Review rule-based anomaly alerts with remarks; they are not proof of irregularity. Verified compliance metrics use recorded outcomes, not closure alone. Imported transactions remain local.
 
-### Reports
+### Audit Reports
 
-Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word and a structured Excel (.xlsx) workbook with Summary, applicable audit data sheets and Workflow History. Excel uses typed currency and date cells, filters and frozen headers; issued reports use their frozen snapshot. Registry CSV export remains separate. Close an approved audit by selecting its matching issued report.
+Templates and report registry. Generate Draft, revise the title/summary with version history, send for review, return for correction or approve independently, then issue by a different authorised officer. Final snapshots retain issued content. The issuing officer can download a signing payload, sign with an RSA DSC token using PKCS#11, import the public certificate and detached signature, and verify the signature against the frozen record. Certificate trust is not verified; see DSC_SETUP.md. Exports include print/PDF, Word and a structured Excel (.xlsx) workbook with Summary, applicable audit data sheets and Workflow History. Excel uses typed currency and date cells, filters and frozen headers; issued reports use their frozen snapshot. Registry CSV export remains separate. Close an approved audit by selecting its matching issued report. Native editable .docx export now replaces the HTML-based .doc export. In an individual closed audit, Generate audit documents opens a separate Word-only paperwork workspace. Choose document type, English/Hindi/bilingual headings and permitted closure/latest data. Existing issued snapshots remain authoritative.
 
 ## Workspace
 
-### Departments
+### Departments & Offices
 
 Audit universe: administrator manages departments and units, including active/inactive status; users view permitted profiles and audit history. System study & analysis records as-is/to-be process, control gaps, risk, recommendations and integration references. Draft, submit, return, revise and independently approve studies for planning.
 
-### Teams
+### Audit Teams
 
 Create, edit, deactivate and delete reusable audit teams. Leads and members are picked with the people picker (search + role filters); active teams can be loaded directly when planning an audit.
 
-### Documents
+### Document Repository
 
 Scoped record repository with actual file attachments, preview/download, version history, and per-person View/Edit access. Record/file reference, physical location, retain-until or permanent retention support approved records policy. Archive/restore preserves versions; protected records cannot be deleted. Back up browser data in Settings.
 
@@ -106,13 +114,13 @@ Audit workspace: exact-office requisitions, assigned checklist/work paper qualit
 
 ### Official para lifecycle
 
-Findings: II(A)/II(B) classification, submitted replies, independent verification, extension and recovery ledger. Confirmed committee decision or separate approved legal authority, compliant reply and cleared recovery are required before disposal. Reopen via separate request and approval. Objection bank uses dated history.
+Findings: II(A)/II(B) classification, submitted replies, independent verification, extension and recovery ledger. Confirmed committee decision or separate approved legal authority, compliant reply and cleared recovery are required before disposal. Reopen via separate request and approval. Objection bank uses dated history. Individual corrective tasks are stored on issued paras and verified against their official reply, without closing the para. Existing legacy and independent compliance cases remain available.
 
-### Committees
+### Audit Committees
 
 Register departmental and state constitutions against governing order and named reviewed appointments. Secretary schedules meetings, publishes versioned agenda, records attendance and case decisions; chair confirms minutes independently with documented policy and quorum. PDFs and Excel are scoped. Committee decision does not automatically dispose a para.
 
-### Monthly and quarterly returns
+### Periodic Returns
 
 Configure approved April–March FY periods and deadlines, prepare dated department return, submit frozen version and accept or return independently. Directorate consolidation uses accepted versions only and shows missing coverage. State forwarding and directive follow-up remain separate from disposal. A current named ordinary committee chair or secretary can record monthly review against confirmed minutes without changing the frozen return or its Director acceptance status.
 
@@ -124,11 +132,11 @@ Dashboard and Analytics show dated fieldwork, issue, closure, disposition, compl
 
 All notices opens by default, showing only notices visible to the signed-in account, newest first. Scoped broadcast authority, local scheduled delivery, recipient revalidation, correction and withdrawal, full notice open versus acknowledgment. Official para follow-up requires exact office or assigned reviewer, documented policy and approved cross-office referral for minimum disclosure.
 
-### Work inbox and correspondence
+### My Tasks and correspondence
 
 Derived pending work and due dates link to source actions. Checklist handover requires lead authority and history. Dispatch official letters to named current office appointments, upload attachments and record explicit receipt or decline. Private messages are separate.
 
-### Government orders and rule references
+### Rules & Government Orders
 
 Register Hindi/English titles, source URL or local file, order and effective dates, applicable type and department. Independent source review precedes linking a revision to a checklist or para. Superseded revisions remain available; issued reports retain exact references.
 
@@ -169,7 +177,7 @@ Roles: System Administrator, Senior Audit Officer, Chief Audit Officer
 
 Before you start: Use the seeded Health & Family Welfare department and authorised sample accounts.
 
-1. As administrator, open Departments → Health & Family Welfare profile → Add unit. Enter Demo District Office, district and staff count. Save.
+1. As administrator, open Departments & Offices → Health & Family Welfare profile → Add unit. Enter Demo District Office, district and staff count. Save.
 2. Switch to Priya Yadav. Open the profile → Open system studies → New process study. Select the unit and enter process, owner, current and target state, gap, risks, controls, recommendation, integration and reference.
 3. Choose a control assessment, save draft and submit for review.
 4. Switch to administrator. Return for correction with remarks.
@@ -205,28 +213,28 @@ Roles: System Administrator, Chief Audit Officer, Senior Audit Officer, Junior A
 Before you start: Sign in as Priya Yadav (Senior Audit Officer) — lead on the Health & Family Welfare financial audit.
 
 1. Sign in as an assigned senior auditor and open the in-progress Health & Family Welfare audit.
-2. Open Overview, then Checklist. Apply a standard financial checklist or suggested pre/post-audit checklist.
+2. Open Overview, then Fieldwork → Checklist. Apply a standard financial checklist or suggested pre/post-audit checklist.
 3. Add a verification item, choose the assigned auditor and save. Change status to Completed or In Progress; N/A requires notes.
 4. Open Evidence. Select one or more files, give the evidence a descriptive name and description, and optionally capture browser location with consent. Each attachment has its own preview, download, map, replacement and version history.
-5. Preview and download the attachment. Check the Work Papers, Discussion and Overview tabs.
+5. Preview and download the attachment. Check Fieldwork → Work Papers, Activity and Overview.
 6. Before submitting for review, complete every checklist item or give an N/A reason, attach evidence, and ensure all work papers are Reviewed or Approved.
 
 ### Raise a finding and track compliance
 
 Raise a finding on an audit, let the department respond, move it through review — then raise a compliance observation linked to it.
 
-Follows a finding end-to-end: raising it in the audit workspace, the coordinator’s response from the Findings Registry, the reviewer’s status transitions with remarks, and finally linking a time-bound compliance observation that feeds Compliance Tracking.
+Follows a finding end-to-end: raising it in the audit workspace, the coordinator’s response from the Findings & Objections, the reviewer’s status transitions with remarks, and finally linking a time-bound compliance observation that feeds Compliance & Follow-up.
 
 Roles: System Administrator, Chief Audit Officer, Senior Audit Officer, Department Coordinator
 
 Before you start: Two accounts: Priya Yadav (Senior Audit Officer) and Sunita Devi (Department Coordinator).
 
-1. As Priya Yadav, open the in-progress HFW audit → Findings → Raise Finding.
+1. As Priya Yadav, open the in-progress HFW audit → Findings & Objections → Findings → Raise Finding.
 2. Enter title, category, severity, amount in lakh, due date, para/reference, applicable rule, recommendation and description. Save.
-3. Switch to Sunita Devi, open Findings Registry, and submit a department response.
+3. Switch to Sunita Devi, open Findings & Objections, and submit a department response.
 4. Switch to Priya Yadav and mark the finding Under Review with remarks.
-5. Open the audit Observations tab, raise an observation with due date and link to the finding.
-6. Open Compliance Tracking to confirm the observation. For recovery and independent verification, use the separate follow-up workflow.
+5. Open the audit Findings & Objections → Corrective Actions tab, raise an observation with due date and link to the finding.
+6. Open Compliance & Follow-up to confirm the observation. For recovery and independent verification, use the separate follow-up workflow.
 
 ### Record recovery and verify compliance
 
@@ -238,8 +246,8 @@ Roles: System Administrator, Senior Audit Officer, Chief Audit Officer, Departme
 
 Before you start: Use the seeded HFW finding and medicine quality observation.
 
-1. As Priya Yadav, open Findings Registry and the unspent balance finding. Choose Record recovery, enter ₹25,000, receipt reference and remarks; record.
-2. Switch to Sunita Devi. Open Compliance Tracking, locate the medicine quality observation and View details. Submit compliance response with action taken and evidence reference.
+1. As Priya Yadav, open Findings & Objections and the unspent balance finding. Choose Record recovery, enter ₹25,000, receipt reference and remarks; record.
+2. Switch to Sunita Devi. Open Compliance & Follow-up, locate the medicine quality observation and View details. Submit compliance response with action taken and evidence reference.
 3. Switch to CAO. Open the same observation and Resolve. Select Partially Compliant, enter independent verification remarks and committee/evidence reference; Confirm resolution.
 4. Check the Resolved tab and recorded compliance assessment. Do not mark all resolved observations compliant.
 
@@ -253,14 +261,14 @@ Roles: System Administrator, Audit Director, Chief Audit Officer, Senior Audit O
 
 Before you start: Sign in as Rajesh Kumar Singh (Chief Audit Officer). By default admin, director, CAO and senior officers may send reminders; the admin can change this in Users & Roles → Roles & Permissions.
 
-1. Open Compliance Tracking from the sidebar.
+1. Open Compliance & Follow-up from the sidebar.
 2. The stat cards show overdue and escalated counts. Pick an overdue observation (red "late" badge).
 3. Click the 🔔 icon on its row (or open the observation and use "Send Reminder").
 4. The reminder dialog shows the context (audit, due date) and recipient groups built from your role: the audit team, the department coordinator, roles above your level, same-level roles and roles below. (Tip: The groups differ per role — a Senior Audit Officer sees the CAO / Director above them, other seniors at the same level, and juniors / coordinators below.)
 5. Select recipients (e.g. the coordinator + a junior officer on the team) and type the mandatory remark — the send button stays disabled until both are provided.
 6. Send. A toast confirms the recipient count.
 7. Open the notifications bell (as one of the recipients, in a second tab): the notification is colour-coded, quotes your remark and links to the audit workspace.
-8. In Compliance Tracking, switch to the Communication Log tab.
+8. In Compliance & Follow-up, switch to the Communication Log tab.
 9. Your reminder is listed: type (Reminder, manual), about, from, recipients with avatars, and the remark. Filter by type or manual/automatic, or search remarks and names.
 10. Now escalate: open an overdue observation and click ↑ Escalate. Choose a level (1 Department Director → 4 Executive Board) — suggested recipients switch with the level. Add a parallel notice to another department if needed, type the remark, confirm.
 11. The observation moves to Escalated, the escalation badge shows the level, and the entry appears in the communication log and in the Activity Log → Reminders & Escalations tab.
@@ -278,8 +286,8 @@ Roles: Department Coordinator
 Before you start: Sign in as Sunita Devi (Department Coordinator, Health & Family Welfare).
 
 1. Sign in as Sunita Devi. Review your own department dashboard and notifications.
-2. Open Findings Registry and submit the department response to a medicine supplier finding.
-3. Open Compliance Tracking, view an outstanding observation and its history.
+2. Open Findings & Objections and submit the department response to a medicine supplier finding.
+3. Open Compliance & Follow-up, view an outstanding observation and its history.
 4. For an open observation, Submit compliance response, provide action taken and optional evidence or recovery receipt reference.
 5. Open Communication Log. An authorised different officer verifies the response and resolves the observation.
 
@@ -295,7 +303,7 @@ Before you start: Use the seeded Irrigation compliance audit under review; switc
 
 1. As CAO, open the Irrigation audit → Review → Request Changes. Record the reason.
 2. Switch to Priya Yadav. Add a work paper, save Draft, then Submit for review. Upload an evidence attachment. Send a review reminder with recipients and remarks.
-3. Switch to CAO. In Work Papers, select Review on the submitted paper, then Approve with remarks.
+3. Switch to CAO. In Fieldwork → Work Papers, select Review on the submitted paper, then Approve with remarks.
 4. Switch to the senior auditor, check readiness and Submit for Review. All checklist items must be completed or N/A with reasons; evidence and reviewed papers are required.
 5. Switch to CAO. Approve Audit; the audit becomes Completed.
 6. Generate a report for this audit and send it for review. Switch to administrator to independently approve. Switch to Director to Mark Final.
@@ -311,9 +319,9 @@ Roles: System Administrator, Audit Director, Chief Audit Officer, Senior Audit O
 
 Before you start: Sign in as Chief Audit Officer.
 
-1. As CAO, open Reports → Templates. Edit the detailed template, reorder sections, choose accent and contents page.
-2. Open Reports → Generate Report. Choose an audit and template; enter title and summary.
-3. Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as Word, structured multi-sheet Excel or print/PDF.
+1. As CAO, open Audit Reports → Templates. Edit the detailed template, reorder sections, choose accent and contents page.
+2. Open Audit Reports → Generate Report. Choose an audit and template; enter title and summary.
+3. Open the draft, choose Edit / revise draft, edit summary and save. Confirm the revision version. Export as editable Word (.docx), structured multi-sheet Excel or print/PDF.
 4. Send for review. Switch to an independent reviewer (e.g. administrator). Approve with remarks, or return for correction and revise/resubmit.
 5. Switch to Director, who must differ from the approver. Mark Final with remarks. The issued snapshot and transition history are retained.
 
@@ -358,9 +366,9 @@ Roles: System Administrator, Chief Audit Officer
 
 Before you start: Sign in as Chief Audit Officer.
 
-1. As CAO, open Teams and create a reusable team with lead and members.
+1. As CAO, open Audit Teams and create a reusable team with lead and members.
 2. Deactivate the sample team; historical assignments remain.
-3. Switch to System Administrator. Open Departments; add a department, edit its head and budget, deactivate it and open the profile.
+3. Switch to System Administrator. Open Departments & Offices; add a department, edit its head and budget, deactivate it and open the profile.
 4. Use the separate System study workflow to manage units and studies. Return with the back button.
 
 ### Users, permissions and the activity trail
@@ -397,13 +405,13 @@ Before you start: Any account.
 
 Keep the conversation with the work: post to the audit team chat and watch every workspace action feed the action history.
 
-The Discussion tab is the audit’s own chat. Combined with the Overview action history, it gives a complete picture of who did what and what was said, in one place.
+The Activity tab is the audit’s own chat. Combined with the Overview action history, it gives a complete picture of who did what and what was said, in one place.
 
 Roles: System Administrator, Chief Audit Officer, Senior Audit Officer, Junior Audit Officer
 
 Before you start: Sign in as a member of an audit team (e.g. Priya Yadav).
 
-1. Open any active audit and switch to the Discussion tab.
+1. Open any active audit and switch to the Activity tab.
 2. Post a message to the team — the chat shows sender names and roles, with your own messages aligned right.
 3. Open the Overview tab: every checklist update, evidence upload, finding and review action also lands in the action history — nothing in the app is untracked.
 
@@ -435,7 +443,7 @@ Before you start: Preloaded reviewed accounts; reference.manage and reference.re
 
 1. As administrator, open Settings > Developer and confirm the workspace seed data option is available.
 2. Sign in as v03-cao@demo.invalid.
-3. Rule references: register the synthetic order, effective date and external source. Submit for independent review.
+3. Rules & Government Orders: register the synthetic order, effective date and external source. Submit for independent review.
 4. Sign in as v03-chair@demo.invalid and approve with verification reference.
-5. Sign in as v03-lead@demo.invalid, open Financial audit of minor irrigation works and Checklist.
+5. Sign in as v03-lead@demo.invalid, open Financial audit of minor irrigation works and Fieldwork → Checklist.
 6. Select the reviewed rule revision and Link exact revision; confirm the linked version.
