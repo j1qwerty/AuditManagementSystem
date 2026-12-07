@@ -1,4 +1,10 @@
 import {projectReportInputs,reportAudience} from './reportProjection.js'
+export function reportDraftBlocker(audit,official,corrigendumOf,reports=[]){
+ if(!audit)return 'Select an audit.'
+ if(official&&(!['Completed','Closed'].includes(audit.status)||!audit.unitId))return 'Official report requires completed fieldwork and a registered office.'
+ if(official&&!corrigendumOf&&reports.some(r=>r.auditId===audit.id&&r.officialInspection&&r.status==='Final'))return 'An official report already exists. Prepare a corrigendum from that issued report.'
+ return ''
+}
 export function reportTransitions(report, grants) {
  if(report.status==='Draft'&&grants.create)return ['In Review']
  if(report.status==='In Review'&&grants.approve)return ['Approved','Draft']
@@ -27,8 +33,8 @@ export function eligibleIssuedReports(reports,auditId) {
 // Returned reports use the same record; no second draft or loss of history.
 export function reviseReport(report, form, actor, now=new Date().toISOString()){
   if(report.status!=='Draft')throw new Error('Only draft reports can be revised.')
-  if((report.version||1)!==form.version)throw new Error('Report changed. Reopen the draft.')
+  if((report.version||1)!==form.version||form.revision!==undefined&&(report.revision||0)!==form.revision)throw new Error('Report changed. Reopen the draft.')
   const title=String(form.title||'').trim(),summary=String(form.summary||'').trim()
   if(!title)throw new Error('Enter a report title.')
-  return {...report,title,summary,version:(report.version||1)+1,lastEditedBy:actor.id,history:[...(report.history||[]),{action:'Draft revised',by:actor.name,userId:actor.id,date:now,notes:'Revision '+((report.version||1)+1)}]}
+  return {...report,title,summary,version:(report.version||1)+1,lastEditedBy:actor.id,history:[...(report.history||[]),{action:'Draft revised',by:actor.name,userId:actor.id,date:now,notes:'Revision '+((report.version||1)+1)+(form.reason?.trim()?' · '+form.reason.trim():'')}]}
 }

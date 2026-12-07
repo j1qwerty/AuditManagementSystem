@@ -3,12 +3,12 @@ import {assertAuditParent,assertSameRevision} from '../lib/commandRules.js'
 import {canAction} from '../lib/permissions.js'
 import ReportSignature from '../components/ReportSignature.jsx'
 import { requireAction } from '../lib/planningRules.js'
-import { assertScope } from '../lib/scopeRules.js'
+import { assertScope, canAccess } from '../lib/scopeRules.js'
 // Reports - report registry with draft → review → approve → final workflow,
 // template management with basic customisation, and PDF/Word/CSV export.
 import { useMemo, useState, useEffect } from 'react'
 import { useData } from '../context/DataContext'
-import { navigate, useTabMemory, getQuery } from '../lib/router'
+import { navigate, useTabMemory, getQuery, useRoute } from '../lib/router'
 import {
   Badge, DataTable, PageHead, Modal, Tabs, StatCard, ConfirmDialog, InfoTip, Empty, SectionTitle, IconActionMenu, MenuButton, PrintButton
 } from '../components/ui'
@@ -18,7 +18,7 @@ import { downloadReportDocx } from '../lib/auditDocx.js'
 import { downloadReportWorkbook } from '../lib/reportWorkbook.js'
 import { buildReportBody } from '../lib/reportBody'
 import {reportViewHistory} from '../lib/reportProjection.js'
-import { transitionReport, reviseReport } from '../lib/reportWorkflow.js'
+import { transitionReport, reviseReport, reportDraftBlocker, reportTransitions } from '../lib/reportWorkflow.js'
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text'
 
 const STATUS_FLOW = ['Draft', 'In Review', 'Approved', 'Final']
@@ -27,9 +27,13 @@ export default function Reports() {
   const { data, save, updateRecord, guardedRecord, remove, currentUser, notify, can, toast } = useData()
   const [tab, setTab] = useTabMemory('reports')
   const [reportStatus, setReportStatus] = useState('all')
+  const [reportDept,setReportDept]=useState('all'),[reportKind,setReportKind]=useState('all')
+  const route=useRoute()
+  const [previewId,setPreviewId]=useState(null),[generating,setGenerating]=useState(false)
   const [generateOpen, setGenerateOpen] = useState(getQuery().get('tab') === 'generate')
   const [corrigendum,setCorrigendum]=useState(null)
-  const [viewReport, setViewReport] = useState(null)
+  const [selectedReport, setViewReport] = useState(null)
+  const viewReport=data.reports.find(r=>r.id===selectedReport?.id)||null
   const [revision,setRevision]=useState(null)
   const [revisionBusy,setRevisionBusy]=useState(false)
   const [viewTemplate, setViewTemplate] = useState(null)
@@ -37,14 +41,23 @@ export default function Reports() {
   const [confirmDel, setConfirmDel] = useState(null)
   const [statusChange, setStatusChange] = useState(null)
   const [remarks, setRemarks] = useState('')
-  useEffect(()=>{const id=getQuery().get('report');if(id){const found=data.reports.find(r=>r.id===id);if(found)setViewReport(found)}},[data.reports])
+  useEffect(()=>{const q=getQuery();if(q.get('tab')==='generate'){setGenerateOpen(true);setTab('reports')}if(q.get('report')){const found=data.reports.find(r=>r.id===q.get('report'));if(found)setViewReport(found)}},[route,data.reports])
+  const closeGenerate=()=>{setGenerateOpen(false);setCorrigendum(null);if(getQuery().get('tab')==='generate')navigate('/reports')}
+  const closeReport=()=>{setViewReport(null);setPreviewId(null);if(getQuery().has('report'))navigate('/reports')}
+  const activeTab=tab==='templates'?'templates':'reports'
+  const templateManage=can('report.template')&&(currentUser.appointmentMode!=='Reviewed'||currentUser.appointment?.scopeKind==='state')
+  const may=(r,action)=>canAccess(currentUser,action,r,data)
+  const available=r=>reportTransitions(r,{create:may(r,'report.create'),approve:may(r,'report.approve'),issue:may(r,'audit.finalise')}).filter(next=>next!=='Final'||(r.approvedById?r.approvedById!==currentUser.id:r.approvedBy!==currentUser.name))
+  const beginRevision=r=>setRevision({id:r.id,title:r.title,summary:r.summary||'',templateId:r.templateId,version:r.version||1,revision:r.revision||0,inspection:r.inspection,responseDays:r.responseDays,reason:''})
 
   const caoIds = data.users.filter((u) => u.role === 'cao').map((u) => u.id)
   const directorIds = data.users.filter((u) => u.role === 'director').map((u) => u.id)
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
-  const visibleReports = data.reports.filter(r => reportStatus === 'all' || r.status === reportStatus)
+  const visibleReports = data.reports.filter(r => (reportStatus === 'all' || r.status === reportStatus)&&(reportDept==='all'||r.departmentId===reportDept)&&(reportKind==='all'||(reportKind==='official'?r.officialInspection:!r.officialInspection)))
 
   const generate=async form=>{
+    if(generating)return
+    setGenerating(true)
     const id=uid('r')
     try{
       const rec=await guardedRecord('reports',id,['audits','templates','reports'],(old,rows,write,actor)=>{
@@ -52,13 +65,14 @@ export default function Reports() {
         const audit=rows.audits.find(a=>a.id===form.auditId),tpl=rows.templates.find(t=>t.id===form.templateId)
         if(!audit||!tpl)throw Error('Audit or report template no longer exists.')
         const now=new Date().toISOString(),official=!!(audit.annualPlanId||audit.assignmentOrder||form.officialInspection||form.corrigendumOf)
-        if(official&&(!['Completed','Closed'].includes(audit.status)||!audit.unitId))throw Error('Official report requires completed fieldwork and a registered office.')
+        const blocker=reportDraftBlocker(audit,official,form.corrigendumOf,rows.reports);if(blocker)throw Error(blocker)
+        if(official&&(!Number.isInteger(Number(form.responseDays))||Number(form.responseDays)<1||Number(form.responseDays)>365))throw Error('Enter an approved response period of 1–365 days.')
         if(form.corrigendumOf&&!rows.reports.some(r=>r.id===form.corrigendumOf&&r.auditId===audit.id&&r.status==='Final'&&r.officialInspection))throw Error('Original inspection report not found.')
         const extra=official?{officialInspection:true,inspection:inspectionContent(form.inspection,audit),responseDays:Number(form.responseDays),corrigendumOf:form.corrigendumOf||null}:{}
         return {...extra,id,title:String(form.title||'').trim()||tpl.type+' Report · '+audit.code,templateId:tpl.id,templateName:tpl.name,audience:official||tpl.audience==='auditee'?'auditee':'internal',auditId:audit.id,departmentId:audit.departmentId,status:'Draft',generatedBy:actor.id,generatedByName:actor.name,generatedAt:now,approvedBy:null,approvedAt:null,version:1,revision:1,summary:form.summary||'',history:[{action:'Draft generated',by:actor.name,userId:actor.id,date:now,notes:''}]}
       },{actions:['report.create'],logAction:'Generated report',logDetail:form.title})
-      setGenerateOpen(false);setViewReport(rec);toast('Report generated as draft')
-    }catch(e){toast(e.message,'error')}
+      closeGenerate();setViewReport(rec);setTab('reports');setReportStatus('all');setReportDept('all');setReportKind('all');toast('Report generated as draft')
+    }catch(e){toast(e.message,'error')}finally{setGenerating(false)}
   }
   const saveTemplate=async form=>{
     const id=form.id||uid('tpl'),exists=!!form.id
@@ -96,7 +110,7 @@ export default function Reports() {
   const exportDoc = (r) => {try{downloadReportDocx(r.title,reportBody(r))}catch(error){toast(error.message,'error')}}
 
   const exportExcel = r => {try{downloadReportWorkbook(r,data,currentUser)}catch(error){toast(error.message,'error')}}
-  const saveRevision=async()=>{if(revisionBusy)return;setRevisionBusy(true);try{const updated=await guardedRecord('reports',revision.id,['users','rolePermissions'],(old,rows)=>{const actor=requireAction(rows,currentUser.id,'report.create');if(!old)throw new Error('Report not found.');assertScope(actor,old,rows);assertAuditParent(rows,old);const revised=reviseReport(old,revision,actor);if(old.officialInspection){revised.inspection=inspectionContent(revision.inspection,rows.audits.find(a=>a.id===old.auditId));revised.responseDays=Number(revision.responseDays)}return {...revised,revision:(old.revision||0)+1}},{logAction:'Revised report draft',logDetail:revision.title});setRevision(null);setViewReport(updated);toast('Draft revised')}catch(e){toast(e.message,'error')}finally{setRevisionBusy(false)}}
+  const saveRevision=async()=>{if(revisionBusy)return;setRevisionBusy(true);try{const updated=await guardedRecord('reports',revision.id,['users','rolePermissions','templates'],(old,rows)=>{const actor=requireAction(rows,currentUser.id,'report.create');if(!old)throw new Error('Report not found.');assertScope(actor,old,rows);assertAuditParent(rows,old);const revised=reviseReport(old,revision,actor);const tpl=rows.templates.find(t=>t.id===revision.templateId);if(!tpl)throw Error('Select an existing report template.');if(old.officialInspection){revised.inspection=inspectionContent(revision.inspection,rows.audits.find(a=>a.id===old.auditId));revised.responseDays=Number(revision.responseDays);if(!Number.isInteger(revised.responseDays)||revised.responseDays<1||revised.responseDays>365)throw Error('Enter an approved response period of 1–365 days.')}return {...revised,templateId:tpl.id,templateName:tpl.name,audience:old.officialInspection||tpl.audience==='auditee'?'auditee':'internal',revision:(old.revision||0)+1}},{logAction:'Revised report draft',logDetail:revision.title,logRemarks:revision.reason});setRevision(null);setViewReport(updated);toast('Draft revised')}catch(e){toast(e.message,'error')}finally{setRevisionBusy(false)}}
 
   const tabs = [
     { key: 'reports', label: 'Reports', count: data.reports.length },
@@ -110,12 +124,12 @@ export default function Reports() {
         sub="Prepare a draft, send it for independent review, approve and issue the final report"
         actions={can('report.create') ? <button className="btn btn-primary" onClick={() => {setCorrigendum(null);setGenerateOpen(true)}}>+ Generate Report</button> : null}
       />
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <Tabs tabs={tabs} active={activeTab} onChange={setTab} />
 
-      {tab === 'reports' && (
+      {activeTab === 'reports' && (
         <div>
           <div className="grid grid-5 mb-3">
-            <StatCard label="All Reports" value={data.reports.length} strip="#8b53ac" foot="in the registry" onClick={() => setReportStatus('all')} />
+            <StatCard label="All Reports" value={data.reports.length} strip="#8b53ac" foot="in the registry" onClick={() => {setReportStatus('all');setReportDept('all');setReportKind('all')}} />
             <StatCard label="Drafts" value={data.reports.filter((r) => r.status === 'Draft').length} strip="#8d7f9a" foot="being prepared" onClick={() => setReportStatus('Draft')} />
             <StatCard label="In Review" value={data.reports.filter((r) => r.status === 'In Review').length} strip="#d97706" foot="awaiting review" onClick={() => setReportStatus('In Review')} />
             <StatCard label="Approved" value={data.reports.filter((r) => r.status === 'Approved').length} strip="#0488fb" foot="ready for issue" onClick={() => setReportStatus('Approved')} />
@@ -150,17 +164,18 @@ export default function Reports() {
                         { label: 'Excel (.xlsx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportExcel(r) }
                       ]}
                     />
-                    {can('report.create') && r.status === 'Draft' && <button className="btn-icon" title="Send for review" onClick={() => { setStatusChange({ report: r, newStatus: 'In Review' }); setRemarks('') }}>➤</button>}
-                    {can('report.approve') && r.status === 'In Review' && <button className="btn-icon" title="Approve" onClick={() => { setStatusChange({ report: r, newStatus: 'Approved' }); setRemarks('') }}>✓</button>}
-                    {can('audit.finalise') && r.status === 'Approved' && <button className="btn-icon" title="Mark final" onClick={() => { setStatusChange({ report: r, newStatus: 'Final' }); setRemarks('') }}>✓</button>}
-                    {can('report.create') && ['Draft','In Review'].includes(r.status) && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(r)}>🗑</button>}
+                    {may(r,'report.create') && r.status === 'Draft' && <button className="btn-icon" title="Edit / revise draft" aria-label="Edit / revise draft" onClick={()=>beginRevision(r)}>✎</button>}
+                    {available(r).includes('In Review') && <button className="btn-icon" title="Send for review" onClick={() => { setStatusChange({ report: r, newStatus: 'In Review' }); setRemarks('') }}>➤</button>}
+                    {available(r).includes('Approved') && <button className="btn-icon" title="Approve" onClick={() => { setStatusChange({ report: r, newStatus: 'Approved' }); setRemarks('') }}>✓</button>}
+                    {available(r).includes('Final') && <button className="btn-icon" title="Mark final" onClick={() => { setStatusChange({ report: r, newStatus: 'Final' }); setRemarks('') }}>✓</button>}
+                    {may(r,'report.create') && ['Draft','In Review'].includes(r.status) && <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(r)}>🗑</button>}
                   </div>
                 )
               }
             ]}
             searchKeys={['title', 'templateName', 'status', 'generatedByName', (r) => deptName(r.departmentId)]}
             searchPlaceholder="Search reports…"
-            filters={[{value:reportStatus,onChange:setReportStatus,options:[{value:'all',label:'All statuses'},...STATUS_FLOW.map(value=>({value,label:value}))]}]}
+            filters={[{label:'Report status',value:reportStatus,onChange:setReportStatus,options:[{value:'all',label:'All statuses'},...STATUS_FLOW.map(value=>({value,label:value}))]},{label:'Report department',value:reportDept,onChange:setReportDept,options:[{value:'all',label:'All departments'},...data.departments.map(d=>({value:d.id,label:d.name}))]},{label:'Report kind',value:reportKind,onChange:setReportKind,options:[{value:'all',label:'All report kinds'},{value:'official',label:'Official inspection'},{value:'other',label:'Other reports'}]}]}
             rowClick={(r) => setViewReport(r)}
             csvName="reports"
             emptyTitle="No reports yet"
@@ -169,11 +184,11 @@ export default function Reports() {
         </div>
       )}
 
-      {tab === 'templates' && (
+      {activeTab === 'templates' && (
         <div>
           <div className="flex-between mb-2">
             {/* <div className="muted small">Templates define the sections and styling used when generating reports. <InfoTip text="Customise sections, accent colour, footer text and cover options. Changes apply to newly generated reports." /></div> */}
-            {can('report.template') && <button className="btn btn-primary" onClick={() => setEditTemplate({ new: true })}>+ New Template</button>}
+            {templateManage && <button className="btn btn-primary" onClick={() => setEditTemplate({ new: true })}>+ New Template</button>}
           </div>
           <div className="grid grid-3">
             {data.templates.map((t) => (
@@ -192,8 +207,8 @@ export default function Reports() {
                   <div className="flex-between">
                     <span className="muted tiny">{t.showCover ? 'Cover page' : 'No cover'} · {t.showTOC ? 'with contents' : 'no contents'}</span>
                     <span className="flex" style={{ gap: 5 }}>
-                      <button className="btn btn-secondary btn-sm" onClick={(e) => { e.stopPropagation(); setEditTemplate(t) }}>✎ Edit</button>
-                      {can('report.template') && (
+                      <button className="btn btn-secondary btn-sm" onClick={e=>{e.stopPropagation();setViewTemplate(t)}}>View</button>{templateManage&&<button className="btn btn-secondary btn-sm" onClick={(e) => { e.stopPropagation(); setEditTemplate(t) }}>✎ Edit</button>}
+                      {templateManage && (
                         <button className="btn btn-danger btn-sm" onClick={(e) => { e.stopPropagation(); setConfirmDel({ ...t, isTemplate: true }) }}>Delete</button>
                       )}
                     </span>
@@ -208,15 +223,15 @@ export default function Reports() {
       {/* generate modal */}
       {generateOpen && can('report.create') && (
         <GenerateModal
-          data={data} original={corrigendum} initialAuditId={getQuery().get('audit')} onClose={() => setGenerateOpen(false)} onSave={generate}
+          data={data} original={corrigendum} initialAuditId={getQuery().get('audit')} onClose={closeGenerate} onSave={generate} busy={generating}
         />
       )}
 
       {/* view report */}
-      <Modal open={!!viewReport} onClose={() => setViewReport(null)} title={viewReport ? viewReport.title : ''} sub={viewReport ? `${viewReport.templateName} · v${viewReport.version} · ${viewReport.status}` : ''} size="lg">
+      <Modal open={!!viewReport} onClose={closeReport} title={viewReport ? viewReport.title : ''} sub={viewReport ? `${viewReport.templateName} · v${viewReport.version} · ${viewReport.status}` : ''} size="lg">
         {viewReport && (
           <div>
-            <div className="flex mb-2" style={{ gap: 8 }}>
+            <div className="report-stage mb-3">{STATUS_FLOW.map((s,i)=><div key={s} className={"report-stage-step"+(s===viewReport.status?" current":i<STATUS_FLOW.indexOf(viewReport.status)?" done":"")}><span>{i+1}</span>{s==="Final"?"Issued":s}</div>)}</div><div className="flex mb-2" style={{ gap: 8 }}>
               <Badge kind={viewReport.status}>{viewReport.status}</Badge>
               <span className="tag">{viewReport.templateName}</span>
             </div>
@@ -229,7 +244,7 @@ export default function Reports() {
             {viewReport.status==='Final' && <p className="small muted">{viewReport.snapshot ? 'Issued by '+viewReport.issuedBy+' · '+fmtDateTime(viewReport.issuedAt)+' · frozen issue v'+viewReport.version : 'Legacy final: original issued contents were not retained. Downloads use current records.'}</p>}
             {viewReport.officialInspection&&<div className="card card-pad mb-2"><h4>Inspection report</h4>{inspectionFields.map(k=><p className="small" key={k}><b>{k}:</b> {viewReport.inspection?.[k]}</p>)}{viewReport.corrigendumOf&&<p className="small">Corrigendum to {data.reports.find(r=>r.id===viewReport.corrigendumOf)?.title||viewReport.corrigendumOf}</p>}{viewReport.dispatch&&<><p>Dispatch {viewReport.dispatch.number} · {fmtDate(viewReport.dispatch.date)} · reply by {viewReport.dispatch.responseDue}</p>{currentUser.role==='coordinator'&&['read','received'].map(kind=><button key={kind} className="btn btn-secondary btn-sm" onClick={async()=>{try{const updated=await guardedRecord('reports',viewReport.id,['audits','departments'],(old,rows,write,actor)=>acknowledgeInspection(old,actor,rows,kind),{logAction:'Inspection '+kind,logDetail:viewReport.title});setViewReport(updated);toast('Acknowledgment saved')}catch(e){toast(e.message,'error')}}}>{kind==='read'?'Mark read':'Acknowledge receipt'}</button>)}<p className="small">Receipts: {viewReport.dispatch.receipts.filter(r=>r.receivedAt).length}/{viewReport.dispatch.recipientIds.length}</p></>}{viewReport.status==='Final'&&can('report.create')&&<button className="btn btn-secondary btn-sm" onClick={()=>{setCorrigendum(viewReport);setViewReport(null);setGenerateOpen(true)}}>Prepare corrigendum</button>}</div>}
             {viewReport.status==='Final'&&<ReportSignature key={viewReport.id} report={data.reports.find(r=>r.id===viewReport.id)||viewReport} currentUser={currentUser} can={can} guardedRecord={guardedRecord} onSaved={setViewReport} toast={toast}/>}
-            <SectionTitle>Workflow History</SectionTitle>
+            <div className="card card-pad mb-3"><div className="flex-between wrap"><div><b>Report content</b><p className="small muted mb-0">{viewReport.status==="Final"&&viewReport.snapshot?"Frozen issued version":"Current draft / review copy"}</p></div><button className="btn btn-secondary" onClick={()=>setPreviewId(previewId===viewReport.id?null:viewReport.id)}>{previewId===viewReport.id?"Hide preview":"Preview report"}</button></div>{previewId===viewReport.id&&<iframe title="Report content preview" sandbox="" className="report-preview-frame" srcDoc={'<!doctype html><html><head><meta charset="utf-8"><style>body{font:13px Arial;color:#222;padding:20px;line-height:1.5}h1{font-size:21px}h2{font-size:16px}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}th{background:#f1edf5}p{overflow-wrap:anywhere}</style></head><body>'+reportBody(viewReport)+'</body></html>'}/>}</div><SectionTitle>Workflow History</SectionTitle>
             <div className="timeline">
               {reportViewHistory(viewReport,currentUser).map((h, i) => (
                 <div key={i} className="tl-item">
@@ -251,18 +266,18 @@ export default function Reports() {
                   { label: 'Excel (.xlsx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportExcel(viewReport) }
                 ]}
               />
-              {can('report.create')&&viewReport.status==='Draft'&&<button className="btn btn-secondary" onClick={()=>setRevision({id:viewReport.id,title:viewReport.title,summary:viewReport.summary||'',version:viewReport.version||1,inspection:viewReport.inspection,responseDays:viewReport.responseDays})}>Edit draft</button>}
-              {can('report.create') && viewReport.status === 'Draft' && <button className="btn btn-secondary" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'In Review' }); setRemarks('') }}>➤ Send for Review</button>}
-              {can('report.approve') && viewReport.status === 'In Review' && <button className="btn btn-secondary" onClick={()=>{setStatusChange({report:viewReport,newStatus:'Draft'});setRemarks('')}}>Return for Correction</button>}
-              {can('report.approve') && viewReport.status === 'In Review' && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Approved' }); setRemarks('') }}>✓ Approve</button>}
+              {may(viewReport,'report.create')&&viewReport.status==='Draft'&&<button className="btn btn-secondary" onClick={()=>beginRevision(viewReport)}>Edit / revise draft</button>}
+              {available(viewReport).includes('In Review') && <button className="btn btn-secondary" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'In Review' }); setRemarks('') }}>➤ Send for Review</button>}
+              {available(viewReport).includes('Draft') && viewReport.status === 'In Review' && <button className="btn btn-secondary" onClick={()=>{setStatusChange({report:viewReport,newStatus:'Draft'});setRemarks('')}}>Return for Correction</button>}
+              {available(viewReport).includes('Approved') && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Approved' }); setRemarks('') }}>✓ Approve</button>}
               {viewReport.officialInspection&&can('report.approve')&&viewReport.status==='Approved'&&<button className="btn btn-secondary" onClick={()=>{setStatusChange({report:viewReport,newStatus:'Draft'});setRemarks('')}}>Return approved report for correction</button>}
-              {can('audit.finalise') && viewReport.status === 'Approved' && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Final' }); setRemarks('') }}>✓ Mark Final & Issue</button>}
+              {available(viewReport).includes('Final') && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Final' }); setRemarks('') }}>✓ Mark Final & Issue</button>}
             </div>
           </div>
         )}
       </Modal>
 
-      {revision&&<Modal open title="Revise draft report" onClose={()=>!revisionBusy&&setRevision(null)} footer={<><button className="btn btn-secondary" disabled={revisionBusy} onClick={()=>setRevision(null)}>Cancel</button><button className="btn btn-primary" disabled={revisionBusy||!revision.title.trim()} onClick={saveRevision}>Save revision</button></>}><div className="field"><label htmlFor="revision-title">Title</label><input id="revision-title" className="input" value={revision.title} onChange={e=>setRevision(v=>({...v,title:e.target.value}))}/></div><div className="field"><label htmlFor="revision-summary">Summary / corrections</label><textarea id="revision-summary" className="textarea" rows={6} value={revision.summary} onChange={e=>setRevision(v=>({...v,summary:e.target.value}))}/></div>{revision.inspection&&<InspectionFields f={revision} set={(k,v)=>setRevision(o=>({...o,[k]:v}))}/>}</Modal>}
+      {revision&&<Modal open size="lg" title="Revise draft report" onClose={()=>!revisionBusy&&setRevision(null)} footer={<><button className="btn btn-secondary" disabled={revisionBusy} onClick={()=>setRevision(null)}>Cancel</button><button className="btn btn-primary" disabled={revisionBusy||!revision.title.trim()} onClick={saveRevision}>Save revision</button></>}><div className="field"><label htmlFor="revision-title">Title</label><input id="revision-title" className="input" value={revision.title} onChange={e=>setRevision(v=>({...v,title:e.target.value}))}/></div><div className="field"><label htmlFor="revision-summary">Summary / corrections</label><textarea id="revision-summary" className="textarea" rows={6} value={revision.summary} onChange={e=>setRevision(v=>({...v,summary:e.target.value}))}/></div><div className="field"><label htmlFor="revision-template">Template</label><select id="revision-template" className="select" value={revision.templateId} onChange={e=>setRevision(v=>({...v,templateId:e.target.value}))}>{data.templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div><div className="field"><label htmlFor="revision-reason">Revision remarks (optional)</label><textarea id="revision-reason" className="textarea" rows={2} value={revision.reason} onChange={e=>setRevision(v=>({...v,reason:e.target.value}))}/></div>{revision.inspection&&<InspectionFields f={revision} set={(k,v)=>setRevision(o=>({...o,[k]:v}))}/>}</Modal>}
 
       {/* status change */}
       <Modal
@@ -287,7 +302,7 @@ export default function Reports() {
         <TemplatePreviewModal
           template={viewTemplate}
           onClose={() => setViewTemplate(null)}
-          onEdit={() => { setViewTemplate(null); setEditTemplate(viewTemplate) }}
+          onEdit={templateManage?()=>{setViewTemplate(null);setEditTemplate(viewTemplate)}:null}
         />
       )}
 
@@ -329,7 +344,7 @@ export default function Reports() {
 
 
 function InspectionFields({f,set}){return <div className="form-grid">{inspectionFields.map(k=><div className="field span-all" key={k}><label>{k==='officeDDO'?'Office / DDO':k==='previousObjections'?'Previous audit objections / compliance (optional)':k[0].toUpperCase()+k.slice(1)}</label><textarea className="textarea" rows={2} value={f.inspection?.[k]||''} onChange={e=>set('inspection',{...(f.inspection||{}),[k]:e.target.value})}/></div>)}<div className="field"><label>Approved response period (days)</label><input className="input" type="number" min="1" max="365" value={f.responseDays||''} onChange={e=>set('responseDays',e.target.value)}/></div></div>}
-function GenerateModal({ data, onClose, onSave,original,initialAuditId }) {
+function GenerateModal({ data, onClose, onSave,original,initialAuditId,busy }) {
   const [f, setF] = useState(() => ({
     auditId: original?.auditId||data.audits.find(a=>a.id===initialAuditId)?.id||(data.audits[0] || {}).id || '',
     templateId: original?.templateId||(data.templates[0] || {}).id || '',
@@ -339,19 +354,22 @@ function GenerateModal({ data, onClose, onSave,original,initialAuditId }) {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const audit = data.audits.find((a) => a.id === f.auditId)
   const tpl = data.templates.find((t) => t.id === f.templateId)
+  const official=!!(f.officialInspection||audit?.annualPlanId||audit?.assignmentOrder)
+  const blocker=reportDraftBlocker(audit,official,f.corrigendumOf,data.reports)
+  const invalidInspection=official&&(inspectionFields.slice(0,6).some(k=>!String(f.inspection?.[k]||'').trim())||!Number.isInteger(Number(f.responseDays))||Number(f.responseDays)<1||Number(f.responseDays)>365)
   return (
     <Modal
-      open onClose={onClose} title={original ? 'Prepare report corrigendum' : 'Generate audit report'} sub="Choose the audit and template. Generation creates a draft that must pass the review and issue steps."
-      size="md"
+      open onClose={onClose} title={original ? 'Prepare report corrigendum' : 'Generate Report'} sub="Choose the audit and template. Generation creates a draft that must pass the review and issue steps."
+      size="lg"
       footer={
         <>
-          <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={!f.auditId || !f.templateId} onClick={() => onSave(f)}>Generate Draft</button>
+          <button className="btn btn-secondary" disabled={busy} onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy||!!blocker||!tpl||invalidInspection} onClick={() => onSave(f)}>Generate Draft</button>
         </>
       }
     >
       <div className="callout mb-3"><b>Report workflow</b><div className="small mt-1">1. Generate draft → 2. Independent review → 3. Approval → 4. Final issue</div>{(f.officialInspection||audit?.annualPlanId||audit?.assignmentOrder)&&<div className="small mt-1">Official inspection reports require completed fieldwork and a registered office. Final issue freezes the approved report and records dispatch.</div>}</div>
-      <div className="form-grid">
+      {blocker&&<div className="callout mb-3" role="status">{blocker}</div>}{!data.templates.length&&<p className="small muted">No report templates are available. Ask an authorized template manager to add one in Templates.</p>}<div className="form-grid">
         <div className="field span-all">
           <label>Audit <span className="req">*</span></label>
           <select disabled={!!original} className="select" value={f.auditId} onChange={(e) => set('auditId', e.target.value)}>
@@ -374,7 +392,7 @@ function GenerateModal({ data, onClose, onSave,original,initialAuditId }) {
           <textarea className="textarea" value={f.summary} onChange={(e) => set('summary', e.target.value)} placeholder="One-paragraph summary shown in the registry…" />
         </div>
         <label className="checkbox-row span-all"><input type="checkbox" checked={!!(f.officialInspection||audit?.annualPlanId||audit?.assignmentOrder)} disabled={!!(original||audit?.annualPlanId||audit?.assignmentOrder)} onChange={e=>set('officialInspection',e.target.checked)}/> Official inspection report</label>
-      </div>{(f.officialInspection||audit?.annualPlanId||audit?.assignmentOrder)&&<InspectionFields f={f} set={set}/>}
+      </div>{official&&<><SectionTitle>Official inspection content</SectionTitle><p className="small muted">Complete authority, period, office, methodology, scope, limitations and approved response days before generating.</p><InspectionFields f={f} set={set}/></>}
     </Modal>
   )
 }
@@ -385,7 +403,7 @@ function TemplatePreviewModal({ template, onClose, onEdit }) {
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Close</button>
-          <button className="btn btn-primary" onClick={onEdit}>✎ Edit template</button>
+          {onEdit&&<button className="btn btn-primary" onClick={onEdit}>✎ Edit template</button>}
         </>
       }>
       <div style={{ height: 4, background: template.accent || '#8b53ac', borderRadius: 4, marginBottom: 12 }} />
