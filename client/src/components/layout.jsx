@@ -29,7 +29,7 @@ import { LogoutIcon } from '@solar-icons/react/linear/logout'
 import { ArrowLeftIcon } from '@solar-icons/react/linear/arrow-left'
 
 const NAV = [
-  { group: null, items: [{ key: 'dashboard', label: 'Dashboard', Icon: Widget5Icon, to: '/dashboard' }] },
+  { group: null, items: [{ key: 'dashboard', label: 'Dashboard', Icon: Widget5Icon, to: '/dashboard' }, { key: 'inbox', label: 'My Tasks', Icon: ClipboardListIcon, to: '/inbox' }] },
   {
     group: 'Auditing',
     items: [
@@ -42,7 +42,7 @@ const NAV = [
     ]
   },
   {
-    group: 'Insights',
+    group: 'Reporting & MIS',
     items: [
       { key: 'analytics', label: 'Analytics & Risk', Icon: ChartIcon, to: '/analytics' },
       { key: 'returns', label: 'Returns', Icon: DocumentTextIcon, to: '/returns' },
@@ -56,7 +56,6 @@ const NAV = [
       { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams' },
       { key: 'rules', label: 'Rule references', Icon: DocumentTextIcon, to: '/rules' },
       { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' },
-      { key: 'inbox', label: 'Work inbox', Icon: ClipboardListIcon, to: '/inbox' },
       { key: 'notices', label: 'Notices', Icon: BellIcon, to: '/notices' }
     ]
   },
@@ -76,14 +75,6 @@ const NAV = [
   }
 ]
 
-const PAGE_TITLES = {
-  '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/committees':'Committees', '/audits': 'Audits',
-  '/findings': 'Findings Registry', '/objections': 'Audit Objection Register', '/compliance': 'Compliance Tracking',
-  '/rules': 'Rule references', '/inbox': 'Work inbox', '/returns': 'Monthly and quarterly returns', '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
-  '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages', '/notices': 'Notices',
-  '/users': 'Users & Roles', '/activity': 'Activity Log', '/settings': 'Settings',
-  '/profile': 'My Profile', '/guide': 'Project Guide'
-}
 
 export function AppLayout({ children }) {
   const { currentUser, data, unreadCount, unreadThreads, markNotificationRead, markAllNotificationsRead, toasts } = useData()
@@ -101,7 +92,7 @@ export function AppLayout({ children }) {
   const searchRef = useClickOutside(() => setSearchFocus(false))
   const { canBack, target } = useNavHistory()
 
-  const activeModule = useMemo(() => '/' + path.split('/')[1], [path])
+  const activeModule = useMemo(() => '/' + path.split('?')[0].split('/')[1], [path])
 
   const myNotifications = useMemo(
     () =>
@@ -130,7 +121,7 @@ export function AppLayout({ children }) {
     data.departments.filter((d) => d.name.toLowerCase().includes(q)).slice(0, 3)
       .forEach((d) => out.push({ type: 'Department', label: d.name, to: `/department/${d.id}` }))
     data.findings.filter((f) => f.title.toLowerCase().includes(q)).slice(0, 3)
-      .forEach((f) => out.push({ type: 'Finding', label: f.title, to: '/findings' }))
+      .forEach((f) => out.push({ type: 'Finding', label: f.title, to: '/findings?finding='+encodeURIComponent(f.id) }))
     data.teams.filter((t) => t.name.toLowerCase().includes(q)).slice(0, 2)
       .forEach((t) => out.push({ type: 'Team', label: t.name, to: '/teams' }))
     data.users.filter((u) => u.name.toLowerCase().includes(q)).slice(0, 3)
@@ -151,8 +142,8 @@ export function AppLayout({ children }) {
   const crumb = path.startsWith('/audit/')
     ? 'Audits / Audit Detail'
     : path.startsWith('/department/')
-      ? 'Departments / Department Profile'
-      : PAGE_TITLES[activeModule] || 'Audit Management'
+      ? 'Departments & Offices / Department Profile'
+      : routeTitle(activeModule) || 'Audit Management'
 
   return (
     <div className="app-shell">
@@ -178,7 +169,7 @@ export function AppLayout({ children }) {
                   return (
                     <Link key={it.key} to={it.to} className={`nav-item ${isActive ? 'active' : ''}`}>
                       <span className="ico"><Icon size={18} /></span>
-                      <span>{it.key === 'compliance' && !canModule(currentUser, 'compliance') ? 'Communication Log' : it.label}</span>
+                      <span>{it.key === 'compliance' && !canModule(currentUser, 'compliance') ? 'Communication Log' : routeTitle(it.to)}</span>
                       {count > 0 && <span className="count">{count}</span>}
                     </Link>
                   )

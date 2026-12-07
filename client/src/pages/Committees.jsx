@@ -30,7 +30,7 @@ export default function Committees(){
  return next
  },{logAction:'Scheduled committee meeting',refreshStores:['notifications']})},()=>setMeeting(null))
  const disclose=()=>run(()=>guardedRecord('committeeMeetings',conflict.id,stores,(old,rows,write,actor)=>discloseCommitteeConflict(old,rows.committees.find(c=>c.id===old?.committeeId),conflict,rows,actor),{logAction:'Disclosed committee conflict'}),()=>setConflict(null))
- return <div><PageHead title="Committees" sub="Documented constitution, named appointments and meeting calendar. Local prototype only." actions={can('committee.constitute')&&<button className="btn btn-primary" onClick={()=>setForm(initial())}>+ Register committee</button>}/>
+ return <div><PageHead title="Audit Committees" sub="Documented constitution, named appointments and meeting calendar. Local prototype only." actions={can('committee.constitute')&&<button className="btn btn-primary" onClick={()=>setForm(initial())}>+ Register committee</button>}/>
  <p className="small muted">Committee participation requires an explicit role permission, a current reviewed appointment and named membership. A missing quorum, recusal or voting policy prevents binding decisions. Invitations are local to this browser workspace.</p>
  {!data.committees.length&&<Empty title="No committees available" sub="No constitution is registered or your current appointment is not a named member."/>}
  {data.committees.map(c=>{const member=currentCommitteeMember(c,currentUser,data);return <section key={c.id} className="card card-pad mb-3"><div className="flex-between"><h3>{c.name}</h3><Badge kind={committeePolicyReady(c)?'success':'warning'}>{committeePolicyReady(c)?'Policy recorded':'Decision policy pending'}</Badge></div>

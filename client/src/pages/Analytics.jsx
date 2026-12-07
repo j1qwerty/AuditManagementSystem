@@ -120,7 +120,7 @@ export default function Analytics() {
   return (
     <div>
       <PageHead
-        title="Analytics & Risk"
+        title="Analytics & MIS"
         // sub="Portfolio analytics, department risk scoring and payment anomaly screening"
         actions={<>
           {can('risk.recalculate') && <button className="btn btn-secondary" onClick={async () => { await logActivity('Reviewed advisory risk indicators', 'System', 'risk', 'Illustrative indicators only; no approved risk version was changed'); toast('Advisory risk indicators refreshed') }}>↻ Refresh advisory risk</button>}

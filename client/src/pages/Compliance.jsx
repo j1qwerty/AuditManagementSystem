@@ -101,7 +101,7 @@ export default function Compliance() {
   return (
     <div>
       <PageHead
-        title={hasCompliance ? "Compliance Tracking" : "Communication Log"}
+        title={hasCompliance ? "Compliance & Follow-up" : "Communication Log"}
         sub={hasCompliance
           ? 'Time-bound follow-up on audit observations — reminders, escalation and resolution with recorded remarks'
           : 'Reminders and escalations that concern you or your audits'}

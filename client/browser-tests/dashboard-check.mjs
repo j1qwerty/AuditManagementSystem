@@ -51,7 +51,7 @@ try{
   }
  }
  await page.setViewportSize({width:1440,height:900})
- await inbox.click();await page.getByRole('heading',{name:'Work inbox',exact:true}).waitFor()
+ await inbox.click();await page.getByRole('heading',{name:'My Tasks',exact:true}).waitFor()
  await page.goto(url+'/#/analytics')
  await page.locator('.official-metrics').waitFor()
  assert.equal(await page.getByLabel('Metrics Department',{exact:true}).isVisible(),true)

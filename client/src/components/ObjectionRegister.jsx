@@ -31,7 +31,7 @@ export default function ObjectionRegister(){
  const filter=(key,label,opts)=><label key={key} className="field">{label}<select className="select" value={filters[key]||''} onChange={e=>{if(key==='department')setFilters(f=>({...f,department:e.target.value,office:''}));else set(key,e.target.value);setGroup(null)}}><option value="">All</option>{opts.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
  const columns=order.map(key=>({key,label:labels[key],num:true}))
  return <div>
-  <PageHead title="Audit Objection Register" sub="Dated official para movements and outstanding objections within your permitted scope" actions={<button className="btn btn-secondary" onClick={()=>navigate('/findings')}>Findings Registry</button>}/>
+  <PageHead title="Audit Objection Register" sub="Dated official para movements and outstanding objections within your permitted scope" actions={<button className="btn btn-secondary" onClick={()=>navigate('/findings')}>Findings & Objections</button>}/>
   <div className="card card-pad mb-3"><SectionTitle>Register filters</SectionTitle><div className="form-grid">
    <label className="field">Period start<input className="input" aria-label="Objection period start" type="date" value={from} onChange={e=>{setFrom(e.target.value);setGroup(null)}}/></label>
    <label className="field">As of<input className="input" aria-label="Objection period end" type="date" value={to} onChange={e=>{setTo(e.target.value);setGroup(null)}}/></label>

@@ -169,12 +169,29 @@ export function useNavHistory() {
 
 // Human title for any route (used by the topbar back button tooltip).
 const ROUTE_TITLES = {
-  '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/committees':'Committees', '/audits': 'Audits',
-  '/rules': 'Rule references', '/inbox': 'Work inbox', '/returns': 'Returns', '/findings': 'Findings Registry', '/objections': 'Audit Objection Register', '/compliance': 'Compliance Tracking',
-  '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
-  '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages', '/notices': 'Notices',
-  '/users': 'Users & Roles', '/activity': 'Activity Log', '/settings': 'Settings',
-  '/profile': 'My Profile', '/guide': 'Project Guide', '/login': 'Sign In'
+  "/dashboard": "Dashboard",
+  "/planning": "Audit Planning",
+  "/committees": "Audit Committees",
+  "/audits": "Audits",
+  "/findings": "Findings & Objections",
+  "/objections": "Audit Objection Register",
+  "/compliance": "Compliance & Follow-up",
+  "/rules": "Rules & Government Orders",
+  "/inbox": "My Tasks",
+  "/returns": "Periodic Returns",
+  "/analytics": "Analytics & MIS",
+  "/reports": "Audit Reports",
+  "/departments": "Departments & Offices",
+  "/teams": "Audit Teams",
+  "/documents": "Document Repository",
+  "/messages": "Messages",
+  "/notices": "Notices & Circulars",
+  "/users": "Users & Roles",
+  "/activity": "Activity Log",
+  "/settings": "Settings",
+  "/profile": "My Profile",
+  "/guide": "Project Guide",
+  "/login": "Sign In"
 }
 export function routeTitle(path) {
   if (!path) return ''

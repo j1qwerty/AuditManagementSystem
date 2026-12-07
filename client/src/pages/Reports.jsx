@@ -104,7 +104,7 @@ export default function Reports() {
   return (
     <div>
       <PageHead
-        title="Reports"
+        title="Audit Reports"
         sub="Generate, review and issue audit reports from customisable templates"
         actions={can('report.create') ? <button className="btn btn-primary" onClick={() => {setCorrigendum(null);setGenerateOpen(true)}}>+ Generate Report</button> : null}
       />

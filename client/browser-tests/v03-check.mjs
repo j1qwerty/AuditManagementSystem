@@ -40,7 +40,7 @@ try{
  })
  const login=async key=>{const p=await open();await p.locator('input[type=email]').fill('v03-'+key+'@demo.invalid');await p.locator('input[type=password]').fill(users[0].password);await button(p,'Sign in').click();await p.waitForURL('**/#/dashboard');await p.getByText('Signed in successfully',{exact:true}).waitFor();return p}
  const lead=await login('lead'),cao=await login('cao'),chair=await login('chair'),ddo=await login('ddo'),outsider=await login('other-office'),director=await login('director')
- await route(lead,'/inbox');await lead.getByRole('heading',{name:'Work inbox',exact:true}).waitFor()
+ await route(lead,'/inbox');await lead.getByRole('heading',{name:'My Tasks',exact:true}).waitFor()
  await route(outsider,'/audit/synthetic-v03-issued');await outsider.getByText('Audit not found',{exact:true}).waitFor()
  // F06 reviewed source registration, independent approval, superseding version and denial.
  await route(cao,'/rules')

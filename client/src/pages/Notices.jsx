@@ -32,7 +32,7 @@ export default function Notices({noticeId}){
     catch(e){toast(e.message,'error')}finally{setBusy(false)}
   }
   return <div>
-    <PageHead title="Notices" sub="Official announcements and broadcast messages" actions={allowed&&<button className="btn btn-primary" onClick={()=>setCompose(true)}><BellIcon size={16}/> New notice</button>}/>
+    <PageHead title="Notices & Circulars" sub="Official announcements and broadcast messages" actions={allowed&&<button className="btn btn-primary" onClick={()=>setCompose(true)}><BellIcon size={16}/> New notice</button>}/>
     <Tabs tabs={[{key:'all',label:'All notices',count:lists.all.length},{key:'received',label:'Received',count:unread},...(allowed?[{key:'sent',label:'Sent',count:lists.sent.length},{key:'scheduled',label:'Scheduled',count:lists.scheduled.length},{key:'cancelled',label:'Cancelled',count:lists.cancelled.length}]:[])]} active={effectiveTab} onChange={setTab}/>
     <div className="flex wrap mb-3" style={{gap:8}}><input className="input" style={{maxWidth:320}} aria-label="Search notices" placeholder="Search notices…" value={q} onChange={e=>setQ(e.target.value)}/><select className="select" style={{width:'auto'}} aria-label="Priority" value={priority} onChange={e=>setPriority(e.target.value)}><option value="all">All priorities</option>{NOTICE_PRIORITIES.map(p=><option key={p}>{p}</option>)}</select></div>
     {!rows.length&&<Empty title="No notices" sub="Notices in this section will appear here."/>}

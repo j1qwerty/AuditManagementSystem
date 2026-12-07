@@ -61,7 +61,7 @@ export default function Teams() {
   return (
     <div>
       <PageHead
-        title="Teams"
+        title="Audit Teams"
         sub={`${data.teams.length} audit teams · reusable units that can be assigned to audits from the planning calendar`}
         actions={can('team.manage') ? <button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Create Team</button> : null}
       />

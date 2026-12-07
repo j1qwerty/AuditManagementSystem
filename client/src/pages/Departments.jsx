@@ -52,7 +52,7 @@ export default function Departments() {
   return (
     <div>
       <PageHead
-        title="Departments"
+        title="Departments & Offices"
         sub={`${data.departments.length} departments in the audit universe`}
         actions={<><button className="btn btn-secondary" onClick={()=>setShowOffices(v=>!v)}>{showOffices?'Department list':'Office directory'}</button>{can('department.manage')&&!showOffices&&<button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add Department</button>}</>}
       />
