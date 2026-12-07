@@ -974,3 +974,26 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .return-mini b{font-size:15px;overflow-wrap:anywhere}
 .return-snapshot .table-wrap{margin-bottom:14px}
 @media(max-width:700px){.return-mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Messages: deliberate thread selection, compact register and contained chat scrolling. */
+.messages-workspace{grid-template-columns:minmax(270px,330px) minmax(0,1fr);height:clamp(460px,calc(100dvh - 305px),850px);min-height:0;gap:14px}
+.messages-workspace .convo-list,.messages-workspace .chat-panel{min-width:0;min-height:0}
+.message-list-title{display:flex;justify-content:space-between;align-items:center;padding:13px 14px 0}
+.messages-workspace .convo-list .tabs{flex-wrap:wrap;gap:2px;margin:0;padding:0 8px}
+.messages-workspace .convo-list .tab{padding:8px 7px;font-size:11px}
+.messages-workspace .convo-item{width:100%;text-align:left;border:0;border-bottom:1px solid var(--border);background:transparent;font:inherit;color:inherit;align-items:center}
+.messages-workspace .convo-item.active{background:var(--primary-soft)}
+.messages-workspace .convo-item.unread .ci-name{color:var(--text);font-weight:800}
+.message-unread-dot{width:8px;height:8px;border-radius:50%;background:var(--petal-500);flex:none}
+.messages-workspace .chat-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+.message-item{display:flex;flex-direction:column;min-width:0}
+.message-day{display:flex;align-items:center;gap:10px;margin:8px 0 15px;color:var(--text-3);font-size:11px;text-align:center}
+.message-day:before,.message-day:after{content:'';height:1px;background:var(--border);flex:1}
+.messages-workspace .chat-msg{max-width:min(85%,660px);min-width:0;align-self:flex-start}
+.messages-workspace .chat-msg.mine{align-self:flex-end}
+.messages-workspace .cm-body{min-width:0;overflow-wrap:anywhere}
+.message-receipt{color:var(--text-3)}
+.message-empty{display:flex;flex:1;align-items:center;justify-content:center;flex-direction:column;padding:20px;text-align:center}
+.message-person{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--border)}
+.mobile-chat-back{display:none}
+@media(max-width:760px){.messages-workspace{grid-template-columns:minmax(0,1fr);height:clamp(430px,calc(100dvh - 250px),750px)}.messages-workspace .convo-list{max-height:none}.messages-workspace:not(.has-thread) .chat-panel{display:none}.messages-workspace.has-thread .convo-list{display:none}.mobile-chat-back{display:inline-flex}.messages-workspace .chat-msg{max-width:94%}}
