@@ -1,4 +1,6 @@
 import OfficeDirectory from '../components/OfficeDirectory'
+import {officeRows} from '../lib/officeDirectory.js'
+import {complianceCases} from '../lib/complianceCases.js'
 import {ORGANIZATION_TYPES} from '../lib/upDirectory.js'
 import DepartmentUnits from '../components/DepartmentUnits'
 // Departments - registry with full management (add / edit / deactivate /
@@ -7,7 +9,7 @@ import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { navigate } from '../lib/router'
 import {
-  Badge, DataTable, PageHead, Modal, ConfirmDialog, StatCard, KV, TypeBadge, Progress, SectionTitle, Avatar
+  Badge, DataTable, PageHead, Modal, ConfirmDialog, StatCard, KV, TypeBadge, Progress, SectionTitle, Avatar, Tabs
 } from '../components/ui'
 import { uid, fmtDate, fmtINRCompact } from '../lib/utils'
 import { suggestedProgress } from '../lib/ai'
@@ -18,25 +20,32 @@ export default function Departments() {
   const [statusF, setStatusF] = useState('all')
   const [typeF, setTypeF] = useState('all')
   const [showOffices,setShowOffices]=useState(false)
+  const [findingF,setFindingF]=useState('all')
+  const [districtF,setDistrictF]=useState('all')
+  const offices=useMemo(()=>officeRows(data.departments),[data.departments])
+  const districtOptions=[...new Map(offices.filter(o=>o.districtId).map(o=>[o.districtId,o.district])).entries()].sort((a,b)=>a[1].localeCompare(b[1]))
+  const openIds=useMemo(()=>new Set(data.findings.filter(f=>!['Resolved','Closed','Disposed'].includes(f.status)).map(f=>f.departmentId)),[data.findings])
   const [editing, setEditing] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
 
   const rows = useMemo(
     () => data.departments.filter((d) =>
       (statusF === 'all' || (d.status || 'Active') === statusF) &&
-      (typeF === 'all' || (d.organizationType || 'Unclassified') === typeF)
+      (typeF === 'all' || (d.organizationType || 'Unclassified') === typeF) &&
+      (findingF==='all'||(findingF==='open'?openIds.has(d.id):!openIds.has(d.id))) &&
+      (districtF==='all'||offices.some(o=>o.departmentId===d.id&&o.districtId===districtF))
     ),
-    [data.departments, statusF, typeF]
+    [data.departments, statusF, typeF, findingF, districtF, openIds, offices]
   )
 
   const stats = (d) => {
     const audits = data.audits.filter((a) => a.departmentId === d.id)
     const findings = data.findings.filter((f) => f.departmentId === d.id)
-    const obs = data.observations.filter((o) => o.departmentId === d.id)
+    const obs = complianceCases(data.observations,data.findings).filter((o) => o.departmentId === d.id)
     return {
       audits: audits.length,
       active: audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).length,
-      openFindings: findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).length,
+      openFindings: findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length,
       openObs: obs.filter((o) => o.status !== 'Resolved').length
     }
   }
@@ -58,16 +67,17 @@ export default function Departments() {
       <PageHead
         title="Departments & Offices"
         sub={`${data.departments.length} departments in the audit universe`}
-        actions={<><button className="btn btn-secondary" onClick={()=>setShowOffices(v=>!v)}>{showOffices?'Department list':'Office directory'}</button>{can('department.manage')&&!showOffices&&<button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add Department</button>}</>}
+        actions={can('department.manage')&&<button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add Department</button>}
       />
 
       <div className="grid grid-4 mb-3">
-        <StatCard label="All Departments" value={data.departments.length} strip="#8b53ac" onClick={() => setStatusF('all')} foot="in the audit universe" />
-        <StatCard label="Active" value={data.departments.filter((d) => (d.status || 'Active') === 'Active').length} strip="#0f9d6e" onClick={() => setStatusF('Active')} foot="auditable" />
-        <StatCard label="Inactive" value={data.departments.filter((d) => d.status === 'Inactive').length} strip="#8d7f9a" onClick={() => setStatusF('Inactive')} foot="deactivated" />
-        <StatCard label="With Open Findings" value={data.departments.filter((d) => data.findings.some((f) => f.departmentId === d.id && !['Resolved', 'Closed'].includes(f.status))).length} strip="#ff3381" foot="unresolved findings" />
+        <StatCard label="All Departments" value={data.departments.length} strip="#8b53ac" onClick={() => {setShowOffices(false);setStatusF('all');setTypeF('all');setFindingF('all');setDistrictF('all')}} foot="in the audit universe" />
+        <StatCard label="Active" value={data.departments.filter((d) => (d.status || 'Active') === 'Active').length} strip="#0f9d6e" onClick={() => {setShowOffices(false);setStatusF('Active')}} foot="auditable" />
+        <StatCard label="Inactive" value={data.departments.filter((d) => d.status === 'Inactive').length} strip="#8d7f9a" onClick={() => {setShowOffices(false);setStatusF('Inactive')}} foot="deactivated" />
+        <StatCard label="With Open Findings" value={data.departments.filter((d) => data.findings.some((f) => f.departmentId === d.id && !['Resolved', 'Closed','Disposed'].includes(f.status))).length} strip="#ff3381" foot="unresolved findings" onClick={()=>{setShowOffices(false);setFindingF('open')}} />
       </div>
 
+      <Tabs tabs={[{key:'departments',label:'Department list',count:data.departments.length},{key:'offices',label:'Office directory',count:offices.length}]} active={showOffices?'offices':'departments'} onChange={key=>setShowOffices(key==='offices')}/>
       {showOffices ? <OfficeDirectory departments={data.departments}/> : <>
 
       <DataTable
@@ -84,7 +94,7 @@ export default function Departments() {
           },
           { key: 'headName', label: 'Head', sortable: true, render: (d) => <span className="small">{d.headName}</span> },
           { key: 'annualBudget', label: 'Annual Budget', num: true, sortable: true, render: (d) => <span className="num">{fmtINRCompact(d.annualBudget)}</span> },
-          { key: 'employeeCount', label: 'Staff', num: true, sortable: true, render: (d) => <span className="num">{d.employeeCount.toLocaleString('en-IN')}</span> },
+          { key: 'employeeCount', label: 'Staff', num: true, sortable: true, render: (d) => <span className="num">{(d.employeeCount||0).toLocaleString('en-IN')}</span> },
           { key: 'units', label: 'Units', num: true, sortable: true, sort: (d) => (d.units || []).length, render: (d) => (d.units || []).length },
           { key: 'audits', label: 'Audits', num: true, sortable: true, sort: d=>stats(d).audits, exportValue: d=>stats(d).audits, render: (d) => stats(d).audits },
           { key: 'openFindings', label: 'Open Findings', num: true, sortable: true, sort: d=>stats(d).openFindings, exportValue: d=>stats(d).openFindings, render: (d) => stats(d).openFindings },
@@ -104,8 +114,11 @@ export default function Departments() {
         searchPlaceholder="Search departments…"
         filters={[
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }] },
-          { value: typeF, onChange: setTypeF, options: [{ value: 'all', label: 'All department types' }, ...ORGANIZATION_TYPES.map(type => ({ value: type, label: type }))] }
+          { label:'Department type',value: typeF, onChange: setTypeF, options: [{ value: 'all', label: 'All department types' }, ...[...new Set([...ORGANIZATION_TYPES,'Unclassified'])].map(type => ({ value: type, label: type }))] },
+          {label:'District with registered offices',value:districtF,onChange:setDistrictF,options:[{value:'all',label:'All districts'},...districtOptions.map(([value,label])=>({value,label}))]},
+          {label:'Finding position',value:findingF,onChange:setFindingF,options:[{value:'all',label:'All finding positions'},{value:'open',label:'With open findings'},{value:'none',label:'No open findings'}]}
         ]}
+        toolbarExtra={<button className="btn btn-secondary btn-sm" onClick={()=>{setStatusF('all');setTypeF('all');setDistrictF('all');setFindingF('all')}}>Reset filters</button>}
         rowClick={(d) => navigate(`/department/${d.id}`)}
         csvName="departments"
         emptyTitle="No departments"
@@ -231,7 +244,7 @@ export function DepartmentDetail({ id }) {
   }
   const audits = data.audits.filter((a) => a.departmentId === id)
   const findings = data.findings.filter((f) => f.departmentId === id)
-  const obs = data.observations.filter((o) => o.departmentId === id)
+  const obs = complianceCases(data.observations,data.findings).filter((o) => o.departmentId === id)
   const docs = data.documents.filter((d) => d.departmentId === id)
   const coordinators = data.users.filter((u) => u.role === 'coordinator' && u.departmentId === id)
 
@@ -246,7 +259,7 @@ export function DepartmentDetail({ id }) {
 
       <div className="grid grid-4 mb-3">
         <StatCard label="Audits" value={audits.length} strip="#8b53ac" foot={`${audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).length} active`} onClick={() => navigate('/audits')} />
-        <StatCard label="Open Findings" value={findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).length} strip="#ff3381" foot={`${findings.length} total`} onClick={() => navigate('/findings')} />
+        <StatCard label="Open Findings" value={findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} strip="#ff3381" foot={`${findings.length} total`} onClick={() => navigate('/findings')} />
         <StatCard label="Open Observations" value={obs.filter((o) => o.status !== 'Resolved').length} strip="#d97706" foot={`${obs.filter((o) => o.status === 'Resolved').length} resolved`} onClick={() => navigate('/compliance')} />
         <StatCard label="Documents" value={docs.length} strip="#0488fb" foot="in the repository" onClick={() => navigate('/documents')} />
       </div>
@@ -257,9 +270,9 @@ export function DepartmentDetail({ id }) {
             <div className="card-head"><h3>Audit History</h3><span className="hint">all engagements with this department</span></div>
             <div className="table-scroll">
               <table className="table">
-                <thead><tr><th>Audit</th><th>Type</th><th>Status</th><th style={{ width: 120 }}>Progress</th><th>Ends</th></tr></thead>
+                <thead><tr><th>Audit</th><th>Type</th><th>Status</th><th style={{ width: 120 }}>Progress</th><th>Ends</th><th>View</th></tr></thead>
                 <tbody>
-                  {audits.length === 0 && <tr><td colSpan={5}><div className="empty"><div className="t">No audits yet</div></div></td></tr>}
+                  {audits.length === 0 && <tr><td colSpan={6}><div className="empty"><div className="t">No audits yet</div></div></td></tr>}
                   {audits.map((a) => {
                     const p = suggestedProgress(a)
                     return (
@@ -268,7 +281,7 @@ export function DepartmentDetail({ id }) {
                         <td><TypeBadge t={a.type} /></td>
                         <td><Badge kind={a.status}>{a.status}</Badge></td>
                         <td><div className="flex" style={{ gap: 6 }}><Progress value={p} className={p >= 80 ? 'success' : p >= 40 ? 'warning' : 'bad'} /><span className="tiny num bold">{p}%</span></div></td>
-                        <td className="nowrap small">{fmtDate(a.endDate)}</td>
+                        <td className="nowrap small">{fmtDate(a.endDate)}</td><td><button className="btn btn-secondary btn-sm" onClick={e=>{e.stopPropagation();navigate('/audit/'+a.id)}}>View</button></td>
                       </tr>
                     )
                   })}
@@ -321,7 +334,7 @@ export function DepartmentDetail({ id }) {
                 ['Resolved', obs.filter((o) => o.status === 'Resolved').length],
                 ['Escalated', obs.filter((o) => o.status === 'Escalated').length],
                 ['Critical findings', findings.filter((f) => f.severity === 'Critical').length],
-                ['Recovery potential', fmtINRCompact(findings.reduce((s, f) => s + (f.amountInvolved || 0), 0))]
+                ['Amount involved (not assessed recovery)', fmtINRCompact(findings.reduce((s, f) => s + (f.amountInvolved || 0), 0))]
               ]} />
             </div>
           </div>
