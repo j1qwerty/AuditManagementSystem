@@ -77,7 +77,7 @@ export default function Departments() {
         <StatCard label="With Open Findings" value={data.departments.filter((d) => data.findings.some((f) => f.departmentId === d.id && !['Resolved', 'Closed','Disposed'].includes(f.status))).length} strip="#ff3381" foot="unresolved findings" onClick={()=>{setShowOffices(false);setFindingF('open')}} />
       </div>
 
-      <Tabs tabs={[{key:'departments',label:'Department list',count:data.departments.length},{key:'offices',label:'Office directory',count:offices.length}]} active={showOffices?'offices':'departments'} onChange={key=>setShowOffices(key==='offices')}/>
+      <Tabs tabs={[{key:'departments',label:'Department list'},{key:'offices',label:'Office directory'}]} active={showOffices?'offices':'departments'} onChange={key=>setShowOffices(key==='offices')}/>
       {showOffices ? <OfficeDirectory departments={data.departments}/> : <>
 
       <DataTable

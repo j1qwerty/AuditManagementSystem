@@ -59,7 +59,7 @@ try{
  await button(cao,'Submit source for review').click();await field(cao,'Reason','textarea').fill('Submit synthetic source');await button(cao,'Record action').click()
  await route(chair,'/rules')
  await button(chair,'Approve verified source').click();await field(chair,'Verification reference').fill('SYN-VERIFY');await field(chair,'Reason','textarea').fill('Independent training review');await button(chair,'Record action').click()
- await chair.getByRole('heading',{name:/Synthetic source rule/}).filter({hasText:'Current'}).waitFor()
+ await chair.locator('section.card').filter({has:chair.getByRole('heading',{name:/Synthetic source rule/})}).locator('.badge').filter({hasText:'Current'}).waitFor()
  const rules=await all(admin,'ruleReferences');assert.equal(rules.length,1);assert.equal(rules[0].status,'Current')
  await route(lead,'/audit/synthetic-v03-fieldwork?tab=checklist')
  await lead.getByText('Verify expenditure vouchers against sanctioned estimates',{exact:true}).waitFor()

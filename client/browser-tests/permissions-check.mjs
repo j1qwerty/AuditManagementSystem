@@ -18,7 +18,7 @@ try{
  ['/compliance','Compliances'],['/analytics','Analytics',['admin','director','cao','senior']],['/reports','Audit Reports'],
  ['/documents','Document Repository'],['/notices','Notices & Circulars'],['/notices/unknown','Notice unavailable'],['/messages','Messages'],
  ['/teams','Audit Teams',['admin','director','cao']],['/users','Users & Roles',['admin']],['/activity','Activity Log',['admin','director']],['/settings','Settings',['admin']],['/profile','My Profile'],['/guide','Project Guide']]
- const navPaths=new Set(['/departments','Departments & Offices','/audits','/findings','/objections','/compliance','/analytics','/reports','/documents','/notices','/teams','/users','/activity','/settings','/guide'])
+ const navPaths=new Set(['/departments','/audits','/findings','/compliance','/analytics','/reports','/documents','/notices','/messages','/teams','/users','/activity','/settings','/guide'])
  for(const [role,name] of Object.entries(roleNames)){
   const page=pages[role]=await login(name)
   assert.equal(await page.locator('.sidebar-nav a[href="#/dashboard"]').count(),1)
@@ -31,6 +31,7 @@ try{
    // Analytics title is "Analytics". Match a heading or explicit empty state.
    if(expected==='Analytics')await content.getByRole('heading',{name:/Analytics/}).first().waitFor()
    else await content.getByText(expected,{exact:true}).first().waitFor()
+   if(path==='/objections'&&allowed){assert.equal(await page.locator('.sidebar-nav a[href="#/objections"]').count(),0);assert.equal(await page.locator('.sidebar-nav a[href="#/findings"].active').count(),1)}
    if(role==='junior'&&path==='/compliance')assert.equal(await content.getByText('Total Observations',{exact:true}).count(),0)
   }
  }

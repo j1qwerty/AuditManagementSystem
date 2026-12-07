@@ -55,7 +55,8 @@ const NAV = [
       { key: 'committees', label: 'Audit Committees', Icon: CalendarDateIcon, to: '/committees' },
       { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams' },
       { key: 'rules', label: 'Rules & Government Orders', Icon: DocumentTextIcon, to: '/rules' },
-      { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' }
+      { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' },
+      { key: 'messages', label: 'Messages', Icon: ChatRoundIcon, to: '/messages' }
     ]
   },
   {
@@ -162,7 +163,7 @@ export function AppLayout({ children }) {
               <div key={gi}>
                 {g.group && <div className="nav-group-label">{g.group}</div>}
                 {items.map((it) => {
-                  const isActive = activeModule === it.to || (it.to === '/audits' && path.startsWith('/audit/')) || (it.to === '/departments' && path.startsWith('/department/'))
+                  const isActive = activeModule === it.to || (it.to === '/findings' && activeModule === '/objections') || (it.to === '/audits' && path.startsWith('/audit/')) || (it.to === '/departments' && path.startsWith('/department/'))
                   const count = it.key === 'audits' ? counts.activeAudits : it.key === 'findings' ? counts.openFindings : it.key === 'compliance' ? (canModule(currentUser, 'compliance') ? counts.overdue : null) : it.key === 'messages' ? counts.unreadMsg : null
                   const Icon = it.Icon
                   return (
