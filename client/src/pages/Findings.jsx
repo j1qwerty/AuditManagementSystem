@@ -29,7 +29,8 @@ export default function Findings() {
   const [deptF, setDeptF] = useState(q0.get('dept') ? (data.departments.find((d) => d.code === q0.get('dept')) || {}).id || 'all' : 'all')
   const [catF, setCatF] = useState('all')
   const [partF,setPartF]=useState('all'),[sourceF,setSourceF]=useState('all'),[fyF,setFyF]=useState('all'),[officeF,setOfficeF]=useState('all'),[ageF,setAgeF]=useState('all')
-  const [view, setView] = useState(null)
+  const [selectedFinding, setView] = useState(null)
+  const view=selectedFinding?data.findings.find(f=>f.id===selectedFinding.id):null
   useEffect(()=>{const id=getQuery().get('finding');if(id){const f=data.findings.find(x=>x.id===id);if(f)setView(previous=>previous?.id===f.id?previous:f)}},[route,data.findings])
   const [response, setResponse] = useState('')
   const [respondOpen, setRespondOpen] = useState(false)
@@ -169,25 +170,26 @@ export default function Findings() {
       />
 
       {/* view modal */}
-      <Modal open={!!view} onClose={() => {setView(null);if(getQuery().has('finding'))navigate('/findings')}} title={view ? view.title : ''} sub={view ? `${view.auditCode} · raised by ${view.raisedByName} · ${deptName(view.departmentId)}` : ''} size="lg">
+      <Modal open={!!view} onClose={() => {setView(null);if(getQuery().has('finding'))navigate('/findings')}} title={view ? view.title : ''} sub={view ? `${view.auditCode} · raised by ${view.raisedByName} · ${deptName(view.departmentId)}` : ''} size="xl">
         {view && (
-          <div>
-            <div className="flex mb-2" style={{ gap: 8 }}>
+          <div className="finding-detail">
+            <div className="finding-summary">
+            <div className="flex wrap mb-2" style={{ gap: 8 }}>
               <SeverityBadge s={view.severity} />
               <Badge kind={view.status}>{view.status}</Badge>
               <span className="tag">{view.category}</span>
               {view.amountInvolved > 0 && <span className="badge rose">{fmtINR(view.amountInvolved)}</span>}
             </div>
             <p style={{ color: 'var(--text-2)' }}>{view.description}</p>
-            <div className="grid grid-4 mt-2 mb-2">
+            <div className="finding-meta grid grid-4 mt-2">
               <div><span className="muted tiny">RAISED</span><div className="small bold">{fmtDate(view.raisedDate)}</div></div>
               <div><span className="muted tiny">RESPONSE DUE</span><div className="small bold">{fmtDate(view.dueDate)}</div></div>
               <div><span className="muted tiny">LINKED OBSERVATION</span><div className="small bold">{(() => { const o = data.observations.find((x) => x.findingId === view.id); return o ? <EscalationBadge level={o.escalationLevel} /> : '—' })()}</div></div>
-              <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</div></div>
+              <div><span className="muted tiny">AUDIT</span><button className="btn btn-soft btn-sm" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</button></div>
             </div>
-            {(view.paraReference||view.ruleReference||view.recommendation)&&<div className="card-pad"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
-            <ParaClassification id={view.id}/><ParaReply id={view.id}/><RecoveryPanel key={view.id} id={view.id}/><ParaDisposition key={'disp-'+view.id} id={view.id}/><OfficialFollowup key={'follow-'+view.id} id={view.id}/><ReferralPanel key={'ref-'+view.id} id={view.id}/>
-            <SectionTitle>Responses & History</SectionTitle>
+            </div>{(view.paraReference||view.ruleReference||view.recommendation)&&<div className="para-record"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
+            <ParaClassification key={'class-'+view.id} id={view.id}/><ParaReply key={'reply-'+view.id} id={view.id}/><RecoveryPanel key={view.id} id={view.id}/><ParaDisposition key={'disp-'+view.id} id={view.id}/><OfficialFollowup key={'follow-'+view.id} id={view.id}/><ReferralPanel key={'ref-'+view.id} id={view.id}/>
+            <section className="card para-panel"><div className="para-panel-head"><h4>Responses & History</h4></div><div className="para-panel-body">
             <div className="timeline">
               {(view.responses || []).length === 0 && <div className="muted small mb-2">No responses yet.</div>}
               {(view.responses || []).map((r, i) => (
@@ -199,7 +201,7 @@ export default function Findings() {
                 </div>
               ))}
             </div>
-            <div className="mt-3 mb-3">
+            </div></section><div className="mt-1 mb-1">
               <CommsHistory
                 logs={data.commsLogs.filter((l) => l.contextType === 'Finding' && l.contextId === view.id)}
                 users={data.users}
@@ -209,14 +211,14 @@ export default function Findings() {
 
             <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
               {can('reminders.send') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
-                <button className="btn btn-secondary" onClick={() => setRemindF(view)}>🔔 Send Reminder</button>
+                <button className="btn btn-soft" onClick={() => setRemindF(view)}>🔔 Send Reminder</button>
               )}
               {can('finding.respond') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <button className="btn btn-primary" onClick={() => { setRespondOpen(true); setResponse('') }}>Submit Department Response</button>
               )}
               {can('finding.close') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <>
-                  <button className="btn btn-secondary" onClick={() => setStatusChange({ finding: view, newStatus: 'Under Review' })}>Mark Under Review</button>
+                  <button className="btn btn-soft" onClick={() => setStatusChange({ finding: view, newStatus: 'Under Review' })}>Mark Under Review</button>
                   <button className="btn btn-success" onClick={() => setStatusChange({ finding: view, newStatus: 'Resolved' })}>Mark Resolved</button>
                   <button className="btn btn-secondary" onClick={() => setStatusChange({ finding: view, newStatus: 'Closed' })}>Close</button>
                 </>
