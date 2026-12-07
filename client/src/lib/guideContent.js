@@ -25,7 +25,7 @@ export const PAGES = [
       },
       {
         "name": "Prototype and offline use",
-        "desc": "This is a frontend-only prototype. Data and attachments are stored in this browser profile. After a successful online production load, the cached app shell can open offline; data is not shared across devices. Use backups before reset. External identity, email, financial systems, digital signatures and production records rules require separate implementation and approval."
+        "desc": "This is a frontend-only prototype. Data and attachments are stored in this browser profile. After a successful online production load, the cached app shell can open offline; data is not shared across devices. Use backups before reset. External identity, email, financial systems, certificate trust and production records rules require separate implementation and approval; detached report signatures can be verified locally."
       }
     ]
   },
@@ -34,7 +34,7 @@ export const PAGES = [
     "items": [
       {
         "name": "Audit Planning",
-        "desc": "Annual Plan: create/edit/remove eligible audits, choose pre-audit or post-audit, department, optional unit and approved system study, assign lead/team, period and budget. Calendar: month and year views with audit links; Risk Assessment: factor scores and recalculation; Resources: workload, coverage and budget."
+        "desc": "Annual Plan: create/edit/remove eligible standalone audits, choose pre-audit or post-audit, department, optional unit and approved system study, assign lead/team, period and budget. Audit universe: register eligible FY entities and freeze coverage. Programme approval: reviewed programme and amendments. Risk & manuals: reviewed versioned risk and manual records. Calendar: month and year views with audit links; Risk Assessment: advisory factor scores and recalculation; Resources: workload, coverage and budget."
       },
       {
         "name": "Audits",
@@ -163,6 +163,35 @@ export const PAGES = [
       {
         "name": "Backup and retention",
         "desc": "Settings > Data: current backups include schema revision and all stores/files; older v1 backups default only known newer stores. Preview counts before replacing. Record approved retention policies and archive designations without changing issued records. No automatic destruction. Complete manual verification using V0.3_VERIFICATION_CHECKLIST.md. New multiple rule links, meeting notes, corrective actions, evidence links and frozen closure identity are validated on restore without destructive migration."
+      }
+    ]
+  },
+  {
+    "group": "Client demonstration and role handoffs",
+    "items": [
+      {
+        "name": "Scenario-based test manual",
+        "desc": "Read Audit_Management_System_Test_Scenarios_V0.3.docx for 25 connected manual scenarios and the local operation/store index. Run in a disposable or backed-up browser workspace; record actual results separately. The app is frontend-only: routes are page navigation, not REST APIs."
+      },
+      {
+        "name": "From universe to engagement",
+        "desc": "Register an eligible FY auditee, freeze the coverage basis, review a risk assessment and manual, then prepare Programme approval. Independent approval creates Planned engagements; assignment order and individual acknowledgments are separate. Use the direct Annual Plan form only for the standalone planning path. Managed fieldwork starts only with the acknowledged lead."
+      },
+      {
+        "name": "From fieldwork to official release",
+        "desc": "Assigned officers prepare and independently review checklist and work papers; lead submits a frozen quality package. Independent review returns it for correction or marks the audit Completed. The report has its own Draft, In Review, Approved and Final states. The issuer must differ from the approver. Final official inspection issues classified paras and sets response dates; read and receipt are distinct."
+      },
+      {
+        "name": "From office reply to para disposal",
+        "desc": "The exact office submits a versioned reply and receipt evidence; an independent auditor records the result and verifies recovery. Corrective task verification is not disposal. Confirmed committee minutes or separately approved legal authority plus a current compliant reply and cleared recovery permit an authorized disposal action. A disposed para can be reopened only through its separate request and independent decision."
+      },
+      {
+        "name": "Audit closure and periodic return are distinct",
+        "desc": "Completed fieldwork is not Closed. A current closure authority selects the matching issued approved original report and reason; closure captures a frozen paperwork source. Outstanding paras can remain open. Department return acceptance and state forwarding are separate reviewed actions and do not dispose paras."
+      },
+      {
+        "name": "Manual versus automatic steps",
+        "desc": "Approval and issuance require a named officer action; the app changes statuses, creates records, updates scoped projections and records history automatically only where the applicable command does so. My Tasks derives work from source records. Notices and eligible reminders are browser-local scheduling, not server jobs. The existing demo controls are Pause, Resume and Stop; the sign-in orientation is manual."
       }
     ]
   }

@@ -27,6 +27,8 @@ For a fixed release snapshot, download [V-0.3](https://github.com/j1qwerty/Audit
 
 - [V-0.3 verification checklist](V0.3_VERIFICATION_CHECKLIST.md): status, manual verification and known limitations.
 - [Application README](client/README.md): setup, demo accounts and modules.
+- [Client demonstration and test scenarios (Word)](Audit_Management_System_Test_Scenarios_V0.3.docx) / [Markdown source](Audit_Management_System_Test_Scenarios_V0.3.md): 25 scenarios, 88 steps, role handoffs, automatic effects and local operations.
+- [Updated Word guide](Guide.docx) / [Markdown guide](client/GUIDE.md): page reference and existing executable workflows. Regenerate both documents with `node client/scripts/generate-guide.mjs`.
 - [UP internal audit research and V-0.3 implementation backlog](UP_INTERNAL_AUDIT_RESEARCH.md): proposed roles, permissions, jurisdiction, workflows and acceptance tests.
 - [Project gap report](PROJECT_GAP_REPORT.md): earlier improvement backlog.
 - [Tender requirements](TENDER_REQUIREMENTS.md): prototype coverage and production boundaries.
