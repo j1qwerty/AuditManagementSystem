@@ -25,7 +25,7 @@ export default function Profile() {
   }
 
   const saveColor = async (c) => {
-    try {await guardedRecord('users',currentUser.id,[],latest=>{if(latest.status!=='Active')throw new Error('Account is inactive.');return {...latest,avatarColor:c}},{log:false})}catch(error){toast(error.message,'error');return}
+    try {await guardedRecord('users',currentUser.id,[],latest=>{if(latest.status!=='Active')throw new Error('Account is inactive.');return {...latest,avatarColor:c}},{logAction:'Updated avatar colour',logDetail:currentUser.name})}catch(error){toast(error.message,'error');return}
     setColor(c)
     toast('Avatar colour updated')
   }

@@ -23,7 +23,7 @@ import {visibleWorkspace,mergeReader,SCOPED_STORES,scopedStores,guardScopeWrite}
 import {validateAttachment} from '../lib/documentRules'
 import { prepareNotice, deliverNotice, cancelNotice, noticeVisible, editNotice, acknowledgeNotice } from '../lib/noticeRules'
 import { buildAllSeedData } from '../lib/seed'
-import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
+import { uid, todayISO, fmtDate } from '../lib/utils'
 import { canAction, validatePermissionEdit } from '../lib/permissions'
 import { autoEligibility,prepareDispatch,notificationAllowed } from '../lib/communicationRules'
 import { useAuth } from './AuthContext'
@@ -158,8 +158,10 @@ export function DataProvider({ children }) {
         details: details || '',
         remarks: remarks || '',
         timestamp: todayISO(),
-        location: 'Lucknow',
-        ip: stableIp((currentUser ? currentUser.id : 'sys') + '|' + new Date().toDateString())
+        location: 'Local browser',
+        ip: 'Not collected',
+        appointmentId: currentUser?.appointment?.id||null,
+        actorRole: currentUser?.role||null
       }
       await idb.put('activity', entry)
       setData((d) => ({ ...d, activity: [entry, ...d.activity] }))
@@ -194,10 +196,21 @@ export function DataProvider({ children }) {
 
   const updateRecord = useCallback(async (store,id,updater,opts={})=>{
     if(store!=='messages')throw Error('Use an authorized record command instead of generic update.')
-    const obj=await idb.guardedMutation(store,id,['users'],(old,rows)=>{liveCommandActor(rows,currentUser);if(!old||!messageParticipant(currentUser.id,old))throw Error('Conversation unavailable.');const next=updater(old);if(JSON.stringify({...old,readBy:[]})!==JSON.stringify({...next,readBy:[]}))throw Error('Only the read receipt may be updated.');return next})
+    let logged=false
+    const obj=await idb.guardedMutation(store,id,['users','activity'],(old,rows,write)=>{
+      const actor=liveCommandActor(rows,currentUser)
+      if(!old||!messageParticipant(actor.id,old))throw Error('Conversation unavailable.')
+      const expected=mergeReader(old,actor.id),next=updater(old)
+      if(JSON.stringify(expected)!==JSON.stringify(next))throw Error('Only your own read receipt may be added.')
+      if(!(old.readBy||[]).includes(actor.id)){
+        write('activity',{id:uid('act'),userId:actor.id,userName:actor.name,actorRole:actor.role,appointmentId:actor.appointment?.id||null,action:'Read message',entityType:'messages',entityId:id,details:'Conversation '+old.threadId,remarks:'',timestamp:todayISO(),location:'Local browser',ip:'Not collected'})
+        logged=true
+      }
+      return next
+    })
     setData(d=>({...d,[store]:d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]}))
     broadcast(store)
-    if(opts.log!==false&&opts.logAction)await logActivity(opts.logAction,store,id,opts.logDetail||'',opts.logRemarks)
+    if(logged){const activity=await idb.getAll('activity');setData(d=>({...d,activity}));broadcast('activity')}
     return obj
   },[broadcast,logActivity,scopedWrite,currentUser])
 
@@ -209,7 +222,7 @@ export function DataProvider({ children }) {
       const actor=liveCommandActor(rows,currentUser,opts.actions||[])
       const next=updater(old,rows,write,actor)
       const now=todayISO()
-      if(opts.logAction)write('activity',{id:uid('act'),userId:actor.id,userName:actor.name,action:opts.logAction,entityType:store,entityId:id,details:opts.logDetail||'',remarks:opts.logRemarks||'',timestamp:now,location:'Local browser',ip:'Not collected'})
+      if(opts.logAction)write('activity',{id:uid('act'),userId:actor.id,userName:actor.name,actorRole:actor.role,appointmentId:actor.appointment?.id||null,action:opts.logAction,entityType:store,entityId:id,details:opts.logDetail||'',remarks:opts.logRemarks||'',timestamp:now,location:'Local browser',ip:'Not collected'})
       if(opts.notifications){
         const specs=opts.notifications(next,old,rows,actor)
         commandNotifications(specs,rows,actor,next||old,uid,now).forEach(n=>write('notifications',n))

@@ -105,6 +105,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
   if(link.startsWith('/inbox?letter='))return list(data.correspondence).some(x=>x.id===new URLSearchParams(link.split('?')[1]).get('letter')&&correspondenceVisible(x,user,data))
   if(link.startsWith('/notices/'))return notices.some(x=>x.id===link.split(/[/?]/)[2])
   if(link.startsWith('/reports?'))return reportIds.has(new URLSearchParams(link.split('?')[1]).get('report'))
+  if(link.startsWith('/messages?'))return messages.some(m=>m.threadId===new URLSearchParams(link.split('?')[1]).get('thread'))
   return link==='/messages'||link==='/profile'
  }
  const state=selectedAppointment(user)?.scopeKind==='state'

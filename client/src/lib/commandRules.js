@@ -1,6 +1,6 @@
 import {resolveActor,selectedAppointment} from './appointmentRules.js'
 import {canAction} from './permissions.js'
-import {canAccess} from './scopeRules.js'
+import {canAccess,messageParticipant} from './scopeRules.js'
 import {notificationAllowed} from './communicationRules.js'
 export function liveCommandActor(rows,expected,actions=[]){
  const raw=rows.users.find(u=>u.id===expected?.id)
@@ -16,7 +16,8 @@ export function commandNotifications(specs,rows,actor,record,uid,now){
   return ids.flatMap(id=>{
    const target=rows.users.find(u=>u.id===id&&u.status==='Active')
    if(!target||!notificationAllowed(target,spec.type))return []
-   if(record&&target.appointmentMode==='Reviewed'&&!canAccess(target,'view',record,rows))return []
+   if(record&&spec.type==='Message'&&record.threadId&&record.from){if(!messageParticipant(id,record))return []}
+   else if(record&&target.appointmentMode==='Reviewed'&&!canAccess(target,'view',record,rows))return []
    return [{id:uid('n'),userId:id,type:spec.type,title:spec.title,body:spec.body||'',remarks:spec.remarks||'',timestamp:now,readBy:[],link:spec.link||''}]
   })
  })

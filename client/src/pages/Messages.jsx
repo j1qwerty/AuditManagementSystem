@@ -61,7 +61,7 @@ export default function Messages() {
 
   useEffect(()=>{
     if(!unreadIds)return
-    Promise.all(unreadIds.split('|').map(id=>updateRecord('messages',id,latest=>{if(!messageParticipant(currentUser.id,latest))throw new Error('Conversation unavailable.');return mergeReader(latest,currentUser.id)},{log:false}))).catch(e=>toast(e.message,'error'))
+    Promise.all(unreadIds.split('|').map(id=>updateRecord('messages',id,latest=>{if(!messageParticipant(currentUser.id,latest))throw new Error('Conversation unavailable.');return mergeReader(latest,currentUser.id)}))).catch(e=>toast(e.message,'error'))
   },[unreadIds,currentUser.id])
 
   useEffect(() => {

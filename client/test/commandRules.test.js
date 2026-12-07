@@ -16,3 +16,10 @@ test('UP-A04: notification outbox deduplicates and excludes inactive or self',()
  const records=commandNotifications([{userIds:['a','b','b','c','missing'],type:'Review',title:'Reviewed'}],rows,actor,null,()=>String(++n),'now')
  assert.deepEqual(records.map(r=>r.userId),['b'])
 })
+
+test('message notifications use participant membership instead of audit scope',()=>{
+ const recipient={id:'b',role:'coordinator',status:'Active',appointmentMode:'Reviewed',appointments:[]}
+ const outside={...recipient,id:'outside'},workspace={...rows,users:[actor,recipient,outside]}
+ const records=commandNotifications([{userIds:['b','outside'],type:'Message',title:'Message'}],workspace,actor,{threadId:'t',from:'a',to:['b']},()=> 'n','now')
+ assert.deepEqual(records.map(x=>x.userId),['b'])
+})
