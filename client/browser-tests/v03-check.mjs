@@ -92,7 +92,7 @@ try{
  await cao.locator('label').filter({hasText:'Period'}).locator('select').first().selectOption('return-period:2024:Quarterly:4')
  await cao.locator('label').filter({hasText:'Department'}).locator('select').first().selectOption('synthetic-v03-department')
  await button(cao,'+ Prepare return').click();await field(cao,'Exceptions / anomalies','textarea').fill('Training return');await field(cao,'Reason','textarea').fill('Prepare');await button(cao,'Record').click()
- await button(cao,'View return').click();await modal(cao).getByText('Draft preview',{exact:true}).waitFor();await button(cao,'Close').click();await button(cao,'Submit frozen return').click();await field(cao,'Reason','textarea').fill('Submit');await button(cao,'Record').click()
+ await button(cao,'View return').click();await modal(cao).getByText('Draft preview',{exact:true}).waitFor();await modal(cao).locator('.modal-close').click();await button(cao,'Submit frozen return').click();await field(cao,'Reason','textarea').fill('Submit');await button(cao,'Record').click()
  await director.reload();await route(director,'/returns');await button(director,'Accept return').click();await field(director,'Reason','textarea').fill('Independent review');await field(director,'Official reference').fill('SYN-ACCEPT');await button(director,'Record').click()
  await director.getByText('Accepted',{exact:true}).first().waitFor()
  assert.ok((await all(admin,'departmentReturns')).some(x=>x.periodId==='return-period:2024:Quarterly:4'&&x.status==='Accepted'))

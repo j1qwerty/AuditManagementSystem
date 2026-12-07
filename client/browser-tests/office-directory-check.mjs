@@ -82,7 +82,7 @@ try{
  await page.getByText('All Departments',{exact:true}).waitFor()
  await matches.filter({hasText:'B01-H'}).getByRole('button',{name:'View office',exact:true}).click()
  await modal().getByText('DDO-B01-H',{exact:true}).waitFor()
- await button('Close').click()
+ await page.locator('.modal-close').click()
  await page.getByLabel('Division',{exact:true}).selectOption('Lucknow')
  await page.getByRole('button',{name:'Reset filters',exact:true}).click()
  await route('/users')
