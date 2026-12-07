@@ -1,3 +1,5 @@
+import WordRecordButton from './WordRecordButton.jsx'
+import {disposalWord} from '../lib/supportingDocuments.js'
 import {useState} from 'react'
 import {useData} from '../context/DataContext'
 import {dispositionCommand} from '../lib/dispositionRules.js'
@@ -15,6 +17,7 @@ export default function ParaDisposition({id}){
  const able=reviewed&&((open&&(can('para.dispose')||can('para.authority.approve')))||(f.status==='Disposed'&&(can('para.reopen.request')||can('para.reopen.approve'))))
  return <div className="card para-panel"><div className="para-panel-head"><h4>Official disposal and reopening</h4><span className={'badge '+(open?'purple':'success')}>{f.status}</span></div><div className="para-panel-body"><p className="small muted">Compliance: {f.complianceStatus||'Pending'}</p>
  {(f.dispositionHistory||[]).map((h,i)=><p className="para-record small" key={i}>{h.type} · {h.at} · {h.authority?.committeeName||h.authority?.reference||h.reference} · {h.reason}</p>)}
+ {reviewed&&(f.dispositionHistory||[]).some(x=>['Disposed','Reopened'].includes(x.type))&&<WordRecordButton title={(f.officialNumber||f.id)+' disposition history'} blocks={()=>disposalWord(f)} label="Disposition Word (.docx)"/>}
  {able&&<><p className="small muted">{p?.blocker||'Disposal requires independent compliance verification, cleared recovery and documented authority.'}</p>
  <div className="para-form"><label className="field">Reason<textarea className="textarea" aria-label="Disposal or reopening reason" value={reason} onChange={e=>setReason(e.target.value)}/></label>
  <label className="field">Official reference<input className="input" aria-label="Disposal official reference" value={reference} onChange={e=>setReference(e.target.value)}/></label></div><div className="para-actions">
