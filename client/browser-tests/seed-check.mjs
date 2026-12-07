@@ -56,8 +56,8 @@ try {
     const {idb,WORKSPACE_META}=await import('/src/lib/db.js')
     const {DEMO_SCENARIO_STORES}=await import('/src/lib/demoScenarios.js')
     const {default:config}=await import('/src/lib/config.js')
-    for(const store of DEMO_SCENARIO_STORES)for(const row of await idb.getAll(store))if(row.id.startsWith('synthetic-v03-'))await idb.delete(store,row.id)
-    for(const row of await idb.getAll('notices'))if(row.id.startsWith('seed-notice-'))await idb.delete('notices',row.id)
+    for(const store of DEMO_SCENARIO_STORES)for(const row of await idb.getAll(store))if(row.id.startsWith('synthetic-v03-'))await idb.del(store,row.id)
+    for(const row of await idb.getAll('notices'))if(row.id.startsWith('seed-notice-'))await idb.del('notices',row.id)
     const edited=(await idb.getAll('users')).find(u=>u.id.startsWith('u_up_demo_'))
     await idb.put('users',{...edited,name:'Local edited account',password:'local-edited-password'})
     await new Promise((resolve,reject)=>{

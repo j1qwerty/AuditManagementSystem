@@ -21,8 +21,12 @@ export function buildWorkspaceNotices(rows,now=Date.now()){
   const recipientIds=recipients.filter(id=>rows.users.some(u=>u.id===id&&u.status==='Active'))
   if(!recipientIds.length)continue
   const at=now-days*86400000
-  const delivered=deliverNotice(prepareNotice(rows,sender,{title,body,priority,recipientIds,acknowledgmentRequired},id,at),rows,at)
-  if(delivered?.notice?.status==='Sent'){notices.push({...delivered.notice,demo:true});notifications.push(...delivered.notifications)}
+  // A changed role or appointment may legitimately prohibit an example notice.
+  // Never undo permission edits or block the directory migration for that reason.
+  try{
+   const delivered=deliverNotice(prepareNotice(rows,sender,{title,body,priority,recipientIds,acknowledgmentRequired},id,at),rows,at)
+   if(delivered?.notice?.status==='Sent'){notices.push({...delivered.notice,demo:true});notifications.push(...delivered.notifications)}
+  }catch(error){if(!Array.isArray(rows.rolePermissions))throw error}
  }
  return {notices,notifications}
 }
