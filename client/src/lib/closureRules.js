@@ -1,5 +1,8 @@
 import {canAccess} from './scopeRules.js'
 import {captureAuditPaperwork} from './auditPaperwork.js'
+export function closureReportReady(a,r){
+ return !!(a&&r&&r.auditId===a.id&&r.departmentId===a.departmentId&&r.status==='Final'&&r.issuedAt&&r.snapshot?.version===1&&r.approvedAt&&r.approvedBy&&!r.corrigendumOf&&(!(a.annualPlanId||a.assignmentOrder)||r.officialInspection&&r.dispatch&&r.approvedInspection)&&(r.signaturePolicy?.mode!=='required'||r.digitalSignature||r.signatureException))
+}
 export function closureCommand(a,selection,rows,actor,reason,now=new Date().toISOString()){
  if(!a||a.status!=='Completed'||a.closedAt||!canAccess(actor,'audit.finalise',a,rows)||!reason?.trim())throw Error('A completed audit, current closure authority and written reason are required.')
  const r=rows.reports.find(r=>r.id===selection.id&&r.version===selection.version&&r.auditId===a.id&&r.departmentId===a.departmentId&&r.status==='Final'&&r.issuedAt&&r.snapshot?.version===1&&r.approvedAt&&r.approvedBy)

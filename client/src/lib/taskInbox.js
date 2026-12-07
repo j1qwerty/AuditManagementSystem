@@ -1,3 +1,4 @@
+import {closureReportReady} from './closureRules.js'
 import {canAccess} from './scopeRules.js'
 import {canAction,canRoute} from './permissions.js'
 import {indiaDay,selectedAppointment,resolveActor} from './appointmentRules.js'
@@ -24,6 +25,11 @@ export function taskInbox(data,actor,now=Date.now()){
     if(!review&&item.assignedTo===actor.id&&fieldMember(a,actor)&&can('audit.execute',a))add('Assigned '+(key==='checklist'?'checklist':'work paper'),item,'audit.execute',link(tab),item.item||item.title,item.dueDate,{auditId:a.id,collection:key,delegable:key==='checklist'&&fieldLead(a,actor)})
     else if(!review&&key==='checklist'&&fieldLead(a,actor)&&can('audit.execute',a))add('Manage checklist assignment',item,'audit.execute',link(tab),item.item,item.dueDate,{auditId:a.id,collection:key,delegable:true,ownerId:item.assignedTo})
    }
+  }
+  if(a.status==='Completed'&&!a.closedAt&&actor.role!=='coordinator'){
+   const reports=list(data.reports).filter(r=>r.auditId===a.id&&r.departmentId===a.departmentId&&!r.corrigendumOf)
+   if(can('audit.finalise',a)&&reports.some(r=>closureReportReady(a,r)&&can('view',r)))add('Close approved audit',a,'audit.finalise',link('review'),a.title)
+   else if(can('report.create',a)&&!reports.some(r=>['Draft','Under Review','In Review','Approved','Final'].includes(r.status)))add('Prepare inspection report',a,'report.create',link('reports'),a.title)
   }
   if(a.status==='Under Review'&&can('audit.approve',a)&&a.submittedBy!==actor.id&&(!managedFieldwork(a)||![a.leadAuditorId,...list(a.team).map(t=>t.userId)].includes(actor.id)))add('Audit quality approval',a,'audit.approve',link('review'),a.title,a.endDate)
  }

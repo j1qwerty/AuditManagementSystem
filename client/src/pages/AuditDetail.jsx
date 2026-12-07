@@ -4,7 +4,7 @@ import ReferralPanel from '../components/ReferralPanel.jsx'
 import OfficialFollowup from '../components/OfficialFollowup.jsx'
 import ParaDisposition from '../components/ParaDisposition.jsx'
 import ParaReply from '../components/ParaReply.jsx'
-import {closureCommand} from '../lib/closureRules.js'
+import {closureCommand,closureReportReady} from '../lib/closureRules.js'
 import OfficeAtr from '../components/OfficeAtr.jsx'
 import AuditPaperwork from '../components/AuditPaperwork.jsx'
 import ParaClassification from '../components/ParaClassification.jsx'
@@ -49,7 +49,7 @@ import { requireAction, validateMembers } from '../lib/planningRules.js'
 import {canAction} from '../lib/permissions.js'
 import {assertAccess} from '../lib/scopeRules.js'
 import {resolveActor} from '../lib/appointmentRules.js'
-import { eligibleIssuedReports } from '../lib/reportWorkflow.js'
+import { independentComplianceCases } from '../lib/complianceCases.js'
 import { lakhToRupees, findingForm, editFindingFields, appendFindingResponse, transitionFinding } from '../lib/findings.js'
 
 // Escalation levels and default recipient groups per level are shared with
@@ -132,7 +132,7 @@ export default function AuditDetail({ id }) {
     { key: 'checklist', label: 'Checklist', count: (audit.checklist || []).length },
     { key: 'evidence', label: 'Evidence', count: (audit.evidence || []).length },
     { key: 'findings', label: 'Findings', count: auditFindings.length },
-    { key: 'observations', label: 'Corrective Actions', count: auditObservations.length },
+    { key: 'observations', label: 'Corrective Actions', count: independentComplianceCases(auditObservations,auditFindings).length+auditFindings.reduce((n,f)=>n+(f.correctiveActions||[]).length,0) },
     { key: 'workpapers', label: 'Work Papers', count: (audit.workpapers || []).length },
     { key: 'review', label: 'Review' },
     { key: 'reports', label: 'Reports' },
@@ -256,7 +256,7 @@ function Overview({ audit, progress, dept, data, onGoto, canManage, mutate, toas
   }
 
   const openFindings = data.findings.filter((f) => f.auditId === audit.id && !['Resolved', 'Closed','Disposed'].includes(f.status))
-  const openObs = data.observations.filter((o) => o.auditId === audit.id && o.status !== 'Resolved')
+  const openObs = [...independentComplianceCases(data.observations,data.findings).filter(o=>o.auditId===audit.id&&o.status!=='Resolved'),...openFindings.flatMap(f=>(f.correctiveActions||[]).filter(t=>t.state==='Open'))]
   const doneChecklist = (audit.checklist || []).filter((c) => ['Completed', 'N/A'].includes(c.status)).length
 
   const mergedTimeline = [
@@ -1153,17 +1153,23 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
     try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions','findings'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setViewO(upd);toast('Observation resolved');await notify([...caoIds,coordinatorId].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
   }
 
+  const [showHistory,setShowHistory]=useState(false)
+  const independent=independentComplianceCases(observations,findings)
+  const aliases=observations.filter(o=>!independent.some(x=>x.id===o.id))
+  const actionRows=findings.filter(f=>f.issuedAt&&f.lifecycleVersion===1).flatMap(f=>(f.correctiveActions||[]).map(t=>({id:f.id+':'+t.id,finding:f,task:t})))
   const obsLogs = (o) => (commsLogs || []).filter((l) => l.contextType === 'Observation' && l.contextId === o.id)
 
   return (
     <div>
       <div className="flex-between mb-2">
-        <div className="muted small">{observations.length} existing or independent compliance records. For issued paras, open the finding to manage individual corrective actions.</div>
+        <div className="muted small">{independent.length} independent compliance records. Official corrective actions remain on their issued para.</div>
         {canUpdate && <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Raise Observation</button>}
       </div>
 
+      <div className="card card-pad mb-3"><h3>Official corrective actions</h3>{!actionRows.length?<p className="small muted">No individual actions recorded on issued objections.</p>:actionRows.map(({id,finding,task})=><div key={id} className="flex-between mt-2"><div><b>{task.title}</b><p className="small muted">{finding.officialNumber} · {task.owner||'Owner not recorded'} · {task.dueDate||'No due date'} · {task.state}</p></div><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/findings?finding='+encodeURIComponent(finding.id))}>Open para</button></div>)}</div>
+      {aliases.length>0&&<label className="small"><input type="checkbox" checked={showHistory} onChange={e=>setShowHistory(e.target.checked)}/> Include linked historical records ({aliases.length})</label>}
       <DataTable
-        rows={observations}
+        rows={showHistory?observations:independent}
         columns={[
           {
             key: 'title', label: 'Observation', sortable: true,
@@ -1513,7 +1519,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
   const [returnItems,setReturnItems]=useState([]),[exception,setException]=useState(null)
   const managed=managedFieldwork(audit)
   const {data}=useData()
-  const eligibleReports=eligibleIssuedReports(reports,audit.id).filter(r=>!r.corrigendumOf&&(!managed||r.officialInspection&&r.approvedInspection&&r.dispatch))
+  const eligibleReports=reports.filter(r=>closureReportReady(audit,r))
   const followUp=data.findings.filter(f=>f.auditId===audit.id&&!['Resolved','Closed','Disposed'].includes(f.status)).length
 
   // ---- manual review reminder: remark + selected recipients, logged ----

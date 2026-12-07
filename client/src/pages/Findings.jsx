@@ -1,3 +1,4 @@
+import {evidenceParaIds} from '../lib/evidenceProvenance.js'
 import ReferralPanel,{IncomingReferrals} from '../components/ReferralPanel.jsx'
 import OfficialFollowup from '../components/OfficialFollowup.jsx'
 import ParaDisposition from '../components/ParaDisposition.jsx'
@@ -30,6 +31,8 @@ export default function Findings() {
   const [partF,setPartF]=useState('all'),[sourceF,setSourceF]=useState('all'),[fyF,setFyF]=useState('all'),[officeF,setOfficeF]=useState('all'),[ageF,setAgeF]=useState('all')
   const [selectedFinding, setView] = useState(null)
   const view=selectedFinding?data.findings.find(f=>f.id===selectedFinding.id):null
+  const viewAudit=view&&data.audits.find(a=>a.id===view.auditId&&a.departmentId===view.departmentId)
+  const linkedEvidence=currentUser.role==='coordinator'?[]:(viewAudit?.evidence||[]).filter(e=>evidenceParaIds(e).includes(view.id))
   useEffect(()=>{const id=getQuery().get('finding');if(id){const f=data.findings.find(x=>x.id===id);if(f)setView(previous=>previous?.id===f.id?previous:f)}},[route,data.findings])
   const [response, setResponse] = useState('')
   const [respondOpen, setRespondOpen] = useState(false)
@@ -183,10 +186,11 @@ export default function Findings() {
             <div className="finding-meta grid grid-4 mt-2">
               <div><span className="muted tiny">RAISED</span><div className="small bold">{fmtDate(view.raisedDate)}</div></div>
               <div><span className="muted tiny">RESPONSE DUE</span><div className="small bold">{fmtDate(view.dueDate)}</div></div>
-              <div><span className="muted tiny">LINKED OBSERVATION</span><div className="small bold">{(() => { const o = data.observations.find((x) => x.findingId === view.id); return o ? <EscalationBadge level={o.escalationLevel} /> : '—' })()}</div></div>
+              <div><span className="muted tiny">LEGACY LINKED RECORD</span><div className="small bold">{(() => { const o = data.observations.find((x) => x.findingId === view.id); return o ? <EscalationBadge level={o.escalationLevel} /> : '—' })()}</div></div>
               <div><span className="muted tiny">AUDIT</span><button className="btn btn-soft btn-sm" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</button></div>
             </div>
             </div>{(view.paraReference||view.ruleReference||view.recommendation)&&<div className="para-record"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
+            {currentUser.role!=='coordinator'&&viewAudit&&<div className="card card-pad mb-3"><div className="flex-between"><h4>Linked evidence ({linkedEvidence.length})</h4><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/audit/'+viewAudit.id+'?tab=evidence')}>Open audit evidence</button></div>{linkedEvidence.length?linkedEvidence.map(e=><p className="small" key={e.id}>{e.name} · {e.documentReference||'Reference not recorded'}{e.pageReference?' · '+e.pageReference:''}</p>):<p className="small muted">No visible evidence linked to this finding.</p>}</div>}
             <ParaClassification key={'class-'+view.id} id={view.id}/><ParaReply key={'reply-'+view.id} id={view.id}/><RecoveryPanel key={view.id} id={view.id}/><ParaDisposition key={'disp-'+view.id} id={view.id}/><OfficialFollowup key={'follow-'+view.id} id={view.id}/><ReferralPanel key={'ref-'+view.id} id={view.id}/>
             <section className="card para-panel"><div className="para-panel-head"><h4>Responses & History</h4></div><div className="para-panel-body">
             <div className="timeline">

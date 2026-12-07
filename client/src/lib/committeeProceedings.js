@@ -1,3 +1,4 @@
+import {evidenceParaIds} from './evidenceProvenance.js'
 import {currentCommitteeMember,committeeMemberEligible,committeePolicyReady,eligibleCommitteePara} from './committeeRules.js'
 import {indiaDay} from './appointmentRules.js'
 import {canAccess} from './scopeRules.js'
@@ -20,7 +21,7 @@ export function caseSnapshot(c,f,rows,actor,recommendation,now){
  const freeze=list(audit.evidenceFreezeHistory).at(-1)
  // Restricted/internal evidence and GPS are never copied into the shared case packet.
  // The case packet references frozen office-shareable evidence versions, not raw files.
- const evidence=list(audit.evidence).filter(e=>e.paraId===f.id&&e.classification==='Office-shareable').flatMap(e=>{
+ const evidence=list(audit.evidence).filter(e=>evidenceParaIds(e).includes(f.id)&&e.classification==='Office-shareable').flatMap(e=>{
   const record=freeze?.records?.find(x=>x.id===e.id&&x.provenanceRevision===(e.provenanceRevision||0))
   if(!record)return []
   return evidenceAttachments(e).flatMap(a=>evidenceVersions(a).filter(v=>v.fileId&&!v.missing&&record.attachments.some(x=>x.id===a.id&&x.fileIds.includes(v.fileId))).map(v=>({name:v.name,version:v.v,sha256:v.sha256||null,reference:e.documentReference||'',date:e.documentDate||''})))
