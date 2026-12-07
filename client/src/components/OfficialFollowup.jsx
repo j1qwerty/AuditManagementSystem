@@ -1,3 +1,4 @@
+import {hasWorkflowAuthority} from '../lib/permissions.js'
 import {useState} from 'react'
 import {useData} from '../context/DataContext'
 import {outstandingOfficial,policyCommand} from '../lib/officialCommunicationRules.js'
@@ -8,7 +9,7 @@ export default function OfficialFollowup({id}){
  if(!f?.issuedAt||f.lifecycleVersion!==1)return null
  const eligible=(data.officialRecipientOptions?.find(x=>x.id===id)?.recipients||[]).filter(x=>x.userId!==currentUser.id&&(kind==='Escalation'||x.group==='office'))
  const p=f.reminderPolicy,logs=data.commsLogs.filter(x=>x.contextType==='Finding'&&x.contextId===id&&x.official)
- const enabled=outstandingOfficial(f)&&currentUser.appointmentMode==='Reviewed'&&currentUser.role!=='coordinator'
+ const enabled=outstandingOfficial(f)&&hasWorkflowAuthority(currentUser)&&currentUser.role!=='coordinator'
  const send=async()=>{setBusy(true);try{await commitCommunication({kind,contextType:'Finding',contextId:id,recipientIds:selected,remark,operationId:uid('official-followup')});setRemark('');setSelected([]);toast('Local follow-up recorded.')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
  const save=async()=>{setBusy(true);try{await guardedRecord('findings',id,['audits','departments'],(old,rows,write,actor)=>policyCommand(old,{policy:form,revision:f.communicationRevision||0},rows,actor),{logAction:'Recorded official follow-up policy',logDetail:f.officialNumber});setForm(null);toast('Policy recorded.')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
  return <section className="card para-panel"><div className="para-panel-head"><h4>Official para follow-up</h4></div><div className="para-panel-body para-form"><p className="small muted">{p?'Policy '+p.orderRef+' · v'+p.version+' · '+(p.enabled?'Automatic in open browser':'Paused'):'No approved policy recorded. No automatic official SLA is assumed.'}</p>
