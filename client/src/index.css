@@ -968,6 +968,12 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 @media(max-width:650px){.report-stage{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Periodic returns: concise registry, expandable source records */
+.returns-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px 12px}
+.returns-filter-field{flex:0 1 190px;min-width:150px;margin:0}
+.returns-filter-field>.input,.returns-filter-field>.select{width:100%;min-width:0}
+.returns-filter-search{flex-basis:245px}
+.returns-filter-reset{flex:none;margin-bottom:1px;font-size:20px}
+.returns-filter-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-left:auto}
 .return-mini-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .return-mini{border-radius:9px;background:var(--surface-2);border:1px solid var(--border);padding:10px 12px;min-width:0}
 .return-mini span{display:block;color:var(--text-3);font-size:11px;margin-bottom:4px}
