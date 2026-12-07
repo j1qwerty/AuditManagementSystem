@@ -1,4 +1,4 @@
-import {buildDemoScenarios,planScenarioAdditions,DEMO_SCENARIO_STORES} from '../lib/demoScenarios.js'
+import {WORKSPACE_SEED_REVISION,SEED_UPGRADE_STORES,isLegacySeedWorkspace,planWorkspaceSeedUpgrade} from '../lib/workspaceSeedUpgrade.js'
 import {officialAutoEligibility} from '../lib/officialCommunicationRules.js'
 import {committeeProjection,currentCommitteeMember} from '../lib/committeeRules.js'
 import {publicUser,fileVisible} from '../lib/audienceRules.js'
@@ -22,14 +22,13 @@ import config from '../lib/config'
 import {visibleWorkspace,mergeReader,SCOPED_STORES,scopedStores,guardScopeWrite} from '../lib/scopeRules'
 import {validateAttachment} from '../lib/documentRules'
 import { prepareNotice, deliverNotice, cancelNotice, noticeVisible, editNotice, acknowledgeNotice } from '../lib/noticeRules'
-import {buildUPDemoDirectory,planUPDemoAdditions} from '../lib/upDemoDirectory'
 import { buildAllSeedData } from '../lib/seed'
 import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
 import { canAction, validatePermissionEdit } from '../lib/permissions'
 import { autoEligibility,prepareDispatch,notificationAllowed } from '../lib/communicationRules'
 import { useAuth } from './AuthContext'
 
-const SEED_VERSION = '8' // records the demo seed used on a new workspace
+const SEED_VERSION = WORKSPACE_SEED_REVISION
 const DATA_STORES = [
   'users', 'departments', 'audits', 'findings', 'observations', 'documents', 'messages',
   'notifications', 'activity', 'transactions', 'reports', 'templates', 'integrations',
@@ -62,9 +61,14 @@ export function DataProvider({ children }) {
     let cancelled = false
     ;(async () => {
       try {
-        if (config.seedDemoData && await idb.seedIfEmpty(buildAllSeedData)) {
-          ls.set('seeded_version', SEED_VERSION)
-          ls.set('seed_integrity', SEED_VERSION)
+        if (config.seedDemoData) {
+          const seeded=await idb.seedIfEmpty(buildAllSeedData,SEED_VERSION)
+          if(seeded){ls.set('seeded_version',SEED_VERSION);ls.set('seed_integrity',SEED_VERSION)}
+          else try{
+            if(await idb.upgradeSeedFixtures(SEED_UPGRADE_STORES,SEED_VERSION,isLegacySeedWorkspace,rows=>planWorkspaceSeedUpgrade(rows,config.defaultPassword))){
+              ls.set('seeded_version',SEED_VERSION);ls.set('seed_integrity',SEED_VERSION)
+            }
+          }catch(e){console.warn('Seed upgrade skipped; existing workspace preserved.',e);toast('Existing workspace preserved. Automatic reference data upgrade could not be applied.','error')}
         }
         const loaded = await idb.snapshot()
         if (!cancelled) {
@@ -442,38 +446,11 @@ export function DataProvider({ children }) {
     return()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',resume)}
   },[ready,currentUser?.id,noticeMutation])
 
-  const addUPDemoDirectory=useCallback(async()=>{
-    if(!config.seedDemoData)throw new Error('Demo directory is disabled for this workspace.')
-    const fixtures=buildUPDemoDirectory(config.defaultPassword)
-    const id=uid('act')
-    let counts={users:0,departments:0}
-    await idb.guardedMutation('activity',id,['users','departments'],(old,rows,write)=>{
-      const actor=rows.users.find(u=>u.id===currentUser?.id&&u.role==='admin'&&u.status==='Active')
-      if(!actor)throw new Error('Administrator access required.')
-      const additions=planUPDemoAdditions(rows,fixtures)
-      counts={users:additions.users.length,departments:additions.departments.length}
-      for(const d of additions.departments)write('departments',d)
-      for(const u of additions.users)write('users',u)
-      return {id,userId:actor.id,userName:actor.name,action:'Added synthetic UP demo directory',entityType:'users',entityId:id,details:counts.users+' accounts; '+counts.departments+' departments',remarks:'Local prototype fixtures only',timestamp:todayISO(),location:'Local browser',ip:''}
-    })
-    const names=['users','departments','activity']
-    const updates=await Promise.all(names.map(n=>idb.getAll(n)))
-    setData(d=>({...d,...Object.fromEntries(names.map((n,i)=>[n,updates[i]]))}))
-    names.forEach(broadcast)
-    return counts
-  },[currentUser?.id,broadcast])
-  const addDemoScenarios=useCallback(async(preview=false)=>{
-    if(!config.seedDemoData)throw Error('Demo data is disabled for this workspace.')
-    const snapshot=await idb.snapshot(),actor=snapshot.users.find(u=>u.id===currentUser?.id&&u.role==='admin'&&u.status==='Active');if(!actor)throw Error('Administrator required.')
-    const plan=rows=>planScenarioAdditions(rows,buildDemoScenarios(config.defaultPassword,rows.rolePermissions));const count=rows=>Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,v.length]));if(preview)return count(plan(snapshot));let counts
-    const id=uid('act');await idb.guardedMutation('activity',id,[...DEMO_SCENARIO_STORES,'rolePermissions'],(old,rows,write)=>{if(!rows.users.some(u=>u.id===actor.id&&u.role==='admin'&&u.status==='Active'))throw Error('Administrator required.');const additions=plan(rows);counts=count(additions);for(const [store,records] of Object.entries(additions))for(const row of records)write(store,row);return {id,userId:actor.id,userName:actor.name,action:'Added synthetic V-0.3 scenarios',entityType:'users',entityId:id,details:JSON.stringify(counts),timestamp:todayISO(),remarks:'Synthetic only; no role permissions changed',location:'Local browser',ip:''}})
-    const names=[...DEMO_SCENARIO_STORES.filter(n=>n!=='files'),'activity'];const values=await Promise.all(names.map(n=>idb.getAll(n)));setData(d=>({...d,...Object.fromEntries(names.map((n,i)=>[n,values[i]]))}));names.forEach(broadcast);return counts
-  },[currentUser?.id,broadcast])
   // ---------------- workspace data reset ----------------
   const resetWorkspaceData = useCallback(async () => {
     const seed = buildAllSeedData()
     // Use the same verified atomic replacement path as backup restore.
-    const loaded = await idb.applyBackup({ mode: 'replace', rows: seed }, currentUser?.id, config.defaultPassword)
+    const loaded = await idb.applyBackup({ mode: 'replace', rows: seed, seedRevision:SEED_VERSION }, currentUser?.id, config.defaultPassword)
     ls.set('seeded_version', SEED_VERSION)
     ls.set('seed_integrity', SEED_VERSION)
     setData(Object.fromEntries(DATA_STORES.map(store => [store, loaded[store]])))
@@ -530,7 +507,7 @@ export function DataProvider({ children }) {
     save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions, selectAppointment,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
     sendEmail, commitCommunication, noticeMutation, toast, toasts,
-    resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed, addUPDemoDirectory, addDemoScenarios
+    resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed
   }
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>

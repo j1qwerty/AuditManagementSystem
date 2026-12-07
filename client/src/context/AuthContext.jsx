@@ -121,7 +121,7 @@ export function AuthProvider({ children }) {
     if(!config.ssoEnabled)return {ok:false,error:'Simulated SSO is disabled.'}
     try{
       const users=await idb.getAll('users')
-      const user=users.find(u=>u.role==='director'&&u.status==='Active')||users.find(u=>u.status==='Active')
+      const user=users.find(u=>u.role==='director'&&u.status==='Active'&&!u.demo)||users.find(u=>u.role==='director'&&u.status==='Active')||users.find(u=>u.status==='Active')
       if(!user)return {ok:false,error:'No active accounts are available.'}
       return completeLogin(user,config.ssoProviderName)
     }catch{return {ok:false,error:'Could not read your account. Try again.'}}

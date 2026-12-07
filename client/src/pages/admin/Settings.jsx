@@ -19,6 +19,7 @@ export default function Settings() {
   const [confirm, setConfirm] = useState(null)
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
+  const [reseedBusy,setReseedBusy]=useState(false)
   const [usage, setUsage] = useState({ usage: null, quota: null })
   const [settings, setSettings] = useState(() => ls.getSettings({ notifyDeadlines: true, notifyFindings: true, notifyReviews: true, notifyMessages: true, notifyEscalations: true }))
 
@@ -161,6 +162,7 @@ export default function Settings() {
       {tab === 'data' && <RetentionRegister/>}
       {tab === 'developer' && (
         <div className="flex-col" style={{ gap: 16 }}>
+          {config.seedDemoData&&<div className="card"><div className="card-head"><h3>Workspace seed data</h3></div><div className="card-pad"><p className="muted small">The complete Uttar Pradesh reference directory and all included audit workflow records are loaded automatically on first launch. Reseeding restores the full starter workspace, including the original records, accounts, permissions, notices and files.</p><p className="muted small mt-2">Institution names and designations are based on public sources. Account identities, postings, budgets, orders and audit records are illustrative local data, not official government records.</p><div className="flex wrap mt-3"><button className="btn btn-danger" disabled={reseedBusy||backupBusy} onClick={()=>setConfirm({kind:'reseed'})}>Reseed data</button><button className="btn btn-secondary" disabled={backupBusy||reseedBusy} onClick={exportBackup}>Download backup first</button></div></div></div>}
           <div className="card">
             <div className="card-head">
               <h3>Integration readiness</h3>
@@ -260,20 +262,20 @@ export default function Settings() {
 
       <ConfirmDialog
         open={!!confirm} onClose={() => setConfirm(null)}
-        title={confirm && confirm.kind === 'reset' ? 'Restore original content' : 'Clear all data'}
-        message={confirm && confirm.kind === 'reset'
-          ? 'All changes will be replaced with the original workspace content. Continue?'
+        title={confirm?.kind==='reseed'?'Reseed complete workspace':confirm?.kind==='reset'?'Restore original content':'Clear all data'}
+        message={confirm?.kind==='reseed'?'All current browser data, custom records, account changes, permissions and files will be replaced by the complete starter dataset. Download a backup first. You will be signed out. Continue?':confirm?.kind==='reset'
+          ? 'All changes will be replaced with the complete starter workspace content. Continue?'
           : 'This removes ALL data from this browser. The app will be empty afterwards. Continue?'}
-        confirmLabel={confirm && confirm.kind === 'reset' ? 'Restore' : 'Clear Everything'}
-        danger={confirm && confirm.kind === 'wipe'}
+        confirmLabel={confirm?.kind==='reseed'?'Reseed complete data':confirm?.kind==='reset'?'Restore':'Clear Everything'}
+        danger={confirm?.kind==='wipe'||confirm?.kind==='reseed'}
         onConfirm={async () => {
           try {
-            if (confirm.kind === 'reset') { await resetWorkspaceData(); toast('Workspace restored to original content') }
+            if (confirm.kind === 'reseed'||confirm.kind==='reset') {setReseedBusy(true); await resetWorkspaceData(); toast('Complete starter workspace restored') }
             else { await wipeAllData(); toast('All data cleared') }
             setConfirm(null)
           } catch {
             toast('Could not complete the storage operation. Please retry.', 'error')
-          }
+          } finally {setReseedBusy(false)}
         }}
       />
     </div>

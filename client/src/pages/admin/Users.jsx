@@ -15,7 +15,7 @@ import { accountFields, validateAccount, assertActiveAdmin, referencesToUser } f
 import { useTabMemory } from '../../lib/router'
 
 export default function Users() {
-  const { data, usersNamed, save, updateRecord, guardedRecord, remove, setRolePermissions, currentUser, toast, can, notify, addUPDemoDirectory, addDemoScenarios } = useData()
+  const { data, usersNamed, save, updateRecord, guardedRecord, remove, setRolePermissions, currentUser, toast, can, notify } = useData()
   const [tab, setTab] = useTabMemory('users')
   const [editing, setEditing] = useState(null)
   const [appointmentUser,setAppointmentUser]=useState(null)
@@ -24,9 +24,6 @@ export default function Users() {
   const [statusF, setStatusF] = useState('all')
   const [deptF, setDeptF] = useState('all')
   const [districtF,setDistrictF]=useState('all')
-  const [demoConfirm,setDemoConfirm]=useState(false)
-  const [scenarioPreview,setScenarioPreview]=useState(null)
-  const [demoBusy,setDemoBusy]=useState(false)
   const [permTab, setPermTab] = useState(ROLE_ORDER[1])
 
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
@@ -95,7 +92,7 @@ export default function Users() {
 
   return (
     <div>
-      <PageHead title="Users & Roles" sub="Accounts, role assignment and the editable permission matrix" actions={tab === 'users' && can('user.manage')&&<>{config.seedDemoData&&<><button className="btn btn-secondary" onClick={()=>setDemoConfirm(true)}>Add UP demo directory</button><button className="btn btn-secondary" onClick={async()=>{try{setScenarioPreview(await addDemoScenarios(true))}catch(e){toast(e.message,'error')}}}>Add V-0.3 scenarios</button></>}<button className="btn btn-primary" onClick={()=>setEditing({new:true})}>+ Add User</button></>} />
+      <PageHead title="Users & Roles" sub="Accounts, role assignment and the editable permission matrix" actions={tab === 'users' && can('user.manage')&&<><button className="btn btn-primary" onClick={()=>setEditing({new:true})}>+ Add User</button></>} />
 
       <Tabs
         tabs={[{ key: 'users', label: 'Users', count: data.users.length }, { key: 'roles', label: 'Roles & Permissions' }]}
@@ -162,7 +159,6 @@ export default function Users() {
             actionsLabel="Manage"
           />
 
-          {scenarioPreview&&<Modal open title="Add fictional V-0.3 scenarios?" onClose={()=>!demoBusy&&setScenarioPreview(null)} footer={<button className="btn btn-primary" disabled={demoBusy} onClick={async()=>{setDemoBusy(true);try{const result=await addDemoScenarios();toast(Object.values(result).reduce((a,b)=>a+b,0)+' synthetic records added');setScenarioPreview(null)}catch(e){toast(e.message,'error')}finally{setDemoBusy(false)}}}>Add synthetic scenarios</button>}><p>Existing records and role permissions are not overwritten. New feature actions need explicit role and appointment grants.</p>{Object.entries(scenarioPreview).map(([k,v])=><p key={k}>{k}: {v}</p>)}<p>Sign in using v03-lead@demo.invalid, v03-cao@demo.invalid, v03-ddo@demo.invalid, v03-chair@demo.invalid or other named scenario accounts with the configured demo password.</p></Modal>}{demoConfirm&&<Modal open title="Add synthetic UP directory?" onClose={()=>!demoBusy&&setDemoConfirm(false)} footer={<><button className="btn btn-secondary" disabled={demoBusy} onClick={()=>setDemoConfirm(false)}>Cancel</button><button className="btn btn-primary" disabled={demoBusy} onClick={async()=>{setDemoBusy(true);try{const result=await addUPDemoDirectory();toast(result.users+' demo users and '+result.departments+' departments added');setDemoConfirm(false)}catch(e){toast(e.message,'error')}finally{setDemoBusy(false)}}}>Add demo data</button></>}>Adds fictional accounts and offices for all 75 districts without replacing existing records. These are local prototype accounts, not actual government postings.</Modal>}
           {appointmentUser&&<AppointmentEditor userId={appointmentUser} onClose={()=>setAppointmentUser(null)}/>}
           {editing && <UserModal user={editing.new ? null : editing} data={data} onClose={() => setEditing(null)} onSave={saveUser} />}
           <ConfirmDialog

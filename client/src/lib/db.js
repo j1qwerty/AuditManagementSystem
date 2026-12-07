@@ -99,7 +99,7 @@ function tx(store, mode, fn) {
 export const idb = {
   // Count every store and seed in the same exclusive transaction. Concurrent
   // tabs cannot both observe an empty workspace or replace existing records.
-  async seedIfEmpty(buildSeed) {
+  async seedIfEmpty(buildSeed,seedRevision) {
     const db = await openDB()
     return new Promise((resolve, reject) => {
       const t = db.transaction(SCHEMA_STORES, 'readwrite')
@@ -115,7 +115,7 @@ export const idb = {
         try {
           const seed = buildSeed()
           for (const [name, rows] of Object.entries(seed)) for (const row of rows) t.objectStore(name).add(row)
-          t.objectStore(WORKSPACE_META).put({ id:'state', status:'initialized' })
+          t.objectStore(WORKSPACE_META).put({ id:'state', status:'initialized',seedRevision })
           seeded = true
         } catch (error) { abort(error) }
       }
@@ -130,6 +130,26 @@ export const idb = {
           request.onsuccess = () => { hasRecords ||= request.result > 0; checked() }
         }
       } catch (error) { abort(error) }
+    })
+  },
+  // One-time additive migration of a recognized local seed. The state marker
+  // and all writes share the same transaction, including across browser tabs.
+  async upgradeSeedFixtures(stores,revision,recognize,plan) {
+    const db=await openDB(),names=[...new Set(stores)]
+    return new Promise((resolve,reject)=>{
+      const t=db.transaction([...names,WORKSPACE_META],'readwrite'),rows={}
+      let pending=names.length+1, state, upgraded=false, failure
+      t.oncomplete=()=>resolve(upgraded)
+      t.onabort=()=>reject(failure||t.error||new Error('Workspace seed upgrade aborted'))
+      const checked=()=>{if(--pending)return;try{
+        if(state?.status!=='initialized'||state.origin==='restored'||state.seedRevision===revision||!recognize(rows))return
+        const changes=plan(rows)
+        for(const [name,records] of Object.entries(changes))for(const row of records)t.objectStore(name).put(row)
+        t.objectStore(WORKSPACE_META).put({...state,seedRevision:revision})
+        upgraded=true
+      }catch(e){failure=e;try{t.abort()}catch{}}}
+      const meta=t.objectStore(WORKSPACE_META).get('state');meta.onsuccess=()=>{state=meta.result;checked()}
+      for(const name of names){const os=t.objectStore(name),req=name==='files'?os.getAllKeys():os.getAll();req.onsuccess=()=>{rows[name]=req.result;checked()}}
     })
   },
   // Apply all collections in one transaction. Read current users inside
@@ -166,7 +186,7 @@ export const idb = {
                   store.put(name === 'users' ? restoreUser(row, old, demoPassword) : row)
                 }
               }
-              if (plan.mode === 'replace') t.objectStore(WORKSPACE_META).put({id:'state',status:STORES.every(name=>plan.rows[name]?.length===0)?'cleared':'initialized'})
+              if (plan.mode === 'replace') t.objectStore(WORKSPACE_META).put({id:'state',status:STORES.every(name=>plan.rows[name]?.length===0)?'cleared':'initialized',...(plan.seedRevision?{seedRevision:plan.seedRevision}:{origin:'restored'})})
               requests = Object.fromEntries(STORES.map(name=>[name,t.objectStore(name).getAll()]))
             } catch (error) { abort(error) }
           }

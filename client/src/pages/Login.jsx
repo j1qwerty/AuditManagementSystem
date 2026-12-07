@@ -30,7 +30,7 @@ export default function Login() {
   const accounts = useMemo(
     () =>
       Object.keys(ROLES)
-        .map((role) => ({ role, user: data.users.find((u) => u.role === role && u.status === 'Active') }))
+        .map((role) => ({ role, user: data.users.find(u=>u.role===role&&u.status==='Active'&&!u.demo)||data.users.find(u=>u.role===role&&u.status==='Active') }))
         .filter((x) => x.user),
     [data.users]
   )

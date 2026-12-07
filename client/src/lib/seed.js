@@ -1,4 +1,4 @@
-import {isolatedScenarioPermissions} from './demoScenarios.js'
+import {buildDemoScenarios,isolatedScenarioPermissions} from './demoScenarios.js'
 import {districtRecord} from './upDirectory.js'
 import {officeIdentity} from './officeDirectory.js'
 // Seed data for the workspace. Everything is generated relative to *today* so
@@ -9,6 +9,8 @@ import { uid, isoDaysAgo, clamp, makePdf, stableIp as ipFor } from './utils.js'
 import { seededRandom } from './utils.js'
 import { buildUPDemoDirectory } from './upDemoDirectory.js'
 import { defaultRolePermissions } from './permissions.js'
+import { STORES } from './db.js'
+import { buildWorkspaceNotices } from './workspaceSeedUpgrade.js'
 
 const fy = config.fiscalYear                       // e.g. "2026-27"
 const fyStart = Number(fy.split('-')[0])           // e.g. 2026
@@ -963,7 +965,8 @@ export function buildAllSeedData() {
   const loginEvents = buildLoginEvents().map((le) => ({ ...le, ip: ipFor(le.userId, le.timestamp) }))
 
   const upDemo=buildUPDemoDirectory(config.defaultPassword)
-  return {
+  const base = {
+    ...Object.fromEntries(STORES.map(store=>[store,[]])),
     users: [...WORKSPACE_USERS.map((u) => ({
       id: u[0], name: u[1], email: u[2], password: config.defaultPassword, role: u[3],
       designation: u[4], departmentId: u[5], district:'Lucknow',districtId:districtRecord('Lucknow').id, phone: '+91 9' + String(100000000 + Math.abs(u[0].split('').reduce((s, c) => s + c.charCodeAt(0), 0)) % 899999999),
@@ -1001,6 +1004,12 @@ export function buildAllSeedData() {
     commsLogs: buildCommsLogs(),
     notices: []
   }
+  const scenarios=buildDemoScenarios(config.defaultPassword,base.rolePermissions)
+  for(const [store,records] of Object.entries(scenarios))base[store].push(...records)
+  const seededNotices=buildWorkspaceNotices(base)
+  base.notices.push(...seededNotices.notices)
+  base.notifications.push(...seededNotices.notifications)
+  return base
 }
 
 export const CHECKLIST_TEMPLATE_LIST = CHECKLIST_TEMPLATES
