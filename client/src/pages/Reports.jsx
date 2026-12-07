@@ -26,6 +26,7 @@ const STATUS_FLOW = ['Draft', 'In Review', 'Approved', 'Final']
 export default function Reports() {
   const { data, save, updateRecord, guardedRecord, remove, currentUser, notify, can, toast } = useData()
   const [tab, setTab] = useTabMemory('reports')
+  const [reportStatus, setReportStatus] = useState('all')
   const [generateOpen, setGenerateOpen] = useState(getQuery().get('tab') === 'generate')
   const [corrigendum,setCorrigendum]=useState(null)
   const [viewReport, setViewReport] = useState(null)
@@ -41,6 +42,7 @@ export default function Reports() {
   const caoIds = data.users.filter((u) => u.role === 'cao').map((u) => u.id)
   const directorIds = data.users.filter((u) => u.role === 'director').map((u) => u.id)
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
+  const visibleReports = data.reports.filter(r => reportStatus === 'all' || r.status === reportStatus)
 
   const generate=async form=>{
     const id=uid('r')
@@ -105,21 +107,22 @@ export default function Reports() {
     <div>
       <PageHead
         title="Audit Reports"
-        sub="Generate, review and issue audit reports from customisable templates"
+        sub="Prepare a draft, send it for independent review, approve and issue the final report"
         actions={can('report.create') ? <button className="btn btn-primary" onClick={() => {setCorrigendum(null);setGenerateOpen(true)}}>+ Generate Report</button> : null}
       />
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       {tab === 'reports' && (
         <div>
-          <div className="grid grid-4 mb-3">
-            <StatCard label="All Reports" value={data.reports.length} strip="#8b53ac" foot="in the registry" />
-            <StatCard label="Drafts" value={data.reports.filter((r) => r.status === 'Draft').length} strip="#8d7f9a" />
-            <StatCard label="In Review" value={data.reports.filter((r) => r.status === 'In Review').length} strip="#d97706" />
-            <StatCard label="Issued (Final)" value={data.reports.filter((r) => r.status === 'Final').length} strip="#0f9d6e" />
+          <div className="grid grid-5 mb-3">
+            <StatCard label="All Reports" value={data.reports.length} strip="#8b53ac" foot="in the registry" onClick={() => setReportStatus('all')} />
+            <StatCard label="Drafts" value={data.reports.filter((r) => r.status === 'Draft').length} strip="#8d7f9a" foot="being prepared" onClick={() => setReportStatus('Draft')} />
+            <StatCard label="In Review" value={data.reports.filter((r) => r.status === 'In Review').length} strip="#d97706" foot="awaiting review" onClick={() => setReportStatus('In Review')} />
+            <StatCard label="Approved" value={data.reports.filter((r) => r.status === 'Approved').length} strip="#0488fb" foot="ready for issue" onClick={() => setReportStatus('Approved')} />
+            <StatCard label="Issued" value={data.reports.filter((r) => r.status === 'Final').length} strip="#0f9d6e" foot="final reports" onClick={() => setReportStatus('Final')} />
           </div>
           <DataTable
-            rows={data.reports}
+            rows={visibleReports}
             columns={[
               {
                 key: 'title', label: 'Report', sortable: true,
@@ -157,6 +160,7 @@ export default function Reports() {
             ]}
             searchKeys={['title', 'templateName', 'status', 'generatedByName', (r) => deptName(r.departmentId)]}
             searchPlaceholder="Search reports…"
+            filters={[{value:reportStatus,onChange:setReportStatus,options:[{value:'all',label:'All statuses'},...STATUS_FLOW.map(value=>({value,label:value}))]}]}
             rowClick={(r) => setViewReport(r)}
             csvName="reports"
             emptyTitle="No reports yet"
@@ -247,7 +251,7 @@ export default function Reports() {
                   { label: 'Excel (.xlsx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportExcel(viewReport) }
                 ]}
               />
-              {can('report.create')&&viewReport.status==='Draft'&&<button className="btn btn-secondary" onClick={()=>setRevision({id:viewReport.id,title:viewReport.title,summary:viewReport.summary||'',version:viewReport.version||1,inspection:viewReport.inspection,responseDays:viewReport.responseDays})}>Edit / revise draft</button>}
+              {can('report.create')&&viewReport.status==='Draft'&&<button className="btn btn-secondary" onClick={()=>setRevision({id:viewReport.id,title:viewReport.title,summary:viewReport.summary||'',version:viewReport.version||1,inspection:viewReport.inspection,responseDays:viewReport.responseDays})}>Edit draft</button>}
               {can('report.create') && viewReport.status === 'Draft' && <button className="btn btn-secondary" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'In Review' }); setRemarks('') }}>➤ Send for Review</button>}
               {can('report.approve') && viewReport.status === 'In Review' && <button className="btn btn-secondary" onClick={()=>{setStatusChange({report:viewReport,newStatus:'Draft'});setRemarks('')}}>Return for Correction</button>}
               {can('report.approve') && viewReport.status === 'In Review' && <button className="btn btn-success" onClick={() => { setStatusChange({ report: viewReport, newStatus: 'Approved' }); setRemarks('') }}>✓ Approve</button>}
@@ -337,7 +341,7 @@ function GenerateModal({ data, onClose, onSave,original,initialAuditId }) {
   const tpl = data.templates.find((t) => t.id === f.templateId)
   return (
     <Modal
-      open onClose={onClose} title="Generate Report" sub="Pick an audit and a template - a draft is created that you can export"
+      open onClose={onClose} title={original ? 'Prepare report corrigendum' : 'Generate audit report'} sub="Choose the audit and template. Generation creates a draft that must pass the review and issue steps."
       size="md"
       footer={
         <>
@@ -346,11 +350,12 @@ function GenerateModal({ data, onClose, onSave,original,initialAuditId }) {
         </>
       }
     >
+      <div className="callout mb-3"><b>Report workflow</b><div className="small mt-1">1. Generate draft → 2. Independent review → 3. Approval → 4. Final issue</div>{(f.officialInspection||audit?.annualPlanId||audit?.assignmentOrder)&&<div className="small mt-1">Official inspection reports require completed fieldwork and a registered office. Final issue freezes the approved report and records dispatch.</div>}</div>
       <div className="form-grid">
         <div className="field span-all">
           <label>Audit <span className="req">*</span></label>
           <select disabled={!!original} className="select" value={f.auditId} onChange={(e) => set('auditId', e.target.value)}>
-            {data.audits.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.title}</option>)}
+            {data.audits.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.title} · {a.status}</option>)}
           </select>
         </div>
         <div className="field span-all">
