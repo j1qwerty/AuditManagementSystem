@@ -1,3 +1,4 @@
+import {assertSeparateFollowup} from '../lib/correctiveActionRules.js'
 import RuleLink from '../components/RuleLink.jsx'
 import ReferralPanel from '../components/ReferralPanel.jsx'
 import OfficialFollowup from '../components/OfficialFollowup.jsx'
@@ -156,7 +157,7 @@ export default function AuditDetail({ id }) {
       />
 
       <Tabs tabs={groupTabs} active={activeGroup?.key} onChange={key=>{const group=groups.find(g=>g.key===key);if(group)setTab(group.leaves.includes(tab)?tab:group.leaves[0])}} />
-      {secondaryTabs.length>1&&<div aria-label="Workspace sections"><Tabs tabs={secondaryTabs} active={tab} onChange={setTab}/></div>}
+      {secondaryTabs.length>1&&<div className="audit-secondary-tabs" aria-label="Workspace sections"><Tabs tabs={secondaryTabs} active={tab} onChange={setTab}/></div>}
 
       {tab==='overview'&&isAuditee(currentUser)&&<div className="card card-pad"><h3>Office audit summary</h3><KV rows={[["Audit status",audit.status],["Period",audit.auditPeriod],["Office",audit.unitName||'Department-wide'],["Start",fmtDate(audit.startDate)],["End",fmtDate(audit.endDate)]]}/><p className="muted small">Internal audit preparation and working records are not shared. Use Findings & Objections to respond to released records and view corrective actions.</p></div>}
       {tab==='overview'&&!isAuditee(currentUser)&&<AssignmentOrder audit={audit}/>}
@@ -1123,7 +1124,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
     try{await guardedRecord('observations',rec.id,['audits','findings'],(old,rows,write,actor)=>{
       if(old)throw Error('Observation ID already exists.')
       assertAuditParent(rows,rec,audit.id)
-      if(rec.findingId&&!rows.findings.some(f=>f.id===rec.findingId&&f.auditId===rec.auditId&&f.departmentId===rec.departmentId))throw Error('The finding belongs to another audit.')
+      assertSeparateFollowup(rec,rows.findings)
       if(!rec.title.trim()||!rec.requirement.trim())throw Error('Enter the title and requirement.')
       return {...rec,revision:1,history:[{date:new Date().toISOString(),event:'Observation raised on '+audit.code+' by '+actor.name,userId:actor.id}]}
     },{actions:['observation.update'],logAction:'Raised observation',logDetail:audit.code+' · '+o.title,notifications:(next,old,rows)=>[{userIds:rows.users.filter(u=>u.role==='coordinator'&&u.departmentId===next.departmentId).map(u=>u.id),type:'Compliance',title:'New compliance observation on '+audit.code,body:next.title,link:'#/compliance'}]})}catch(e){toast(e.message,'error');return}
@@ -1152,7 +1153,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
   return (
     <div>
       <div className="flex-between mb-2">
-        <div className="muted small">{observations.length} compliance observations on this audit</div>
+        <div className="muted small">{observations.length} existing or independent compliance records. For issued paras, open the finding to manage individual corrective actions.</div>
         {canUpdate && <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Raise Observation</button>}
       </div>
 
@@ -1246,7 +1247,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
       </Modal>
 
       {/* add observation */}
-      <ObsModal open={showAdd} onClose={() => setShowAdd(false)} onSave={createObs} findings={findings} />
+      <ObsModal open={showAdd} onClose={() => setShowAdd(false)} onSave={createObs} findings={findings.filter(f=>f.lifecycleVersion!==1)} />
 
       {/* reminder modal — remark + role-based recipients */}
       <CommsActionModal

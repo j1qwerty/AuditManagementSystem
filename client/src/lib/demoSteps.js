@@ -75,7 +75,7 @@ export const DEMOS = {
     c('button[title="Preview"]',null,{q:'.evidence-file-row',text:'demo-evidence.txt',scope:main}), b('Download'), close(), tab('Fieldwork'),tab('Work Papers'), tab('Activity'), tab('Overview')
   ],
   'finding-compliance': () => [
-    role(senior), ...audit(), tab('Findings & Objections'),tab('Findings'), b('+ Raise Finding',main),
+    role(senior), ...audit(), tab('Findings & Objections'),c('.audit-secondary-tabs .tab','Findings',main), b('+ Raise Finding',main),
     f('input[placeholder^="Short, factual"]',finding), sel('Severity','High'), sel('Category','Compliance'),
     f('input[type=number]','25'), f('input[type=date]',due()), input('Audit para / objection reference','DEMO-PARA-01'), input('Applicable rule / evidence reference','Demo voucher reference'), input('Recommendation / corrective action','Maintain verification register','textarea'), input('Description','Sample exception: the verification register was not produced.','textarea'), b('Raise Finding'),
     role(coord), nav('/findings','Findings Registry'), find(finding), c('tr',finding,main), b('Submit Department Response'), remarks('The register has been requested from the department.'), b('Submit Response'), close(),
