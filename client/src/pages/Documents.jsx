@@ -175,11 +175,11 @@ export default function Documents() {
             key: 'versions', label: 'Versions', num: true, sortable: true, sort: (d) => d.versions.length,
             render: (d) => (
               <span className="flex" style={{ gap: 6 }} title={d.versions.map((v) => `v${v.v} — ${v.by} — ${v.note}`).join('\n')}>
-                <button className="btn btn-secondary btn-sm" title="View version history" onClick={()=>setHistory(d.id)}>v{d.versions.length}</button>
+                <button className="btn btn-secondary btn-sm" title="View version history" onClick={e=>{e.stopPropagation();setHistory(d.id)}}>v{d.versions.length}</button>
                 {allowed(d,'edit') && !d.archivedAt && (
                   <button
                     className="btn-icon" style={{ width: 24, height: 24, fontSize: 11 }} title="Upload new version"
-                    onClick={() => setVersionDoc(d)}
+                    onClick={e => {e.stopPropagation();setVersionDoc(d)}}
                   >⇧</button>
                 )}
               </span>
@@ -459,3 +459,4 @@ function ShareModal({doc,users,teams,onClose,onSave,busy}){
     />
   </Modal>
 }
+
