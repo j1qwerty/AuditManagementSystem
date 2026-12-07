@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 import ls from '../lib/storage'
 import idb from '../lib/db'
 import config from '../lib/config'
-import { uid, stableIp } from '../lib/utils'
+import { uid } from '../lib/utils'
 import { resetNavHistory, suppressNextNavPush } from '../lib/router'
 
 const AuthContext = createContext(null)
@@ -37,7 +37,7 @@ async function recordLoginEvent(user, via, status) {
     userId: user.id,
     userName: user.name,
     timestamp: new Date().toISOString(),
-    ip: stableIp(user.id + '|' + new Date().toDateString()),
+    ip: 'Not collected',
     ...info,
     via,
     status
@@ -94,7 +94,7 @@ export function AuthProvider({ children }) {
         if(latest.status!=='Active'||(via==='Password'&&latest.password!==password))throw new Error('Account details changed. Please sign in again.')
         return {...latest,lastLogin:new Date().toISOString()}
       })
-      const s={userId:current.id,loginAt:new Date().toISOString(),via,ip:stableIp(current.id+'|'+new Date().toDateString())}
+      const s={userId:current.id,loginAt:new Date().toISOString(),via,ip:'Not collected'}
       persistSession(s)
       suppressNextNavPush();resetNavHistory();setSession(s);setSessionNotice(null)
       let warning

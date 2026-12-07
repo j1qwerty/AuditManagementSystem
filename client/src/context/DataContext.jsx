@@ -463,7 +463,7 @@ export function DataProvider({ children }) {
   const resetWorkspaceData = useCallback(async () => {
     const seed = buildAllSeedData()
     // Use the same verified atomic replacement path as backup restore.
-    const loaded = await idb.applyBackup({ mode: 'replace', rows: seed, seedRevision:SEED_VERSION }, currentUser?.id, config.defaultPassword)
+    const loaded = await idb.applyBackup({ mode: 'replace', rows: seed, seedRevision:SEED_VERSION, auditAction:'Restored starter workspace' }, currentUser?.id, config.defaultPassword)
     ls.set('seeded_version', SEED_VERSION)
     ls.set('seed_integrity', SEED_VERSION)
     setData(Object.fromEntries(DATA_STORES.map(store => [store, loaded[store]])))
@@ -487,7 +487,7 @@ export function DataProvider({ children }) {
 
   const importData = useCallback(async (json) => {
     const plan = parseWorkspaceBackup(json, STORES)
-    const loaded = await idb.applyBackup(plan, currentUser?.id, config.defaultPassword)
+    const loaded = await idb.applyBackup({...plan,auditAction:plan.mode==='replace'?'Restored workspace backup':'Imported legacy workspace metadata'}, currentUser?.id, config.defaultPassword)
     setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
     setWorkspaceEmpty(STORES.every(store => loaded[store].length===0))
     setLoadError(false)
@@ -503,8 +503,9 @@ export function DataProvider({ children }) {
     const actor=snapshot.users.find(u=>u.id===currentUser?.id)
     if(actor?.role!=='admin'||actor.status!=='Active'||!canAction(actor,'settings.manage',snapshot.rolePermissions))throw Error('Only an active technical administrator can export a complete workspace backup.')
     const backup = await buildWorkspaceBackup(snapshot, config.appName)
+    await logActivity('Prepared workspace backup','System','backup','Complete local workspace backup prepared; download requested')
     return JSON.stringify(backup, null, 2)
-  }, [currentUser?.id])
+  }, [currentUser?.id,logActivity])
 
   const readFile=useCallback(async fileId=>{
     return idb.readAuthorizedFile(fileId,snapshot=>{

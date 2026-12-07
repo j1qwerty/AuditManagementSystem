@@ -6,6 +6,7 @@
 // the database one version higher, which runs onupgradeneeded and creates it -
 // no manual reset is ever needed on machines that ran an older build.
 import config from './config.js'
+import {uid} from './utils.js'
 import { WORKSPACE_SCHEMA_REVISION, restoreUser } from './backup.js'
 
 export const STORES = [
@@ -186,6 +187,7 @@ export const idb = {
                   store.put(name === 'users' ? restoreUser(row, old, demoPassword) : row)
                 }
               }
+              if(plan.auditAction&&actor)t.objectStore('activity').put({id:uid('act'),userId:actor.id,userName:actor.name,actorRole:actor.role,appointmentId:null,action:plan.auditAction,entityType:'System',entityId:'backup',details:plan.mode==='replace'?'Replaced workspace; previous local history may have been replaced by backup history.':'Merged metadata; existing files retained.',remarks:'',timestamp:new Date().toISOString(),location:'Local browser',ip:'Not collected'})
               if (plan.mode === 'replace') t.objectStore(WORKSPACE_META).put({id:'state',status:STORES.every(name=>plan.rows[name]?.length===0)?'cleared':'initialized',...(plan.seedRevision?{seedRevision:plan.seedRevision}:{origin:'restored'})})
               requests = Object.fromEntries(STORES.map(name=>[name,t.objectStore(name).getAll()]))
             } catch (error) { abort(error) }

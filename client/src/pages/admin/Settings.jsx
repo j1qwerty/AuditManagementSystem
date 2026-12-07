@@ -10,27 +10,28 @@ import config from '../../lib/config'
 import idb from '../../lib/db'
 import { workspaceDiagnostics } from '../../lib/backup'
 import BackupRestoreDialog from '../../components/BackupRestoreDialog'
-import ls from '../../lib/storage'
 import { useTabMemory } from '../../lib/router'
 
 export default function Settings() {
-  const { data, exportData, importData, resetWorkspaceData, wipeAllData, toast, save, logActivity } = useData()
+  const { data, exportData, importData, resetWorkspaceData, wipeAllData, toast, currentUser, guardedRecord } = useData()
   const [tab, setTab] = useTabMemory('general')
   const [confirm, setConfirm] = useState(null)
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
   const [reseedBusy,setReseedBusy]=useState(false)
   const [usage, setUsage] = useState({ usage: null, quota: null })
-  const [settings, setSettings] = useState(() => ls.getSettings({ notifyDeadlines: true, notifyFindings: true, notifyReviews: true, notifyMessages: true, notifyEscalations: true }))
+  const [savingPreference,setSavingPreference]=useState(false)
+  const settings={notifyDeadlines:true,notifyFindings:true,notifyReviews:true,notifyMessages:true,notifyEscalations:true,...currentUser.notificationPreferences}
 
   useEffect(() => {
     idb.estimateUsage().then(setUsage)
   }, [data])
 
-  const set = (k, v) => {
-    const next = { ...settings, [k]: v }
-    setSettings(next)
-    ls.saveSettings(next)
+  const set = async (k,v) => {
+    if(savingPreference)return
+    setSavingPreference(true)
+    try{await guardedRecord('users',currentUser.id,[],old=>({...old,notificationPreferences:{...old.notificationPreferences,[k]:v}}),{actions:['settings.manage'],logAction:'Changed notification preference',logDetail:k+' · '+(v?'Enabled':'Disabled')});toast('Notification preference saved')}
+    catch(error){toast(error.message,'error')}finally{setSavingPreference(false)}
   }
 
   const storeStats = useMemo(() => {
@@ -119,7 +120,7 @@ export default function Settings() {
                   <div className="muted tiny">{desc}</div>
                 </div>
                 <label className="switch">
-                  <input type="checkbox" checked={settings[key]} onChange={(e) => set(key, e.target.checked)} />
+                  <input type="checkbox" checked={settings[key]!==false} disabled={savingPreference} aria-label={label} onChange={(e) => set(key, e.target.checked)} />
                   <span className="track" />
                 </label>
               </div>
