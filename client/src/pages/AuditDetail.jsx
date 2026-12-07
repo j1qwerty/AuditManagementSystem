@@ -145,7 +145,7 @@ export default function AuditDetail({ id }) {
           <>
             <Badge kind={audit.status}>{audit.status}</Badge>
             <Badge kind={audit.priority}>Priority: {audit.priority}</Badge>
-            {audit.status==='Closed'&&allowedTabs.includes('reports')&&<button className="btn btn-primary" onClick={()=>setTab('reports')}>Generate audit documents</button>}
+            {audit.status==='Closed'&&allowedTabs.includes('reports')&&(can('report.create')||can('report.approve')||can('audit.finalise'))&&<button className="btn btn-primary" onClick={()=>setTab('reports')}>Generate audit documents</button>}
           </>
         }
       />

@@ -41,6 +41,9 @@ jobs:
       - name: Verify finding modal themed actions and recovery
         working-directory: client
         run: node browser-tests/finding-detail-check.mjs
+      - name: Verify editable closed audit Word paperwork
+        working-directory: client
+        run: node browser-tests/audit-paperwork-check.mjs
       - name: Verify canonical office directory
         working-directory: client
         run: node browser-tests/office-directory-check.mjs

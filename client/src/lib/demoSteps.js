@@ -121,7 +121,7 @@ export const DEMOS = {
     role(cao), nav('/reports','Reports'), tab('Templates'), c('button','Edit',card('Detailed Audit Report')), c('button[title="Move down"]',null,modal),
     c('[data-demo-accent="#0f9d6e"]',null,modal), c('label.checkbox-row','Include table of contents',modal), b('Save Template'),
     tab('Reports'), b('+ Generate Report',main), select('select','a1',field('Audit')), select('select','tpl2',field('Template')), input('Report title',report), remarks('Demo audit report summarising findings and evidence.'), b('Generate Draft'), b('Edit / revise draft'), byId('revision-summary','Revised report after verification.'), b('Save revision'),
-    show(report,'h3',modal), c('button[title="Download this report — choose format"]',null,modal), c('[role=menuitem]','Word (.doc)',modal), close(), find(report),
+    show(report,'h3',modal), c('button[title="Download this report — choose format"]',null,modal), c('[role=menuitem]','Word (.docx)',modal), close(), find(report),
     action(report,'Send for review'), remarks('Ready for quality review.'), b('Confirm'), role(admin), nav('/reports','Reports'), tab('Reports'), find(report), action(report,'Approve'), remarks('Approved after independent review.'), b('Confirm'), role(director), nav('/reports','Reports'), tab('Reports'), find(report), action(report,'Mark final'), remarks('Final report issued.'), b('Confirm'), show('Final','tr',main)
   ],
   'flagged-payments': () => [
