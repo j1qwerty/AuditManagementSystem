@@ -138,7 +138,7 @@ export const DEMOS = {
   'users-permissions': () => [
     role(admin), nav('/users','Users & Roles'), tab('Users'), b('+ Add User',main), input('Full name',user), input('Email','demo.officer@example.invalid'), sel('Role','Junior Audit Officer'), b('Create User'), find(user), action(user,'Reset password'), action(user,'Deactivate'), action(user,'Activate'),
     tab('Roles & Permissions'), c('[data-demo-role="junior"]',null,main), {kind:'toggleTwice',target:target('[data-demo-permission="reminders.send"] input',null,main),message:'Toggle Send reminders and restore the original permission'},
-    nav('/activity','Activity Log'), tab('Activity Trail'), c('button.chip','Audits',main), c('button.chip','All Activity',main), f('input[placeholder^="Search user"]','Demo',main), c('tr.clickable',null,main), close(), tab('Reminders & Escalations'), tab('Login History & Sessions'), nav('/settings','Settings'), tab('Developer')
+    nav('/activity','Activity Log'), tab('Activity Trail'), c('button.chip','Audits',main), c('button.chip','All Activity',main), f('input[aria-label="Search activity"]','Demo',main), c('tr.clickable',null,main), close(), tab('Reminders & Escalations'), tab('Login History & Sessions'), nav('/settings','Settings'), tab('Developer')
   ],
   'documents-messages': () => [
     role(cao), nav('/documents','Document Repository'), filter('PDF','All file types'), find('National Audit Manual'), action('National Audit Manual','Preview'), close(),

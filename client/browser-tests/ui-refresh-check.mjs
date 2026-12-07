@@ -26,7 +26,7 @@ try{
  await page.locator('.modal-close').click()
  await page.getByLabel('Message text',{exact:true}).fill('UI refresh test message')
  await button('Send').click()
- await page.locator('.cm-text').getByText('UI refresh test message',{exact:true}).waitFor()
+ await page.locator('.cm-text').filter({hasText:'UI refresh test message'}).waitFor()
  assert.ok((await all('activity')).some(a=>a.action==='Sent message'&&a.entityType==='messages'))
  assert.ok((await all('activity')).some(a=>a.action==='Read message'&&a.entityType==='messages'))
  await page.setViewportSize({width:390,height:844})

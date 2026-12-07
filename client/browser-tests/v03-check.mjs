@@ -82,7 +82,7 @@ try{
  await route(ddo,'/inbox?letter='+letters[0].id);await modal(ddo).getByText('Synthetic training request',{exact:true}).waitFor()
  const download=ddo.waitForEvent('download');await button(ddo,'Download').click();assert.equal((await download).suggestedFilename(),'training.txt')
  await button(ddo,'Record receipt').click();await field(ddo,'Official reference').fill('SYN-IN-1');await field(ddo,'Reason / remarks','textarea').fill('Received');await button(ddo,'Record action').click()
- await ddo.getByText('Acknowledged',{exact:true}).waitFor()
+ await ddo.locator('tr').filter({hasText:'Synthetic correspondence'}).getByText('Acknowledged',{exact:true}).waitFor()
  assert.equal((await all(admin,'correspondence'))[0].status,'Acknowledged')
  // F01 configured period and owner/reviewer return workflow.
  await route(director,'/returns')
