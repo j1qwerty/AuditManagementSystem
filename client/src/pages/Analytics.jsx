@@ -121,8 +121,8 @@ export default function Analytics() {
   return (
     <div>
       <PageHead
-        title="Analytics & MIS"
-        // sub="Portfolio analytics, department risk scoring and payment anomaly screening"
+        title="Analytics"
+        sub="Audit coverage, finding trends, department risk and payment review"
         actions={<>
           {can('risk.recalculate') && <button className="btn btn-secondary" onClick={async () => { await logActivity('Reviewed advisory risk indicators', 'System', 'risk', 'Illustrative indicators only; no approved risk version was changed'); toast('Advisory risk indicators refreshed') }}>↻ Refresh advisory risk</button>}
           <PrintButton label="Print" title="Print this view (or save as PDF)" />
@@ -132,13 +132,13 @@ export default function Analytics() {
 
       {activeTab === 'overview' && (
         <div>
-          <OfficialMetrics/>
           <div className="grid grid-4 mb-3">
             <StatCard label="Audits This Cycle" value={data.audits.length} strip="#8b53ac" foot={`${data.audits.filter((a) => ['Completed', 'Closed'].includes(a.status)).length} completed`} onClick={() => navigate('/audits')} />
             <StatCard label="Findings Raised" value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
             <StatCard label="Flagged Payments" value={pendingFlags.length} strip="#d97706" foot="awaiting review" onClick={() => setTab('flagged')} />
             <StatCard label="High-Risk Departments" value={deptRisk.filter((r) => r.score >= 55).length} strip="#cc004e" foot="score ≥ 55" onClick={() => setTab('risk')} />
           </div>
+          <OfficialMetrics/>
           <div className="grid grid-3">
             <div className="card">
               <div className="card-head"><h3>Audits by Type</h3><span className="hint">click a bar → audits</span></div>
