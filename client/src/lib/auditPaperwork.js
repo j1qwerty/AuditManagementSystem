@@ -1,5 +1,8 @@
 // Audit-specific, internal paperwork. Frozen closure data is independent of
 // issue snapshots; subsequent para follow-up never changes a closure snapshot.
+import {officeRecipient} from './requestRules.js'
+import {canAccess} from './scopeRules.js'
+import {resolveActor} from './appointmentRules.js'
 import {recoveryTotals} from './recoveryRules.js'
 const list=v=>Array.isArray(v)?v:[]
 const pick=(v,keys)=>Object.fromEntries(keys.filter(k=>v?.[k]!==undefined).map(k=>[k,v[k]]))
@@ -42,6 +45,27 @@ export function paperworkSource(audit,scoped,mode='closure',at=new Date().toISOS
  }
  return {...captureAuditPaperwork(a,scoped,at),source:mode==='latest'?'latest':'historical'}
 }
+// Office exports never use an internal closure snapshot. Only the released
+// para numbers in the selected issued report, and submitted reply data.
+export function officeAtrReports(audit,scoped,user){
+ const a=list(scoped.audits).find(x=>x.id===audit?.id&&x.departmentId===audit?.departmentId),actor=resolveActor(user)
+ if(!a||!officeRecipient(actor,a,scoped)||!canAccess(actor,'finding.respond',a,scoped))return []
+ return list(scoped.reports).filter(r=>matching(a,r)&&r.officialInspection&&r.status==='Final'&&r.snapshot?.version===1&&r.issuedAt&&list(r.dispatch?.recipientIds).includes(actor.id)&&canAccess(actor,'view',r,scoped))
+}
+export function officeAtrSource(audit,scoped,user,reportId,at=new Date().toISOString()){
+ const r=officeAtrReports(audit,scoped,user).find(x=>x.id===reportId)
+ if(!r)throw Error('Choose a released report for your current office.')
+ const a=list(scoped.audits).find(x=>x.id===audit.id),actor=resolveActor(user)
+ const published=list(r.snapshot.inputs?.findings)
+ const findings=list(scoped.findings).filter(f=>matching(a,f)&&official(f)&&f.issuedReportId===r.id&&f.issuedReportVersion===r.version&&list(f.recipientIds).includes(actor.id)&&canAccess(actor,'finding.respond',f,scoped)).flatMap(f=>{
+  const issued=published.find(p=>p.id===f.id&&p.part===f.part&&p.officialNumber===f.officialNumber)
+  if(!issued)return []
+  return [{...pick(f,['id','part','officialNumber','issuedAt','lifecycleVersion','status','dueDate']),title:issued.title,description:issued.description,recommendation:issued.recommendation,replies:list(f.replyVersions).filter(x=>x.submittedAt&&x.state!=='Draft').map(x=>pick(x,['version','state','text','nil','reason','reference','owner','actionDue','submittedAt','approvalReference','reviewReason']))}]
+ })
+ if(!findings.length)throw Error('No released official objections are available in this report for your office.')
+ return clone({source:'office',capturedAt:at,audit:pick(a,['id','code','title','departmentId','unitName','fiscalYear','auditPeriod','type','status','closedAt']),department:list(scoped.departments).find(d=>d.id===a.departmentId)?.name||'',report:pick(r,['id','title','version','issuedAt']),findings})
+}
+
 export const AUDIT_PAPERWORK_TYPES=[
  {id:'completion',en:'Audit Completion Report',hi:'लेखा परीक्षा पूर्णता प्रतिवेदन',closureOnly:true},
  {id:'detailed',en:'Detailed Internal Audit Report',hi:'विस्तृत आंतरिक लेखा परीक्षा प्रतिवेदन',closureOnly:true},
@@ -62,7 +86,7 @@ const money=v=>v===null||v===undefined||!Number.isFinite(v)?'':new Intl.NumberFo
 const paiseMoney=v=>v===null||v===undefined?'':money(v/100)
 export function auditPaperworkBlocks(kind,s,lang='en'){
  const title=documentTitle(kind,lang)
- if(!s?.audit||s.audit.status!=='Closed'||!['closure','latest','historical'].includes(s.source))throw Error('Closed audit document source required.')
+ if(!s?.audit||!(s.source==='office'?['atr','atr-blank'].includes(kind):s.audit.status==='Closed'&&['closure','latest','historical'].includes(s.source)))throw Error('Valid closed audit or released office ATR source required.')
  const type=AUDIT_PAPERWORK_TYPES.find(t=>t.id===kind)
  if(type.closureOnly&&s.source==='latest')throw Error('Use the closure source for this document.')
  if(kind==='forwarding'&&(!s.report?.dispatch?.number||!s.report?.issuedAt))throw Error('Recorded issued report dispatch required for forwarding letter.')
@@ -73,7 +97,7 @@ export function auditPaperworkBlocks(kind,s,lang='en'){
  const fields=rows=>table([l('Particular','विवरण'),l('Recorded value','अभिलिखित मूल्य')],rows)
  const a=s.audit,r=s.report,all=list(s.findings),paras=all.filter(official),pending=paras.filter(f=>!terminal(f))
  const out=[p(title,'Title'),p(l('Editable paperwork copy. Not a digitally signed or newly issued report.','संपादन योग्य कार्यालयी प्रति। यह डिजिटल हस्ताक्षरित या नया निर्गत प्रतिवेदन नहीं है।')),
- p(s.source==='closure'?l('Source: frozen audit closure records','स्रोत: लेखा परीक्षा समापन के समय सुरक्षित अभिलेख'):s.source==='historical'?l('Historical closure: original closure snapshot unavailable. This copy uses current recorded data, not original issued paperwork.','ऐतिहासिक समापन: मूल समापन अभिलेख उपलब्ध नहीं है। यह प्रति वर्तमान उपलब्ध अभिलेखों पर आधारित है।'):l('Source: latest recorded follow-up, not original closure','स्रोत: वर्तमान अनुपालन अभिलेख, मूल समापन नहीं')),
+ p(s.source==='office'?l('Source: released office report and submitted replies as of the date below','स्रोत: निर्गत कार्यालय प्रतिवेदन एवं नीचे दी गई तिथि तक प्रस्तुत उत्तर'):s.source==='closure'?l('Source: frozen audit closure records','स्रोत: लेखा परीक्षा समापन के समय सुरक्षित अभिलेख'):s.source==='historical'?l('Historical closure: original closure snapshot unavailable. This copy uses current recorded data, not original issued paperwork.','ऐतिहासिक समापन: मूल समापन अभिलेख उपलब्ध नहीं है। यह प्रति वर्तमान उपलब्ध अभिलेखों पर आधारित है।'):l('Source: latest recorded follow-up, not original closure','स्रोत: वर्तमान अनुपालन अभिलेख, मूल समापन नहीं')),
  p(l('Data recorded as of: ','अभिलेख की स्थिति: ')+date(s.capturedAt)),
  fields([[l('Audit reference','लेखा परीक्षा संदर्भ'),a.code],[l('Audit title','लेखा परीक्षा शीर्षक'),a.title],[l('Department','विभाग'),s.department],[l('Office','कार्यालय'),a.unitName],[l('Audit period','लेखा परीक्षा अवधि'),a.auditPeriod||a.fiscalYear],[l('Audit type','लेखा परीक्षा प्रकार'),a.type],[l('Report reference / version','प्रतिवेदन संदर्भ / संस्करण'),r?r.title+' · v'+r.version:''],[l('Closure date','समापन तिथि'),date(a.closedAt)]])]
  if(kind==='completion'||kind==='detailed'){

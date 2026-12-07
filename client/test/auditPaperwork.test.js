@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {captureAuditPaperwork,paperworkSource,auditPaperworkBlocks} from '../src/lib/auditPaperwork.js'
+import {captureAuditPaperwork,paperworkSource,auditPaperworkBlocks,officeAtrReports,officeAtrSource} from '../src/lib/auditPaperwork.js'
 import {publicAudit} from '../src/lib/audienceRules.js'
 import {buildDocx} from '../src/lib/auditDocx.js'
 const a={id:'a',code:'A1',departmentId:'d',status:'Closed',closedAt:'2026-01-05',issuedReportId:'r',issuedReportVersion:2,checklist:[{item:'Check invoices',status:'Completed'}]}
@@ -35,4 +35,23 @@ test('IMP-09: all eight templates create editable blocks without inventing closu
  assert.match(recovery,/"60.00","10.00","0.00","0.00","50.00"/)
  assert.throws(()=>auditPaperworkBlocks('forwarding',{...legacy,report:null}),/dispatch/)
  assert.throws(()=>auditPaperworkBlocks('completion',{...legacy,source:'latest'}),/closure source/)
+})
+
+test('department ATR uses only the exact released office report and submitted replies',()=>{
+ const actor={id:'office',role:'coordinator',status:'Active',departmentId:'d',officeId:'u'}
+ const data=fixture(),audit=data.audits[0]
+ Object.assign(audit,{unitId:'u',status:'Completed',closureSnapshot:{private:'INTERNAL SNAPSHOT'}})
+ data.departments[0].units=[{id:'u'}]
+ Object.assign(data.reports[0],{officialInspection:true,dispatch:{...r.dispatch,recipientIds:[actor.id]},snapshot:{version:1,inputs:{findings:[{id:'f',part:'II(A)',officialNumber:'A-1',title:'Frozen finding',recommendation:'Furnish records'}]}}})
+ Object.assign(data.findings[0],{unitId:'u',recipientIds:[actor.id],issuedReportId:'r',issuedReportVersion:2,correctiveActions:[{title:'PRIVATE TASK'}]})
+ const s=officeAtrSource(audit,data,actor,'r')
+ assert.equal(s.findings.length,1)
+ assert.equal(s.findings[0].title,'Frozen finding')
+ assert.doesNotMatch(JSON.stringify(s),/PRIVATE DRAFT|PRIVATE TASK|INTERNAL SNAPSHOT|OTHER AUDIT/)
+ assert.match(JSON.stringify(auditPaperworkBlocks('atr',s)),/Recorded reply/)
+ assert.doesNotMatch(JSON.stringify(auditPaperworkBlocks('atr-blank',s)),/Recorded reply/)
+ assert.throws(()=>auditPaperworkBlocks('completion',s),/source required/)
+ assert.equal(officeAtrReports(audit,data,{...actor,officeId:'wrong'}).length,0)
+ assert.throws(()=>officeAtrSource(audit,data,{...actor,id:'other'},'r'),/released report/)
+ assert.throws(()=>officeAtrSource(audit,data,{...actor,departmentId:'other'},'r'),/released report/)
 })
