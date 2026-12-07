@@ -3,21 +3,24 @@ import {spawn} from 'node:child_process'
 import {chromium} from 'playwright'
 const url='http://127.0.0.1:4197'
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4197','--strictPort'],{stdio:'inherit'})
-let browser
+let browser,page
 try{
  for(let n=0;;n++){try{if((await fetch(url)).ok)break}catch{}if(n>=100)throw Error('Vite failed');await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch({headless:true})
- const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[]
+ page=await browser.newPage({viewport:{width:1440,height:900}})
+ const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
- const route=async path=>{await page.goto(url+'/#'+path);await page.locator('.page-content').waitFor()}
+ const route=async path=>{const link=page.locator('.sidebar-nav a[href="#'+path+'"]');await link.waitFor();await link.click();await page.waitForURL(url+'/#'+path)}
  const button=(name)=>page.getByRole('button',{name,exact:true})
  const all=store=>page.evaluate(async s=>(await import('/src/lib/db.js')).idb.getAll(s),store)
  await page.goto(url)
- await page.locator('.role-chip').filter({hasText:'Chief Audit Officer'}).click()
+ await page.locator('.role-chip').filter({hasText:'Rajesh Kumar Singh'}).click()
+ await page.getByText('Signed in as Rajesh Kumar Singh',{exact:true}).waitFor()
  await page.waitForURL('**/#/dashboard')
+ await page.locator('.dashboard-kpis').waitFor()
  await route('/messages')
  await page.getByRole('heading',{name:'Messages',exact:true}).waitFor()
- await page.getByRole('button',{name:/^Unread/}).first().waitFor()
+ await page.locator('.convo-list').getByRole('button',{name:/^Unread/}).waitFor()
  assert.equal(await page.locator('.chat-head').count(),0,'No message is marked read until explicitly selected')
  await page.locator('.convo-item.unread').first().click()
  await page.locator('.chat-head').waitFor()
@@ -51,4 +54,4 @@ try{
  await button('View my appointment').waitFor()
  assert.deepEqual(errors,[])
  console.log('UI refresh passed: explicit read, send/log, responsive conversation navigation, audit status and details, report template view, scoped rule guidance.')
-}finally{await browser?.close();server.kill()}
+}catch(error){if(page){console.error('UI refresh failure URL:',page.url());console.error('Visible page:',await page.locator('body').innerText().catch(()=>''))}throw error}finally{await browser?.close();server.kill()}
