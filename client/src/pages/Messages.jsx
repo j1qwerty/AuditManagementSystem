@@ -90,13 +90,13 @@ export default function Messages() {
     setStarting(true)
     const id=uid('m'),threadId=uid('th')
     try{
-      if(participantIds.length===1){const existing=conversations.find(c=>!c.isGroup&&c.others.length===1&&c.others[0]===participantIds[0]);if(existing){selectThread(existing.id);return true}}
+      if(participantIds.length===1){const existing=conversations.find(c=>!c.isGroup&&c.others.length===1&&c.others[0]===participantIds[0]);if(existing){setTab('direct');setQ('');selectThread(existing.id);return true}}
       const msg=await guardedRecord('messages',id,['users','rolePermissions'],(old,rows)=>{
         const actor=requireAction(rows,currentUser.id,'message.send'),to=[...new Set(participantIds)].filter(id=>id!==actor.id&&rows.users.some(u=>u.id===id&&u.status==='Active'))
         if(!to.length)throw new Error('Choose active recipients.')
         return {id,threadId,from:actor.id,fromName:actor.name,to,subject:subject||(to.length>1?'Group conversation':'Conversation'),body:'Conversation started by '+actor.name+'.',timestamp:new Date().toISOString(),readBy:[actor.id]}
       },{logAction:'Started conversation',logDetail:'Conversation '+threadId,notifications:next=>[{userIds:next.to,type:'Message',title:next.fromName+' started a conversation with you',body:next.subject,link:'#/messages?thread='+encodeURIComponent(next.threadId)}]})
-      selectThread(threadId)
+      setTab(participantIds.length>1?'group':'direct');setQ('');selectThread(threadId)
       toast('Conversation started');return true
     }catch(e){toast(e.message,'error');return false}finally{setStarting(false)}
   }

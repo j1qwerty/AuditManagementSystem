@@ -482,7 +482,7 @@ function TemplateModal({ template, onClose, onSave }) {
           <textarea className="textarea" value={f.description} onChange={(e) => set('description', e.target.value)} />
         </div>
         <div className="field span-all">
-          <label>Sections ({f.sections.length})</label><div className="flex-between wrap mb-2"><span className="muted small">Choose sections with real report content and arrange them in order.</span><button type="button" className="btn btn-secondary btn-sm" onClick={()=>set('sections',[...SECTION_PRESETS[f.type]])}>Use {f.type} preset</button></div>
+          <label>Sections ({f.sections.length})</label><div className="flex-between wrap mb-2"><span className="muted small">Choose sections with real report content and arrange them in order.</span><button type="button" className="btn btn-secondary btn-sm" onClick={()=>set('sections',[...(SECTION_PRESETS[f.type]||SECTION_PRESETS.Detailed)])}>Use {f.type} preset</button></div>
           <div className="flex-col" style={{ gap: 6 }}>
             {f.sections.map((s, i) => (
               <div key={i} className="flex-between" style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px' }}>
