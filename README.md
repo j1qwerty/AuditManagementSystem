@@ -32,6 +32,12 @@ For a fixed release snapshot, download [V-0.3](https://github.com/j1qwerty/Audit
 - [Tender requirements](TENDER_REQUIREMENTS.md): prototype coverage and production boundaries.
 - [Releases](https://github.com/j1qwerty/AuditManagementSystem/releases).
 
+## Post-release V-0.3 improvements
+
+The current branch extends the fixed V-0.3 release with grouped audit navigation, a dedicated objection register, one official para follow-up path, historical rule and multi-para evidence references, internal meeting notes, editable audit-specific Word paperwork and a one-click DOCX bundle after authorized closure. Department recipients can download released ATR formats. Source-local Word copies are available for assignments, requisitions, correspondence, recorded disposition history and committee minutes. The original audit and issued report snapshots remain authoritative.
+
+The [project guide](client/GUIDE.md) and [editable Word guide](Guide.docx) describe the current branch. The [verification checklist](V0.3_VERIFICATION_CHECKLIST.md) records intentionally deferred features, test status and departmental/manual acceptance requirements. No backend, new release tag or statutory certification is implied.
+
 ## Verification
 
 From the repository root, run `npm test` and `npm --prefix client run build`. See [GitHub Actions](https://github.com/j1qwerty/AuditManagementSystem/actions) for browser and build verification. The release does not certify statutory compliance or production readiness.

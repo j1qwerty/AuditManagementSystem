@@ -38,11 +38,11 @@ The engagement registry: search, filter by status/type/department, sort any colu
 
 ### Audit Workspace (core)
 
-Overview; Fieldwork (Checklist, Requests and Work Papers); Evidence (multiple attachments, preview, download, provenance and replacement history); Findings & Objections (Findings and Corrective Actions); Review; Reports; Activity (discussion). Fieldwork is locked during review and after approval. Old links remain supported. Office audiences see released records only.
+Overview; Fieldwork (Checklist, Requests and Work Papers); Evidence (multiple attachments, preview, download, provenance and replacement history); Findings & Objections (Findings and Corrective Actions); Review; Reports; Activity (discussion). Fieldwork is locked during review and after approval. Old links remain supported. Office audiences see released records only. Overview includes recorded assignment and entry/exit meetings with Word copies. Evidence can link several findings and record page/section references. Corrective Actions lists official tasks and independent cases, with historical aliases optional.
 
 ### Findings & Objections
 
-Scoped findings with severity, category, due date, para and reference, departmental responses, status remarks, and recoveries recorded against a receipt/treasury reference. Reminders are logged. Record recovery before resolution or closure.
+Scoped findings with severity, category, due date, para and reference, departmental responses, status remarks, and recoveries recorded against a receipt/treasury reference. Reminders are logged. Record recovery before resolution or closure. The existing detail modal opens linked evidence and the parent audit. Official tasks use the current verified reply, not a second disposal workflow.
 
 ### Audit Objection Register
 
@@ -50,11 +50,11 @@ Separate dated register of issued official paras with opening, issued, reopened,
 
 ### Individual audit paperwork
 
-Open a closed audit and choose Generate audit documents. Preview and download editable DOCX completion report, detailed report, objection and pending-objection statements, action taken report and blank departmental response, recovery statement or forwarding letter. An existing closure snapshot is frozen; legacy reconstruction and latest compliance are labeled separately. The text is not a statutory opinion or signed report; officers complete missing narrative and use approved departmental formats.
+Open a closed audit and choose Generate audit documents. Preview and download editable DOCX completion report, detailed report, objection and pending-objection statements, action taken report and blank departmental response, recovery statement or forwarding letter. An existing closure snapshot is frozen; legacy reconstruction and latest compliance are labeled separately. The text is not a statutory opinion or signed report; officers complete missing narrative and use approved departmental formats. Evidence and working-paper indices are also available. Download all paperwork (.zip) packages applicable editable DOCX files from closure records (or labeled historical reconstruction), including the matching frozen issued report if available, never raw evidence.
 
 ### Compliance & Follow-up
 
-Open, Escalated, Resolved, All and Communication Log. Department coordinators submit action-taken responses and optional evidence references. A different authorised officer records a verified compliant, partially compliant or non-compliant position with remarks and optional decision reference. Administrative closure is not automatically compliance. Reminder and escalation recipients and history are recorded locally.
+Open, Escalated, Resolved, All and Communication Log. Department coordinators submit action-taken responses and optional evidence references. A different authorised officer records a verified compliant, partially compliant or non-compliant position with remarks and optional decision reference. Administrative closure is not automatically compliance. Reminder and escalation recipients and history are recorded locally. The register projects each official issued para once, alongside independent cases; historical aliases remain stored. Office audit Overview offers a blank or submitted-replies ATR in Word for the exact released report.
 
 ## Reporting & MIS
 
@@ -110,7 +110,7 @@ Planning: audit universe, frozen coverage denominator, approved annual programme
 
 ### Fieldwork and official inspection
 
-Audit workspace: exact-office requisitions, assigned checklist/work paper quality review, evidence classification and version provenance; review and issue a frozen official inspection report. Read and receipt acknowledgment differ. Closed audit and outstanding para are separate.
+Audit workspace: exact-office requisitions, assigned checklist/work paper quality review, evidence classification and version provenance; review and issue a frozen official inspection report. Read and receipt acknowledgment differ. Closed audit and outstanding para are separate. Official inspection narrative uses Part I, II(A) and II(B), recorded previous objections, facts, applicable rules, recommendations, approval and dispatch. Assignment, requisition and meeting notes can be exported in Word from their own screens.
 
 ### Official para lifecycle
 
@@ -118,7 +118,7 @@ Findings: II(A)/II(B) classification, submitted replies, independent verificatio
 
 ### Audit Committees
 
-Register departmental and state constitutions against governing order and named reviewed appointments. Secretary schedules meetings, publishes versioned agenda, records attendance and case decisions; chair confirms minutes independently with documented policy and quorum. PDFs and Excel are scoped. Committee decision does not automatically dispose a para.
+Register departmental and state constitutions against governing order and named reviewed appointments. Secretary schedules meetings, publishes versioned agenda, records attendance and case decisions; chair confirms minutes independently with documented policy and quorum. PDFs and Excel are scoped. Committee decision does not automatically dispose a para. Versioned minutes also support editable Word export from the same appointment-scoped packet.
 
 ### Periodic Returns
 
@@ -134,11 +134,11 @@ All notices opens by default, showing only notices visible to the signed-in acco
 
 ### My Tasks and correspondence
 
-Derived pending work and due dates link to source actions. Checklist handover requires lead authority and history. Dispatch official letters to named current office appointments, upload attachments and record explicit receipt or decline. Private messages are separate.
+Derived pending work and due dates link to source actions. Checklist handover requires lead authority and history. Dispatch official letters to named current office appointments, upload attachments and record explicit receipt or decline. Private messages are separate. Report preparation and authorized closure tasks link directly to the audit Reports/Review tabs. Recorded dispatched correspondence has a Word copy.
 
 ### Rules & Government Orders
 
-Register Hindi/English titles, source URL or local file, order and effective dates, applicable type and department. Independent source review precedes linking a revision to a checklist or para. Superseded revisions remain available; issued reports retain exact references.
+Register Hindi/English titles, source URL or local file, order and effective dates, applicable type and department. Independent source review precedes linking a revision to a checklist or para. Superseded revisions remain available; issued reports retain exact references. Link multiple exact clauses by applicable transaction date, including reviewed historical revisions where the recorded effective dates establish applicability. Preview source files and follow predecessor/successor links.
 
 ### Workspace reference data
 
@@ -146,7 +146,7 @@ The full UP directory, original starter records and reviewed workflow accounts l
 
 ### Backup and retention
 
-Settings > Data: current backups include schema revision and all stores/files; older v1 backups default only known newer stores. Preview counts before replacing. Record approved retention policies and archive designations without changing issued records. No automatic destruction. Complete manual verification using V0.3_VERIFICATION_CHECKLIST.md.
+Settings > Data: current backups include schema revision and all stores/files; older v1 backups default only known newer stores. Preview counts before replacing. Record approved retention policies and archive designations without changing issued records. No automatic destruction. Complete manual verification using V0.3_VERIFICATION_CHECKLIST.md. New multiple rule links, meeting notes, corrective actions, evidence links and frozen closure identity are validated on restore without destructive migration.
 
 ## Workflows
 
@@ -308,6 +308,7 @@ Before you start: Use the seeded Irrigation compliance audit under review; switc
 5. Switch to CAO. Approve Audit; the audit becomes Completed.
 6. Generate a report for this audit and send it for review. Switch to administrator to independently approve. Switch to Director to Mark Final.
 7. As Director return to the audit Review tab, select the matching issued report in Finalise & Issue, add remarks and confirm. Check the Closed status and issued report version.
+8. Open Overview, select Generate audit documents, preview the completion report and download editable Word (.docx). (Tip: A closed audit does not dispose outstanding paras. Download all paperwork (.zip) uses the recorded closure source.)
 
 ### Generate and issue a report
 
