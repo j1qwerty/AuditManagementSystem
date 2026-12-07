@@ -99,7 +99,7 @@ export default function Findings() {
   return (
     <div>
       <PageHead
-        title="Findings & Objections"
+        title="Findings"
         sub={`${data.findings.length} findings across all audits · full lifecycle tracking with department responses`}
         actions={<PrintButton label="Print" title="Print this view (or save as PDF)" />}
       />

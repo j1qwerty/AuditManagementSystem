@@ -78,32 +78,32 @@ export const DEMOS = {
     role(senior), ...audit(), tab('Findings & Objections'),c('.audit-secondary-tabs .tab','Findings',main), b('+ Raise Finding',main),
     f('input[placeholder^="Short, factual"]',finding), sel('Severity','High'), sel('Category','Compliance'),
     f('input[type=number]','25'), f('input[type=date]',due()), input('Audit para / objection reference','DEMO-PARA-01'), input('Applicable rule / evidence reference','Demo voucher reference'), input('Recommendation / corrective action','Maintain verification register','textarea'), input('Description','Sample exception: the verification register was not produced.','textarea'), b('Raise Finding'),
-    role(coord), nav('/findings','Findings & Objections'), find(finding), c('tr',finding,main), b('Submit Department Response'), remarks('The register has been requested from the department.'), b('Submit Response'), close(),
-    role(senior), nav('/findings','Findings & Objections'), find(finding), c('tr',finding,main), b('Mark Under Review'), remarks('Response received; supporting records are awaited.'), b('Confirm'),
+    role(coord), nav('/findings','Findings'), find(finding), c('tr',finding,main), b('Submit Department Response'), remarks('The register has been requested from the department.'), b('Submit Response'), close(),
+    role(senior), nav('/findings','Findings'), find(finding), c('tr',finding,main), b('Mark Under Review'), remarks('Response received; supporting records are awaited.'), b('Confirm'),
     ...audit(), tab('Findings & Objections'),tab('Corrective Actions'), b('+ Raise Observation',main), f('input[placeholder^="Requirement"]',obs), f('input[placeholder^="e.g. Financial Rules"]','Financial Rules 2017 Rule 149'), sel('Observation source','CAG / AG reference'), input('External para / report reference','DEMO-AG-01'), f('input[type=date]',due()),
-    sel('Link to finding',finding), b('Raise Observation'), nav('/compliance','Compliance & Follow-up'), tab('Open'), find(obs), show(obs,'tr')
+    sel('Link to finding',finding), b('Raise Observation'), nav('/compliance','Compliances'), tab('Open'), find(obs), show(obs,'tr')
   ],
   'para-followup': () => [
-    role(senior), nav('/findings','Findings & Objections'), find('Unspent balance of'), c('tr','Unspent balance of',main), b('+ Record recovery'), byId('recovery-amount','25000'), byId('recovery-ref','DEMO-REC-01'), byId('recovery-note','Verified sample treasury receipt.'), b('Record'), show('DEMO-REC-01','div,td',modal), close(),
-    role(coord), nav('/compliance','Compliance & Follow-up'), tab('Open'), find('Quality testing before payment for medicines'), action('Quality testing before payment for medicines','View details'), b('Submit compliance response'), byId('compliance-response','Verification report submitted by the department.'), byId('compliance-ref','DEMO-COMP-01'), b('Submit'), close(),
-    role(cao), nav('/compliance','Compliance & Follow-up'), tab('Open'), find('Quality testing before payment for medicines'), action('Quality testing before payment for medicines','Resolve'), select('#resolution-result','Partially Compliant'), byId('resolution-note','Independent verification completed; remaining exceptions noted.'), byId('resolution-ref','DEMO-DEC-01'), b('Confirm resolution'), close(), tab('Resolved'), find('Quality testing before payment for medicines'), show('Quality testing before payment for medicines','tr')
+    role(senior), nav('/findings','Findings'), find('Unspent balance of'), c('tr','Unspent balance of',main), b('+ Record recovery'), byId('recovery-amount','25000'), byId('recovery-ref','DEMO-REC-01'), byId('recovery-note','Verified sample treasury receipt.'), b('Record'), show('DEMO-REC-01','div,td',modal), close(),
+    role(coord), nav('/compliance','Compliances'), tab('Open'), find('Quality testing before payment for medicines'), action('Quality testing before payment for medicines','View details'), b('Submit compliance response'), byId('compliance-response','Verification report submitted by the department.'), byId('compliance-ref','DEMO-COMP-01'), b('Submit'), close(),
+    role(cao), nav('/compliance','Compliances'), tab('Open'), find('Quality testing before payment for medicines'), action('Quality testing before payment for medicines','Resolve'), select('#resolution-result','Partially Compliant'), byId('resolution-note','Independent verification completed; remaining exceptions noted.'), byId('resolution-ref','DEMO-DEC-01'), b('Confirm resolution'), close(), tab('Resolved'), find('Quality testing before payment for medicines'), show('Quality testing before payment for medicines','tr')
   ],
   'reminders-escalations': () => [
-    role(cao), nav('/compliance','Compliance & Follow-up'), tab('Open'),
+    role(cao), nav('/compliance','Compliances'), tab('Open'),
     find('Open tendering for works above'), action('Open tendering for works above','Send reminder (with remark & recipients)'),
     recipient('Department coordinator'), recipient('Audit team'), ...reminder('Please provide the tender verification records within seven days.'), close(),
     tab('Communication Log'), show('Please provide the tender verification records','tr'),
     role(senior), c('button[title="Notifications"]'), show('Reminder: Open tendering for works above','.dropdown',{q:'body'}), c('button[title="Notifications"]'),
-    role(cao), nav('/compliance','Compliance & Follow-up'), tab('Open'), find('Open tendering for works above'), action('Open tendering for works above','Escalate'),
+    role(cao), nav('/compliance','Compliances'), tab('Open'), find('Open tendering for works above'), action('Open tendering for works above','Escalate'),
     {kind:'check',target:target('input[type=radio][name="comms-esc-level"]',null,modal,3),value:true,message:'Choose escalation Level 4 (Executive Board)'}, remarks('Escalating the pending tender verification.'), b('Escalate — notify'), close(),
     tab('Escalated'), tab('Communication Log'), show('Escalating the pending tender verification','tr'),
     role(admin), nav('/activity','Activity Log'), tab('Reminders & Escalations')
   ],
   'coordinator': () => [
     role(coord), show('Sunita','h1,h2,h3'), c('button[title="Notifications"]'), c('button[title="Notifications"]'),
-    nav('/findings','Findings & Objections'), find('Payments to medicine suppliers'), c('tr','Payments to medicine suppliers',main),
+    nav('/findings','Findings'), find('Payments to medicine suppliers'), c('tr','Payments to medicine suppliers',main),
     b('Submit Department Response'), remarks('Quality testing reports are being collected for submission.'), b('Submit Response'), close(),
-    nav('/compliance','Compliance & Follow-up'), tab('Open'), find('Physical verification of stores and equipment'), action('Physical verification of stores and equipment','View details'), close(), tab('Communication Log')
+    nav('/compliance','Compliances'), tab('Open'), find('Physical verification of stores and equipment'), action('Physical verification of stores and equipment','View details'), close(), tab('Communication Log')
   ],
   'review-approve': () => [
     role(cao), ...audit(irrigation), tab('Review'), b('Request Changes',main), remarks('Add supporting working paper and verify evidence.'), b('Confirm'),
@@ -125,10 +125,10 @@ export const DEMOS = {
     action(report,'Send for review'), remarks('Ready for quality review.'), b('Confirm'), role(admin), nav('/reports','Audit Reports'), tab('Reports'), find(report), action(report,'Approve'), remarks('Approved after independent review.'), b('Confirm'), role(director), nav('/reports','Audit Reports'), tab('Reports'), find(report), action(report,'Mark final'), remarks('Final report issued.'), b('Confirm'), show('Final','tr',main)
   ],
   'flagged-payments': () => [
-    role(cao), nav('/analytics','Analytics & MIS'), tab('Flagged Payments'), c('button[title="View details"]',null,main), b('Confirm Anomaly'), remarks('Sample payment requires further verification.'), b('Confirm'), show('Sample payment requires further verification.','div',main), tab('Overview'), tab('Risk Matrix'), c('.heat-cell.clickable',null,main)
+    role(cao), nav('/analytics','Analytics'), tab('Flagged Payments'), c('button[title="View details"]',null,main), b('Confirm Anomaly'), remarks('Sample payment requires further verification.'), b('Confirm'), show('Sample payment requires further verification.','div',main), tab('Overview'), tab('Risk Matrix'), c('.heat-cell.clickable',null,main)
   ],
   'transaction-import': () => [
-    role(admin), nav('/settings','Settings'), tab('Developer'), b('Import transaction JSON',main), fileJSON('demo-feed.json',[{departmentCode:'HFW',refNo:'DEMO-FEED-01',vendor:'Demo vendor',amount:10000,date:'2026-01-01'}]), b('Validate and import'), show('1 transactions imported locally','div',{q:'body'}), nav('/analytics','Analytics & MIS'), tab('Flagged Payments')
+    role(admin), nav('/settings','Settings'), tab('Developer'), b('Import transaction JSON',main), fileJSON('demo-feed.json',[{departmentCode:'HFW',refNo:'DEMO-FEED-01',vendor:'Demo vendor',amount:10000,date:'2026-01-01'}]), b('Validate and import'), show('1 transactions imported locally','div',{q:'body'}), nav('/analytics','Analytics'), tab('Flagged Payments')
   ],
   'teams-departments': () => [
     role(cao), nav('/teams','Audit Teams'), filter('Active','All statuses'), b('+ Create Team',main), f('input[placeholder^="e.g. Financial"]',team), sel('Team lead','Priya Yadav'),

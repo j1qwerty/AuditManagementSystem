@@ -14,8 +14,8 @@ try{
  const pages={}
  const routes=[
  ['/departments','Departments & Offices'],['/department/unknown','Department not found'],['/department/unknown/study','Department not found'],
- ['/planning','Audit Planning',['admin','director','cao','senior']],['/audits','Audits'],['/audit/unknown','Audit not found'],['/findings','Findings & Objections'],['/objections','Audit Objection Register'],
- ['/compliance','Compliance & Follow-up'],['/analytics','Analytics & MIS',['admin','director','cao','senior']],['/reports','Audit Reports'],
+ ['/planning','Audit Planning',['admin','director','cao','senior']],['/audits','Audits'],['/audit/unknown','Audit not found'],['/findings','Findings'],['/objections','Audit Objection Register'],
+ ['/compliance','Compliances'],['/analytics','Analytics',['admin','director','cao','senior']],['/reports','Audit Reports'],
  ['/documents','Document Repository'],['/notices','Notices & Circulars'],['/notices/unknown','Notice unavailable'],['/messages','Messages'],
  ['/teams','Audit Teams',['admin','director','cao']],['/users','Users & Roles',['admin']],['/activity','Activity Log',['admin','director']],['/settings','Settings',['admin']],['/profile','My Profile'],['/guide','Project Guide']]
  const navPaths=new Set(['/departments','Departments & Offices','/audits','/findings','/objections','/compliance','/analytics','/reports','/documents','/notices','/teams','/users','/activity','/settings','/guide'])
@@ -28,8 +28,8 @@ try{
    await page.goto(url+'/#'+path)
    const expected=allowed?(role==='junior'&&path==='/compliance'?'Communication Log':title):'Access denied'
    const content=page.locator('.page-content')
-   // Analytics title is "Analytics & MIS". Match a heading or explicit empty state.
-   if(expected==='Analytics & MIS')await content.getByRole('heading',{name:/Analytics/}).first().waitFor()
+   // Analytics title is "Analytics". Match a heading or explicit empty state.
+   if(expected==='Analytics')await content.getByRole('heading',{name:/Analytics/}).first().waitFor()
    else await content.getByText(expected,{exact:true}).first().waitFor()
    if(role==='junior'&&path==='/compliance')assert.equal(await content.getByText('Total Observations',{exact:true}).count(),0)
   }

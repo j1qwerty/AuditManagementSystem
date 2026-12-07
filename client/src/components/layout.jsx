@@ -37,24 +37,24 @@ const NAV = [
       { key: 'planning', label: 'Audit Planning', Icon: CalendarDateIcon, to: '/planning' },
       { key: 'audits', label: 'Audits', Icon: ClipboardListIcon, to: '/audits' },
       { key: 'findings', label: 'Findings', Icon: DangerTriangleIcon, to: '/findings' },
-      { key: 'compliance', label: 'Compliance', Icon: ShieldCheckIcon, to: '/compliance' }
+      { key: 'compliance', label: 'Compliances', Icon: ShieldCheckIcon, to: '/compliance' }
     ]
   },
   {
     group: 'Reporting',
     items: [
       { key: 'analytics', label: 'Analytics', Icon: ChartIcon, to: '/analytics' },
-      { key: 'returns', label: 'Returns', Icon: DocumentTextIcon, to: '/returns' },
-      { key: 'reports', label: 'Reports', Icon: DocumentTextIcon, to: '/reports' }
+      { key: 'returns', label: 'Periodic Returns', Icon: DocumentTextIcon, to: '/returns' },
+      { key: 'reports', label: 'Audit Reports', Icon: DocumentTextIcon, to: '/reports' }
     ]
   },
   {
     group: 'Workspace',
     items: [
-      { key: 'departments', label: 'Departments', Icon: Buildings2Icon, to: '/departments' },
+      { key: 'departments', label: 'Departments & Offices', Icon: Buildings2Icon, to: '/departments' },
       { key: 'committees', label: 'Audit Committees', Icon: CalendarDateIcon, to: '/committees' },
       { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams' },
-      { key: 'rules', label: 'Rule references', Icon: DocumentTextIcon, to: '/rules' },
+      { key: 'rules', label: 'Rules & Government Orders', Icon: DocumentTextIcon, to: '/rules' },
       { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' }
     ]
   },

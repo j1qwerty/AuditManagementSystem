@@ -111,6 +111,7 @@ export default function Analytics() {
 
   const tabs = [
     { key: 'overview', label: 'Overview' },
+    { key: 'official', label: 'Official audit metrics' },
     { key: 'risk', label: 'Risk Matrix' },
     { key: 'flagged', label: 'Flagged Payments', count: pendingFlags.length }
   ]
@@ -132,13 +133,12 @@ export default function Analytics() {
 
       {activeTab === 'overview' && (
         <div>
-          <div className="grid grid-4 mb-3">
-            <StatCard label="Audits This Cycle" value={data.audits.length} strip="#8b53ac" foot={`${data.audits.filter((a) => ['Completed', 'Closed'].includes(a.status)).length} completed`} onClick={() => navigate('/audits')} />
-            <StatCard label="Findings Raised" value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
-            <StatCard label="Flagged Payments" value={pendingFlags.length} strip="#d97706" foot="awaiting review" onClick={() => setTab('flagged')} />
-            <StatCard label="High-Risk Departments" value={deptRisk.filter((r) => r.score >= 55).length} strip="#cc004e" foot="score ≥ 55" onClick={() => setTab('risk')} />
+          <div className="grid grid-4 mb-3 dashboard-kpis">
+            <StatCard label="Audits This Cycle" icon={{glyph:"☰",color:"#70428a"}} value={data.audits.length} strip="#8b53ac" foot={`${data.audits.filter((a) => ['Completed', 'Closed'].includes(a.status)).length} completed`} onClick={() => navigate('/audits')} />
+            <StatCard label="Findings Raised" icon={{glyph:"!",color:"#cc004e"}} value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
+            <StatCard label="Flagged Payments" icon={{glyph:"⚠",color:"#b45f06"}} value={pendingFlags.length} strip="#d97706" foot="awaiting review" onClick={() => setTab('flagged')} />
+            <StatCard label="High-Risk Departments" icon={{glyph:"▲",color:"#cc004e"}} value={deptRisk.filter((r) => r.score >= 55).length} strip="#cc004e" foot="score ≥ 55" onClick={() => setTab('risk')} />
           </div>
-          <OfficialMetrics/>
           <div className="grid grid-3">
             <div className="card">
               <div className="card-head"><h3>Audits by Type</h3><span className="hint">click a bar → audits</span></div>
@@ -200,6 +200,8 @@ export default function Analytics() {
           </div>
         </div>
       )}
+
+      {activeTab === 'official' && <OfficialMetrics />}
 
       {activeTab === 'risk' && (
         <div className="flex-col" style={{ gap: 16 }}>
