@@ -1,23 +1,88 @@
-import {useState,useMemo} from 'react'
+import {useState,useMemo,useId} from 'react'
 import {useData} from '../context/DataContext'
 import {officialMetrics} from '../lib/officialMetrics.js'
 import {indiaDay} from '../lib/appointmentRules.js'
 import {officeRows} from '../lib/officeDirectory.js'
-import {DataTable,SectionTitle,StatCard} from './ui'
+import {DataTable,Progress} from './ui'
 import {navigate} from '../lib/router'
-export default function OfficialMetrics(){
- const {data,currentUser}=useData(),[f,setF]=useState({asOf:indiaDay(),fy:'all',departmentId:'all',unitId:'all',districtId:'all',divisionId:'all',programmeKind:'all',part:'all',source:'all'}),[metric,setMetric]=useState('open')
- const m=useMemo(()=>officialMetrics(data,f),[data,f]),offices=officeRows(data.departments),opts=(rows,id,name)=>[...new Map(rows.filter(x=>x[id]).map(x=>[x[id],x[name]||x[id]])).entries()]
- const select=(key,label,choices)=><label key={key} className="field">{label}<select aria-label={'Metrics '+label} className="input" value={f[key]} onChange={e=>setF({...f,[key]:e.target.value})}><option value="all">All</option>{choices.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
- const keys=[['completed','Fieldwork complete'],['issued','Officially issued'],['closed','Audit closed'],['open','Outstanding paras'],['disposed','Disposed paras'],['verified','Verified compliant'],['overdue','Overdue paras'],['legacy','Legacy unknown'],['unclassified','Unclassified issued'],['unknownAudits','Unknown audit dates']]
- const auditKeys=['completed','issued','closed','unknownAudits'],rows=m[metric]||[],isAudit=auditKeys.includes(metric)
- const money=n=>'₹'+(n/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
- return <section className="card card-pad mb-3"><SectionTitle>Official audit metrics and filtered drilldown</SectionTitle><p className="small muted">Dated official records only. The FY is the audit programme cohort, not the calendar month of the event. Legacy totals are shown separately. Scope follows the current appointment; unknown denominators are N/A.</p>
- <div className="grid grid-4"><label className="field">As of (IST)<input aria-label="Metrics as of date" className="input" type="date" value={f.asOf} max={indiaDay()} onChange={e=>setF({...f,asOf:e.target.value})}/></label>{select('fy','FY',opts(data.audits,'fiscalYear','fiscalYear'))}{select('departmentId','Department',opts(data.departments,'id','name'))}{select('unitId','Office',opts(offices,'id','name'))}{select('districtId','District',opts(offices,'districtId','district'))}{select('divisionId','Division',opts(offices,'divisionId','division'))}{select('programmeKind','Programme kind',opts(data.audits,'programmeKind','programmeKind'))}{select('part','Part',[['II(A)','II(A)'],['II(B)','II(B)'],['Unclassified','Unclassified']])}{select('source','Source',opts(data.findings,'source','source'))}</div>
- <div className="grid grid-4 mb-2">{keys.map(([k,label])=><StatCard key={k} label={label} value={m[k].length} onClick={()=>setMetric(k)} foot={metric===k?'Selected drilldown':'Show matching records'}/>)}</div>
- <div className="grid grid-3"><p>Frozen coverage <b>{m.coverage.rate===null?'N/A':m.coverage.rate.toFixed(1)+'%'}</b> ({m.coverage.covered}/{m.coverage.eligible})</p><p>Verified compliance <b>{m.complianceRate===null?'N/A':m.complianceRate.toFixed(1)+'%'}</b> ({m.verified.length}/{m.findings.length})</p><p>Recoverable {money(m.recovery.confirmed)} · Verified {money(m.recovery.verified)} · Balance {money(m.recovery.balance)} · Unassessed {m.recovery.unassessed}</p></div>
- <SectionTitle>{keys.find(([k])=>k===metric)?.[1]} · {rows.length} matching records</SectionTitle>
- <DataTable rows={rows} columns={[{key:isAudit?'code':'officialNumber',label:isAudit?'Audit':'Para',render:x=>x[isAudit?'code':'officialNumber']||x.id},{key:'title',label:'Title'},{key:'departmentId',label:'Department',render:x=>data.departments.find(d=>d.id===x.departmentId)?.name||x.departmentId},{key:isAudit?'fiscalYear':'part',label:isAudit?'FY':'Part'},{key:'status',label:'Current status'},{key:'__open',label:'Open',render:x=><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/audit/'+(isAudit?x.id:x.auditId)+(isAudit?'':'?tab=findings'))}>Open record</button>}]} csvName={'official-metrics-'+metric+'-'+f.asOf} emptyTitle="No matching dated records"/>
- <p className="small muted">Existing risk scores and anomaly flags are advisory; official risk scoring requires an approved assessment/formula and human review.</p>
+
+const initialFilters=()=>({asOf:indiaDay(),fy:'all',departmentId:'all',unitId:'all',districtId:'all',divisionId:'all',programmeKind:'all',part:'all',source:'all'})
+const groups=[
+ {title:'Audit lifecycle',items:[['completed','Fieldwork complete','primary'],['issued','Officially issued','info'],['closed','Audit closed','success']]},
+ {title:'Audit paras',items:[['open','Outstanding paras','primary'],['disposed','Disposed paras','success'],['verified','Verified compliant','success'],['overdue','Overdue paras','danger']]}
+]
+const legacy=[['legacy','Legacy unknown','neutral'],['unclassified','Unclassified issued','neutral'],['unknownAudits','Unknown audit dates','neutral']]
+const keys=[...groups.flatMap(g=>g.items),...legacy]
+const auditKeys=['completed','issued','closed','unknownAudits']
+const money=n=>'₹'+(n/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
+const percent=n=>n===null?'N/A':n.toFixed(1)+'%'
+
+export default function OfficialMetrics({compact=false}){
+ const {data}=useData()
+ const [f,setF]=useState(initialFilters),[metric,setMetric]=useState('open')
+ const [filtersOpen,setFiltersOpen]=useState(!compact),[drillOpen,setDrillOpen]=useState(!compact)
+ const id=useId(),filterId=id+'-filters',drillId=id+'-records'
+ const m=useMemo(()=>officialMetrics(data,f),[data,f]),offices=useMemo(()=>officeRows(data.departments),[data.departments])
+ const opts=(rows,key,name)=>[...new Map(rows.filter(x=>x[key]).map(x=>[x[key],x[name]||x[key]])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),undefined,{numeric:true}))
+ const select=(key,label,choices)=><label key={key} className="field"><span>{label}</span><select aria-label={'Metrics '+label} className="select" value={f[key]} onChange={e=>setF(prev=>({...prev,[key]:e.target.value}))}><option value="all">All</option>{choices.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+ const activeFilters=Object.entries(f).filter(([k,v])=>k==='asOf'?v!==indiaDay():v!=='all').length
+ const rows=m[metric]||[],isAudit=auditKeys.includes(metric),label=keys.find(([k])=>k===metric)?.[1]
+ const choose=k=>{setMetric(k);setDrillOpen(true)}
+ const tile=([k,title,tone],secondary=false)=><button type="button" key={k} className={'official-metric-tile metric-tone-'+tone+(secondary?' official-metric-secondary':'')} aria-pressed={metric===k} aria-controls={drillOpen?drillId:undefined} onClick={()=>choose(k)}>
+   <span className="official-metric-label">{title}</span>
+   <span className="official-metric-value num">{m[k].length}</span>
+   <span className="official-metric-arrow" aria-hidden="true">›</span>
+ </button>
+ return <section className="card official-metrics mb-3" aria-labelledby={id+'-heading'}>
+  <div className="card-head wrap"><div><h3 id={id+'-heading'}>Official audit metrics</h3><div className="hint">Dated records in your current scope</div></div><div className="flex wrap no-print">
+   <button type="button" className="btn btn-secondary btn-sm" aria-expanded={filtersOpen} aria-controls={filterId} onClick={()=>setFiltersOpen(v=>!v)}>{filtersOpen?'Hide filters':'More filters'}{activeFilters>0?' ('+activeFilters+')':''}</button>
+   {activeFilters>0&&<button type="button" className="btn btn-secondary btn-sm" onClick={()=>setF(initialFilters())}>Reset filters</button>}
+  </div></div>
+  <div className="card-pad">
+   <div className="official-metrics-toolbar">
+    <label className="field"><span>As of (IST)</span><input aria-label="Metrics as of date" className="input" type="date" value={f.asOf} max={indiaDay()} onChange={e=>setF(prev=>({...prev,asOf:e.target.value}))}/></label>
+    {select('fy','FY',opts(data.audits,'fiscalYear','fiscalYear'))}
+    <div className="official-metrics-context small muted">FY refers to the audit programme cohort. Counts and the matching records use the same filters.</div>
+   </div>
+   <div id={filterId} className="official-metrics-filters" hidden={!filtersOpen}>
+    {select('departmentId','Department',opts(data.departments,'id','name'))}
+    {select('unitId','Office',opts(offices,'id','name'))}
+    {select('districtId','District',opts(offices,'districtId','district'))}
+    {select('divisionId','Division',opts(offices,'divisionId','division'))}
+    {select('programmeKind','Programme kind',opts(data.audits,'programmeKind','programmeKind'))}
+    {select('part','Part',[['II(A)','II(A)'],['II(B)','II(B)'],['Unclassified','Unclassified']])}
+    {select('source','Source',opts(data.findings,'source','source'))}
+   </div>
+   <div className="official-metric-groups">
+    {groups.map(g=><div key={g.title} className="official-metric-group"><h4>{g.title}</h4><div className={'official-metric-grid metric-grid-'+g.items.length}>{g.items.map(k=>tile(k))}</div></div>)}
+   </div>
+   <div className="official-metric-summary">
+    <div className="official-summary-block">
+     <span className="official-summary-label">Frozen coverage</span><strong className="num">{percent(m.coverage.rate)}</strong>
+     <Progress value={m.coverage.rate??0} color="var(--primary)"/><span className="small muted">{m.coverage.covered} / {m.coverage.eligible} eligible auditees</span>
+    </div>
+    <div className="official-summary-block">
+     <span className="official-summary-label">Verified compliance</span><strong className="num">{percent(m.complianceRate)}</strong>
+     <Progress value={m.complianceRate??0} className="success"/><span className="small muted">{m.verified.length} / {m.findings.length} issued paras</span>
+    </div>
+    <div className="official-summary-block official-recovery">
+     <span className="official-summary-label">Recovery position</span>
+     <div className="official-recovery-values">
+      <div><span>Recoverable</span><b className="num">{money(m.recovery.confirmed)}</b></div>
+      <div><span>Verified</span><b className="num recovery-verified">{money(m.recovery.verified)}</b></div>
+      <div><span>Balance</span><b className="num">{money(m.recovery.balance)}</b></div>
+     </div>
+     <span className="small muted">{m.recovery.unassessed} unassessed paras</span>
+    </div>
+   </div>
+   <div className="official-legacy"><span className="small muted">Legacy and unclassified records</span><div className="official-legacy-grid">{legacy.map(k=>tile(k,true))}</div></div>
+  </div>
+  <div className="official-drilldown">
+   <div className="card-head wrap"><div><h3>Filtered drilldown</h3><span className="hint">{label} · {rows.length} matching records</span></div>
+    <button type="button" className="btn btn-secondary btn-sm no-print" aria-expanded={drillOpen} aria-controls={drillOpen?drillId:undefined} onClick={()=>setDrillOpen(v=>!v)}>{drillOpen?'Hide matching records':'Show matching records'}</button>
+   </div>
+   {drillOpen&&<div id={drillId}><DataTable key={metric} rows={rows} columns={[{key:isAudit?'code':'officialNumber',label:isAudit?'Audit':'Para',render:x=>x[isAudit?'code':'officialNumber']||x.id,exportValue:x=>x[isAudit?'code':'officialNumber']||x.id},{key:'title',label:'Title'},{key:'departmentId',label:'Department',render:x=>data.departments.find(d=>d.id===x.departmentId)?.name||x.departmentId},{key:isAudit?'fiscalYear':'part',label:isAudit?'FY':'Part'},{key:'status',label:'Current status'},{key:'__actions',label:'Open',render:x=><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/audit/'+(isAudit?x.id:x.auditId)+(isAudit?'':'?tab=findings'))}>Open record</button>}]} csvName={'official-metrics-'+metric+'-'+f.asOf} emptyTitle="No matching dated records" compact minWidth={620}/></div>}
+  </div>
+  <div className="official-metrics-note small muted">Legacy totals are separate. Unknown denominators are N/A. Risk scores and anomaly flags are advisory; official risk scoring requires an approved assessment and human review.</div>
  </section>
 }

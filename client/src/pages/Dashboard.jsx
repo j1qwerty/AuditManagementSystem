@@ -16,6 +16,7 @@ import config from '../lib/config'
 export default function Dashboard() {
   const { data, currentUser, can } = useData()
   const role = currentUser.role
+  const pendingWork = useMemo(() => taskInbox(data,currentUser), [data,currentUser])
 
   const isAuditTeam = ['admin', 'director', 'cao', 'senior', 'junior'].includes(role)
   const isCoordinator = role === 'coordinator'
@@ -127,10 +128,8 @@ export default function Dashboard() {
         </>}
       />
 
-      <div className="card card-pad mb-3"><div className="flex-between"><h3>My pending work</h3><button className="btn btn-primary" onClick={()=>navigate('/inbox')}>Open work inbox</button></div><p>{taskInbox(data,currentUser).length} actionable tasks · {taskInbox(data,currentUser).filter(t=>t.overdue).length} overdue</p></div>
-      <OfficialMetrics/>
       {/* ---------------- KPI cards ---------------- */}
-      <div className="grid grid-5 mb-3">
+      <div className="grid grid-5 mb-3 dashboard-kpis">
         <StatCard label="Active Audits" value={m.active.length} icon={{ glyph: '☰', color: '#70428a', soft: '#f3eef7' }} strip="#8b53ac"
           foot={`${data.audits.filter((a) => a.status === 'Planned').length} planned · ${m.pendingReview.length} in review`}
           onClick={() => navigate('/audits')} />
@@ -149,7 +148,7 @@ export default function Dashboard() {
       </div>
 
       {/* ---------------- charts row ---------------- */}
-      <div className="grid grid-3 mb-3">
+      <div className="grid grid-3 mb-3 dashboard-charts">
         <div className="card">
           <div className="card-head"><h3>Audit Portfolio by Status</h3><span className="hint">{data.audits.length} total</span></div>
           <div className="card-pad">
@@ -188,6 +187,8 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {canRoute(currentUser, '/inbox') && <PendingWork tasks={pendingWork} />}
 
       {/* ---------------- approvals strip (CAO / Director / Admin) ---------------- */}
       {(role === 'cao' || role === 'director' || role === 'admin') && (
@@ -326,6 +327,8 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <div className="mt-3"><OfficialMetrics compact /></div>
+
       {/* ---------------- activity feed ---------------- */}
       <div className="card mt-3">
         <div className="card-head"><h3>Recent Activity</h3><Link className="link small" to="/activity">Full activity log →</Link></div>
@@ -353,5 +356,41 @@ export default function Dashboard() {
         </div>
       </div>
     </div>
+  )
+}
+
+function PendingWork({tasks}) {
+  const overdue=tasks.filter(t=>t.overdue).length
+  return (
+    <section className="card mb-3 dashboard-pending" aria-labelledby="dashboard-pending-title">
+      <div className="card-head wrap">
+        <h3 id="dashboard-pending-title">My pending work</h3>
+        <Link className="link small" to="/inbox">Open work inbox →</Link>
+      </div>
+      <div className="card-pad dashboard-pending-layout">
+        <div className="dashboard-task-counts" aria-label="Pending work summary">
+          <div className="dashboard-task-count">
+            <span className="dashboard-task-label">Actionable tasks</span>
+            <strong className="num">{tasks.length}</strong>
+            <span className="small muted">Assigned to you</span>
+          </div>
+          <div className="dashboard-task-count dashboard-task-overdue">
+            <span className="dashboard-task-label">Overdue</span>
+            <strong className="num">{overdue}</strong>
+            <span className="small muted">{overdue ? 'Needs attention' : 'No overdue tasks'}</span>
+          </div>
+        </div>
+        <div className="dashboard-task-preview">
+          {tasks.length ? <>
+            <div className="flex-between mb-1 wrap"><span className="small bold">Next actions</span><span className="hint small muted">Showing {Math.min(tasks.length,3)} of {tasks.length}</span></div>
+            {tasks.slice(0,3).map(t=><Link key={t.id} className="dashboard-task-row" to={t.link}>
+              <span className="dashboard-task-copy"><span className="cell-strong ellipsis" title={t.title}>{t.title}</span><span className="cell-sub">{t.type}{t.dueDate?' · Due '+fmtDate(t.dueDate):''}</span></span>
+              <span className={'badge '+(t.overdue?'danger':'purple')}>{t.overdue?'Overdue':'Pending'}</span>
+              <span aria-hidden="true" className="dashboard-task-arrow">›</span>
+            </Link>)}
+          </> : <div className="dashboard-task-empty"><span className="dashboard-task-check" aria-hidden="true">✓</span><div><strong>You're all caught up</strong><div className="small muted">No actionable tasks in your current appointment.</div></div></div>}
+        </div>
+      </div>
+    </section>
   )
 }
