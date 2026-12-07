@@ -9,7 +9,7 @@ const matching=(a,row)=>row.auditId===a.id&&row.departmentId===a.departmentId
 const official=f=>f.lifecycleVersion===1&&!!f.issuedAt&&['II(A)','II(B)'].includes(f.part)
 const terminal=f=>['Disposed','Closed','Resolved'].includes(f.status)
 function findingData(f){
- return {...pick(f,['id','title','description','category','severity','part','officialNumber','paraReference','lifecycleVersion','issuedAt','issuedReportId','issuedReportVersion','status','paraState','dueDate','recommendation','ruleReference','ruleReferenceSnapshot','amountInvolved','complianceStatus','disposedAt']),
+ return {...pick(f,['id','title','description','category','severity','part','officialNumber','paraReference','lifecycleVersion','issuedAt','issuedReportId','issuedReportVersion','status','paraState','dueDate','recommendation','ruleReference','ruleReferenceSnapshot','ruleReferenceSnapshots','amountInvolved','complianceStatus','disposedAt']),
   recovery:f.lifecycleVersion===1?recoveryTotals(f):null,
   recoveryLedger:list(f.recoveryLedger).map(x=>pick(x,['id','kind','state','amountPaise','reference','head','date','submittedAt','verifiedAt','reverses','at'])),
   replies:list(f.replyVersions).filter(x=>x.submittedAt&&x.state!=='Draft').map(x=>pick(x,['version','state','text','nil','reason','reference','owner','actionDue','submittedAt','approvalReference','verifiedAt','reviewReason'])),

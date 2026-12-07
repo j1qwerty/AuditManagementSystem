@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {referenceCommand,referenceVisible,linkReference} from '../src/lib/referenceRules.js'
+import {referenceCommand,referenceVisible,linkReference,referenceApplicable,linkedReferences} from '../src/lib/referenceRules.js'
 import {projectReportInputs} from '../src/lib/reportProjection.js'
 const now=Date.parse('2026-12-05T10:00:00Z'),actions=['reference.manage','reference.review']
 const user=(id,scopeId='d')=>({id,name:id,role:'cao',status:'Active',appointmentMode:'Reviewed',activeAppointmentId:id+'a',appointments:[{id:id+'a',userId:id,roleKey:'cao',side:'audit',scopeKind:'department',scopeId,sourceOrderRef:'GO',startDate:'2026-01-01',status:'Active',actions}]})
@@ -28,4 +28,24 @@ test('F06 approved department source visible to authorized office, not outsiders
  assert.equal(referenceVisible(rule,office,workspace,now),true)
  assert.equal(referenceVisible({...rule,status:'Unverified'},office,workspace,now),false)
  assert.equal(referenceVisible(rule,outsider,workspace,now),false)
+})
+
+test('IMP-15 historical source applicability and multiple exact clause references',()=>{
+ const old={id:'old',familyId:'family',version:1,status:'Superseded',supersededBy:'new',departmentId:'d',auditType:'Any',number:'GO-1',effectiveFrom:'2020-01-01',reviewReference:'Verified'}
+ const next={...old,id:'new',parentId:'old',version:2,status:'Current',effectiveFrom:'2025-04-01',number:'GO-2'}
+ const family=[old,next]
+ assert.equal(referenceApplicable(old,audit,'2025-03-31',family),true)
+ assert.equal(referenceApplicable(old,audit,'2025-04-01',family),false)
+ assert.equal(referenceApplicable(old,audit,'2025-03-31'),false)
+ assert.equal(referenceApplicable(next,audit,'2025-02-30',family),false)
+ assert.equal(referenceApplicable(old,{...audit,departmentId:'other'},'2024-01-01',family),false)
+ const f=linkReference({},old,audit,'2024-01-01',family,'Rule 12')
+ const linked=linkReference(f,next,audit,'2026-01-01',family,'Rule 14')
+ assert.equal(linkedReferences(linked).length,2)
+ assert.equal(linked.ruleReferenceSnapshot.id,'old')
+ assert.match(linked.ruleReference,/Rule 12.*Rule 14/)
+ const same=linkReference(linked,next,audit,'2026-01-01',family,'Rule 14')
+ assert.equal(linkedReferences(same).length,2)
+ const projected=projectReportInputs({auditId:'a',departmentId:'d'},{...rows,findings:[{...linked,id:'f',auditId:'a',departmentId:'d'}]})
+ assert.equal(projected.findings[0].ruleReferenceSnapshots[1].clause,'Rule 14')
 })

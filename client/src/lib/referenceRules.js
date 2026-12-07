@@ -28,7 +28,7 @@ export function referenceCommand(old,cmd,rows,actor,now=Date.now()){
   if(old&&old.parentId!==(parent?.id||null))throw Error('Version lineage cannot change.')
   const familyId=parent?.familyId||old?.familyId||cmd.id
   if(!old&&list(rows.ruleReferences).some(x=>x.familyId===familyId&&['Unverified','Submitted','Returned'].includes(x.status)))throw Error('A pending revision already exists.')
-  return {...old,id:cmd.id,familyId,parentId:parent?.id||null,version:old?.version||(parent?.version||0)+1,revision:(old?.revision||0)+1,departmentId,number,title,titleHi,issuer,kind:cmd.kind,auditType:cmd.auditType,orderDate:cmd.orderDate,effectiveFrom:cmd.effectiveFrom,effectiveTo:cmd.effectiveTo||'',sourceUrl,sourceFile,summary:clean(cmd.summary),status:'Unverified',authorId:actor.id,history}
+  return {...old,id:cmd.id,familyId,parentId:parent?.id||null,version:old?.version||(parent?.version||0)+1,revision:(old?.revision||0)+1,departmentId,number,title,titleHi,issuer,kind:cmd.kind,auditType:cmd.auditType,orderDate:cmd.orderDate,effectiveFrom:cmd.effectiveFrom,effectiveTo:cmd.effectiveTo||'',sourceUrl,sourceFile,summary:clean(cmd.summary),category:clean(cmd.category),status:'Unverified',authorId:actor.id,history}
  }
  if(!old)throw Error('Reference unavailable.')
  if(cmd.action==='submit'&&authority(actor,'reference.manage',old,rows,now)&&old.authorId===actor.id&&['Unverified','Returned'].includes(old.status)){
@@ -39,14 +39,23 @@ export function referenceCommand(old,cmd,rows,actor,now=Date.now()){
  if(cmd.action==='approve'&&!clean(cmd.reviewReference))throw Error('Record the source verification reference.')
  return {...old,status:cmd.action==='approve'?'Current':'Returned',revision:old.revision+1,reviewerId:actor.id,reviewedAt:at,reviewReference:clean(cmd.reviewReference),history}
 }
-export function referenceApplicable(rule,audit,day){
- return !!rule&&rule.status==='Current'&&(!rule.departmentId||rule.departmentId===audit.departmentId)&&(rule.auditType==='Any'||rule.auditType===audit.type)&&rule.effectiveFrom<=day&&(!rule.effectiveTo||rule.effectiveTo>=day)
+// A superseded revision is usable for the recorded transaction date only.
+// A reviewed successor provides a conservative upper bound; never guess an
+// end date when neither the successor nor an explicit effective end is known.
+export function referenceApplicable(rule,audit,day,rules=[]){
+ if(!rule||!date(day)||!date(rule.effectiveFrom)||!['Current','Superseded'].includes(rule.status)||rule.departmentId&&rule.departmentId!==audit.departmentId||rule.auditType!=='Any'&&rule.auditType!==audit.type||rule.effectiveFrom>day||rule.effectiveTo&&(!date(rule.effectiveTo)||rule.effectiveTo<day))return false
+ if(rule.status==='Current')return true
+ const successor=list(rules).find(x=>x.id===rule.supersededBy&&x.parentId===rule.id&&x.familyId===rule.familyId&&['Current','Superseded'].includes(x.status)&&date(x.effectiveFrom))
+ if(successor)return day<successor.effectiveFrom
+ return !!rule.effectiveTo&&day<=rule.effectiveTo
 }
-export function referenceSnapshot(rule,audit,day){
- if(!referenceApplicable(rule,audit,day))throw Error('Choose a reviewed applicable rule revision.')
- return Object.fromEntries(['id','familyId','version','number','title','titleHi','issuer','kind','orderDate','effectiveFrom','effectiveTo','sourceUrl','reviewReference','reviewedAt'].map(k=>[k,rule[k]??'']))
+export function referenceSnapshot(rule,audit,day,rules=[],clause=''){
+ if(!referenceApplicable(rule,audit,day,rules))throw Error('Choose a reviewed applicable rule revision.')
+ return {...Object.fromEntries(['id','familyId','version','number','title','titleHi','issuer','kind','category','orderDate','effectiveFrom','effectiveTo','sourceUrl','reviewReference','reviewedAt'].map(k=>[k,rule[k]??''])),applicableDate:day,clause:clean(clause)}
 }
-export function linkReference(record,rule,audit,day){
- const s=referenceSnapshot(rule,audit,day)
- return {...record,ruleReferenceSnapshot:s,ruleReference:s.number+' · '+(s.title||s.titleHi)+' (v'+s.version+')'}
+export const linkedReferences=record=>Array.isArray(record?.ruleReferenceSnapshots)&&record.ruleReferenceSnapshots.length?record.ruleReferenceSnapshots:record?.ruleReferenceSnapshot?[record.ruleReferenceSnapshot]:[]
+export function linkReference(record,rule,audit,day,rules=[],clause=''){
+ const s=referenceSnapshot(rule,audit,day,rules,clause),prior=linkedReferences(record)
+ const links=[...prior.filter(x=>!(x.id===s.id&&(x.clause||'')===s.clause&&(x.applicableDate||day)===day)),s]
+ return {...record,ruleReferenceSnapshot:links[0],ruleReferenceSnapshots:links,ruleReference:links.map(x=>x.number+' · '+(x.title||x.titleHi)+' (v'+x.version+')'+(x.clause?' · '+x.clause:'')).join('; ')}
 }
