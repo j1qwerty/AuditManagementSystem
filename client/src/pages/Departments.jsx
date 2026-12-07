@@ -72,9 +72,9 @@ export default function Departments() {
 
       <div className="grid grid-4 mb-3">
         <StatCard label="All Departments" value={data.departments.length} strip="#8b53ac" onClick={() => {setShowOffices(false);setStatusF('all');setTypeF('all');setFindingF('all');setDistrictF('all')}} foot="in the audit universe" />
-        <StatCard label="Active" value={data.departments.filter((d) => (d.status || 'Active') === 'Active').length} strip="#0f9d6e" onClick={() => {setShowOffices(false);setStatusF('Active')}} foot="auditable" />
-        <StatCard label="Inactive" value={data.departments.filter((d) => d.status === 'Inactive').length} strip="#8d7f9a" onClick={() => {setShowOffices(false);setStatusF('Inactive')}} foot="deactivated" />
-        <StatCard label="With Open Findings" value={data.departments.filter((d) => data.findings.some((f) => f.departmentId === d.id && !['Resolved', 'Closed','Disposed'].includes(f.status))).length} strip="#ff3381" foot="unresolved findings" onClick={()=>{setShowOffices(false);setFindingF('open')}} />
+        <StatCard label="Active" value={data.departments.filter((d) => (d.status || 'Active') === 'Active').length} strip="#0f9d6e" onClick={() => {setShowOffices(false);setStatusF('Active');setTypeF('all');setFindingF('all');setDistrictF('all')}} foot="auditable" />
+        <StatCard label="Inactive" value={data.departments.filter((d) => d.status === 'Inactive').length} strip="#8d7f9a" onClick={() => {setShowOffices(false);setStatusF('Inactive');setTypeF('all');setFindingF('all');setDistrictF('all')}} foot="deactivated" />
+        <StatCard label="With Open Findings" value={data.departments.filter((d) => data.findings.some((f) => f.departmentId === d.id && !['Resolved', 'Closed','Disposed'].includes(f.status))).length} strip="#ff3381" foot="unresolved findings" onClick={()=>{setShowOffices(false);setStatusF('all');setTypeF('all');setDistrictF('all');setFindingF('open')}} />
       </div>
 
       <Tabs tabs={[{key:'departments',label:'Department list'},{key:'offices',label:'Office directory'}]} active={showOffices?'offices':'departments'} onChange={key=>setShowOffices(key==='offices')}/>
@@ -102,7 +102,7 @@ export default function Departments() {
           {
             key: '__actions', label: '', render: (d) => (
               <div className="row-actions">
-                <button className="btn-icon" title="Open profile" onClick={() => navigate(`/department/${d.id}`)}>↗</button>
+                <button className="btn btn-secondary btn-sm" title="Open profile" onClick={() => navigate(`/department/${d.id}`)}>View</button>
                 {can('department.manage')&&<><button className="btn-icon" title={(d.status || 'Active') === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(d)}>{(d.status || 'Active') === 'Active' ? '⏸' : '▶'}</button>
                 <button className="btn-icon" title="Edit" onClick={() => setEditing(d)}>✎</button>
                 <button className="btn-icon danger" title="Delete" onClick={() => setConfirmDel(d)}>🗑</button></>}
