@@ -35,6 +35,9 @@ jobs:
       - name: Verify six-role route and permission matrix
         working-directory: client
         run: node browser-tests/permissions-check.mjs
+      - name: Verify dashboard layout and metric interactions
+        working-directory: client
+        run: node browser-tests/dashboard-check.mjs
       - name: Verify canonical office directory
         working-directory: client
         run: node browser-tests/office-directory-check.mjs
