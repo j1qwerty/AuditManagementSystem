@@ -53,7 +53,7 @@ jobs:
       - name: Verify committee constitution and meeting workflow
         working-directory: client
         run: node browser-tests/committee-check.mjs
-      - name: Verify V-0.3 synthetic scenarios, rules, returns, inbox and retention
+      - name: Verify V-0.3 starter data, notices, rules, returns, inbox and retention
         working-directory: client
         run: node browser-tests/v03-check.mjs
       - name: Verify jurisdiction and scoped exports

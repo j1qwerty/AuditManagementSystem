@@ -341,14 +341,16 @@ try {
   await ready(peer)
   await peer.locator('.role-chip').filter({hasText:'System Administrator'}).click()
   await peer.locator('a[href="#/settings"]').waitFor()
-  await target.getByRole('button',{name:/Restore Original Content/}).click()
-  await target.getByRole('button',{name:'Restore',exact:true}).click()
+  await target.getByRole('button',{name:'Developer',exact:true}).click()
+  await target.getByRole('button',{name:'Reseed data',exact:true}).click()
+  await target.getByRole('button',{name:'Reseed complete data',exact:true}).click()
   await Promise.all([target.getByRole('heading',{name:'Sign in',exact:true}).waitFor(),peer.getByRole('heading',{name:'Sign in',exact:true}).waitFor()])
   const afterReset=await peer.evaluate(async originalId=>{
     const {idb}=await import('/src/lib/db.js')
     return {custom:await idb.get('audits','reset-fixture-audit'),file:await idb.get('files','reset-fixture-file'),original:!!await idb.get('audits',originalId)}
   },resetFixture)
   assert.deepEqual(afterReset,{custom:null,file:null,original:true})
+  assert.deepEqual(await peer.evaluate(async()=>{const {idb}=await import('/src/lib/db.js');return [(await idb.getAll('users')).filter(u=>u.id.startsWith('synthetic-v03-')).length,(await idb.getAll('notices')).length,(await idb.get('departments','d_demo_treasury')).units.length]}),[11,3,75])
   await target.locator('.role-chip').filter({hasText:'System Administrator'}).click()
   await target.locator('a[href="#/settings"]').click()
   await target.getByRole('button',{name:'Data',exact:true}).click()

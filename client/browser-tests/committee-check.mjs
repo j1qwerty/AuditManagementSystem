@@ -60,8 +60,9 @@ try{
   const {idb}=await import('/src/lib/db.js')
   return {meetings:await idb.getAll('committeeMeetings'),notifications:await idb.getAll('notifications')}
  })
- assert.equal(persisted.meetings.length,1)
- assert.equal(persisted.meetings[0].conflicts.length,1)
+ const createdMeetings=persisted.meetings.filter(m=>m.venue==='Committee test room')
+ assert.equal(createdMeetings.length,1)
+ assert.equal(createdMeetings[0].conflicts.length,1)
  assert.ok(persisted.notifications.some(n=>n.userId==='e04-chair'&&n.link==='/committees'))
  assert.ok(!persisted.notifications.some(n=>n.userId==='e04-outsider'&&n.link==='/committees'))
  console.log('UP-E04: constitution, named secretary, non-member denial, invitation and conflict disclosure passed.')

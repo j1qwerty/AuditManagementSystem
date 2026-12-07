@@ -33,7 +33,7 @@ npm run build
 npm run preview
 ```
 
-On first launch the app seeds a realistic workspace (departments, audits, findings, teams, documents, messages, activity history). No configuration needed.
+On first launch the app seeds the original workspace, UP reference directory, named reviewed accounts, workflow records, notices and supporting files automatically. Settings > Developer > Reseed data restores the complete starter dataset after confirmation. Existing recognized starter workspaces receive a one-time additive update; custom records and existing permissions are retained. See [UP source and coverage notes](../UP_WORKSPACE_DATA.md).
 
 > Requirements: Node.js 18+ and a modern browser with IndexedDB enabled.
 
@@ -101,8 +101,8 @@ The production build includes a service worker that caches only the built static
 
 Settings → Developer includes local JSON transaction exchange. It validates the whole batch before committing, and does not contact government APIs. The demo's SSO and notification gateways are not production integrations.
 
-## V-0.3 reviewed training scenarios
+## V-0.3 reviewed accounts and workflow records
 
-Use Users & Roles > Add V-0.3 scenarios as the technical administrator. The preview is additive and existing records and permissions are not overwritten. Named fictional accounts use `v03-lead@demo.invalid`, `v03-junior@demo.invalid`, `v03-cao@demo.invalid`, `v03-director@demo.invalid`, `v03-state-forwarder@demo.invalid`, `v03-chair@demo.invalid`, `v03-secretary@demo.invalid`, `v03-ddo@demo.invalid`, `v03-accounts@demo.invalid`, `v03-other-office@demo.invalid` and `v03-other-dept@demo.invalid` with the configured demo password. In the normal workspace, grant new actions both to the role template and named reviewed appointment; the isolated workflow demo preconfigures fictional grants only within its private workspace. See [verification checklist](../V0.3_VERIFICATION_CHECKLIST.md) and [guide](GUIDE.md).
+The directory and reviewed workflow records are available automatically, without a Users & Roles setup action. The Developer reseed is destructive and signs out all tabs; download a backup first. Named fictional accounts use `v03-lead@demo.invalid`, `v03-junior@demo.invalid`, `v03-cao@demo.invalid`, `v03-director@demo.invalid`, `v03-state-forwarder@demo.invalid`, `v03-chair@demo.invalid`, `v03-secretary@demo.invalid`, `v03-ddo@demo.invalid`, `v03-accounts@demo.invalid`, `v03-other-office@demo.invalid` and `v03-other-dept@demo.invalid` with the configured demo password. In the normal workspace, grant new actions both to the role template and named reviewed appointment; the isolated workflow demo preconfigures fictional grants only within its private workspace. See [verification checklist](../V0.3_VERIFICATION_CHECKLIST.md) and [guide](GUIDE.md).
 
 New pages: Committees, Returns, Work inbox, Rule references. Settings > Data includes a retention/archival designation register; no automatic destruction. Official follow-up and disposal are in Finding Details. All behavior remains local to the browser. No legal approval, remote delivery or production signature is implied.

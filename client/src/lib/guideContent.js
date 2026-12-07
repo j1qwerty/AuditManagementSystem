@@ -138,7 +138,7 @@ export const PAGES = [
       },
       {
         "name": "Notices and follow-up",
-        "desc": "Scoped broadcast authority, local scheduled delivery, recipient revalidation, correction and withdrawal, full notice open versus acknowledgment. Official para follow-up requires exact office or assigned reviewer, documented policy and approved cross-office referral for minimum disclosure."
+        "desc": "All notices opens by default, showing only notices visible to the signed-in account, newest first. Scoped broadcast authority, local scheduled delivery, recipient revalidation, correction and withdrawal, full notice open versus acknowledgment. Official para follow-up requires exact office or assigned reviewer, documented policy and approved cross-office referral for minimum disclosure."
       },
       {
         "name": "Work inbox and correspondence",
@@ -149,8 +149,8 @@ export const PAGES = [
         "desc": "Register Hindi/English titles, source URL or local file, order and effective dates, applicable type and department. Independent source review precedes linking a revision to a checklist or para. Superseded revisions remain available; issued reports retain exact references."
       },
       {
-        "name": "Synthetic scenarios",
-        "desc": "Administrator: Users & Roles > Add V-0.3 scenarios. Preview counts and add without overwriting. Accounts use v03-<role>@demo.invalid and configured demo password. Enable explicit new role and appointment grants before testing. The isolated workflow demo alone has synthetic feature grants preconfigured."
+        "name": "Workspace reference data",
+        "desc": "The full UP directory, original starter records and reviewed workflow accounts load automatically. Settings > Developer > Reseed data replaces all local data after confirmation; download a backup first. Existing recognized starter workspaces receive an additive upgrade. Accounts use v03-<role>@demo.invalid and the configured password. Enable explicit role and appointment grants for newly governed actions in the normal workspace; isolated workflow demonstrations have illustrative grants preconfigured."
       },
       {
         "name": "Backup and retention",
@@ -781,9 +781,9 @@ export const FLOWS = [
   {
     "id": "v03-retention",
     "icon": "",
-    "title": "V-0.3 scenario setup and retention",
-    "intro": "Add fictional reviewed accounts and record a retention designation without altering an issued report.",
-    "about": "The synthetic pack is additive and includes audit, para, receipt, committee and return fixtures. Retention designation is administrative metadata, not destruction or modification of a signed original.",
+    "title": "V-0.3 reference data and retention",
+    "intro": "Review automatically initialized workspace data and record a retention designation without altering an issued report.",
+    "about": "The starter workspace includes illustrative audit, para, receipt, committee and return records. Department and designation terminology comes from public UP sources. Retention designation is administrative metadata, not destruction or modification of a signed original.",
     "roles": [
       "admin"
     ],
@@ -792,11 +792,11 @@ export const FLOWS = [
     "steps": [
       {
         "t": "navigate",
-        "text": "Open Users & Roles and choose Add V-0.3 scenarios."
+        "text": "Open Settings, Developer, Workspace seed data."
       },
       {
         "t": "action",
-        "text": "Review the collection counts and add synthetic scenarios."
+        "text": "Review the Reseed data option. It replaces all local data after confirmation; the demonstration does not reset the workspace."
       },
       {
         "t": "navigate",
@@ -804,7 +804,7 @@ export const FLOWS = [
       },
       {
         "t": "action",
-        "text": "Select the synthetic final report, record a permanent training retention policy and archive designation."
+        "text": "Select the minor irrigation inspection report, record a permanent training retention policy and archive designation."
       },
       {
         "t": "observe",
@@ -824,11 +824,11 @@ export const FLOWS = [
       "senior"
     ],
     "duration": "5 min",
-    "prereq": "Synthetic scenarios; reference.manage and reference.review explicitly granted to both base role and named appointments. Isolated demo has fictional grants.",
+    "prereq": "Preloaded reviewed accounts; reference.manage and reference.review explicitly granted to both base role and named appointments. Isolated demo has fictional grants.",
     "steps": [
       {
         "t": "action",
-        "text": "As administrator, add the V-0.3 scenarios."
+        "text": "As administrator, open Settings > Developer and confirm the workspace seed data option is available."
       },
       {
         "t": "switch",
@@ -844,7 +844,7 @@ export const FLOWS = [
       },
       {
         "t": "switch",
-        "text": "Sign in as v03-lead@demo.invalid, open the synthetic fieldwork audit and Checklist."
+        "text": "Sign in as v03-lead@demo.invalid, open Financial audit of minor irrigation works and Checklist."
       },
       {
         "t": "action",
