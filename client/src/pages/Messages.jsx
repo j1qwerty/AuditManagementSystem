@@ -3,23 +3,31 @@
 // panel is the chat. New conversations pick people via search + filters.
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { useData } from '../context/DataContext'
-import { PageHead, Tabs, Avatar, AvatarStack, Empty, Modal, UserPicker, Badge } from '../components/ui'
-import { fmtRelative, fmtDateTime, uid, groupBy } from '../lib/utils'
+import { PageHead, Tabs, Avatar, AvatarStack, Empty, Modal, UserPicker, Badge, StatCard } from '../components/ui'
+import { fmtRelative, fmtDateTime, fmtDate, uid, groupBy } from '../lib/utils'
 import { ROLES } from '../lib/permissions'
-import { useTabMemory } from '../lib/router'
+import { requireAction } from '../lib/planningRules'
+import { messageParticipant,threadParticipants,mergeReader } from '../lib/scopeRules'
+import { useTabMemory,useRoute,getQuery,navigate } from '../lib/router'
 
 export default function Messages() {
-  const { data, save, notify, currentUser, unreadThreads, toast, can } = useData()
+  const { data, guardedRecord, updateRecord, currentUser, unreadThreads, toast, can } = useData()
   const [tab, setTab] = useTabMemory('all')
   const [activeThread, setActiveThread] = useState(null)
   const [q, setQ] = useState('')
   const [newOpen, setNewOpen] = useState(false)
-  const [reply, setReply] = useState('')
+  const [drafts,setDrafts]=useState({})
+  const [sending,setSending]=useState(false)
+  const [starting,setStarting]=useState(false),[details,setDetails]=useState(false)
+  const selectedRef=useRef(null)
+  const route=useRoute()
+  const linkedThread=getQuery().get('thread')
+  useEffect(()=>{if(linkedThread){if(selectedRef.current!==linkedThread){setQ('');setTab('all')}setActiveThread(linkedThread)}else setActiveThread(null);selectedRef.current=null},[route])
   const chatEndRef = useRef(null)
 
   // ---- conversations from the flat message list ----
   const conversations = useMemo(() => {
-    const byThread = groupBy(data.messages, (m) => m.threadId)
+    const byThread = groupBy(data.messages.filter(m=>messageParticipant(currentUser.id,m)), (m) => m.threadId)
     return Object.entries(byThread).map(([threadId, msgs]) => {
       msgs = [...msgs].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
       const participants = Array.from(new Set(msgs.flatMap((m) => [m.from, ...(m.to || [])])))
@@ -40,89 +48,97 @@ export default function Messages() {
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase()
     return conversations
-      .filter((c) => tab === 'all' || (tab === 'direct' ? !c.isGroup : c.isGroup))
+      .filter((c) => tab === 'all' || (tab === 'unread' ? c.unread : tab === 'direct' ? !c.isGroup : c.isGroup))
       .filter((c) => !s || c.title.toLowerCase().includes(s) || c.subject.toLowerCase().includes(s) ||
         c.otherUsers.some((u) => u.name.toLowerCase().includes(s)) ||
         c.msgs.some((m) => m.body.toLowerCase().includes(s)))
   }, [conversations, tab, q])
 
-  const active = conversations.find((c) => c.id === activeThread) || filtered[0] || null
+  const active = conversations.find(c=>c.id===activeThread)||null
+  const reply=active?drafts[active.id]||'':''
+  const setReply=value=>{if(active)setDrafts(d=>({...d,[active.id]:value}))}
+  const unreadIds=active?.msgs.filter(m=>(m.to||[]).includes(currentUser.id)&&!(m.readBy||[]).includes(currentUser.id)).map(m=>m.id).join('|')||''
 
-  // mark thread read when opened
+  useEffect(()=>{
+    if(!unreadIds)return
+    Promise.all(unreadIds.split('|').map(id=>updateRecord('messages',id,latest=>{if(!messageParticipant(currentUser.id,latest))throw new Error('Conversation unavailable.');return mergeReader(latest,currentUser.id)}))).catch(e=>toast(e.message,'error'))
+  },[unreadIds,currentUser.id])
+
   useEffect(() => {
-    if (!active) return
-    const unread = active.msgs.filter((m) => (m.to || []).includes(currentUser.id) && !(m.readBy || []).includes(currentUser.id))
-    unread.forEach(async (m) => {
-      await save('messages', { ...m, readBy: [...(m.readBy || []), currentUser.id] }, { log: false })
-    })
-  }, [activeThread, active && active.id])
+    const body=chatEndRef.current?.parentElement
+    if(body)body.scrollTop=body.scrollHeight
+  }, [active?.id,active?.msgs.length])
 
-  useEffect(() => {
-    chatEndRef.current && chatEndRef.current.scrollIntoView({ block: 'end' })
-  }, [active && active.msgs.length])
-
-  const send = async () => {
-    if (!reply.trim() || !active) return
-    const msg = {
-      id: uid('m'), threadId: active.id, from: currentUser.id, fromName: currentUser.name,
-      to: active.others, subject: active.subject, body: reply.trim(),
-      timestamp: new Date().toISOString(), readBy: [currentUser.id]
-    }
-    await save('messages', msg, { logAction: 'Sent message', logDetail: `To: ${active.title}` })
-    await notify(active.others, 'Message', `New message from ${currentUser.name}`, reply.trim().slice(0, 80), '#/messages')
-    setReply('')
+  const selectThread=id=>{selectedRef.current=id;setActiveThread(id);navigate('/messages?thread='+encodeURIComponent(id))}
+  const clearThread=()=>{setActiveThread(null);setDetails(false);navigate('/messages')}
+  const send=async()=>{
+    if(!reply.trim()||!active||sending)return
+    const threadId=active.id,body=reply.trim(),id=uid('m')
+    setSending(true)
+    try{
+      const msg=await guardedRecord('messages',id,['users','rolePermissions'],(old,rows)=>{
+        const actor=requireAction(rows,currentUser.id,'message.send')
+        const others=threadParticipants(rows.messages,threadId,actor.id).filter(id=>id!==actor.id&&rows.users.some(u=>u.id===id&&u.status==='Active'))
+        if(!others.length)throw new Error('No active recipients remain.')
+        return {id,threadId,from:actor.id,fromName:actor.name,to:others,subject:active.subject,body,timestamp:new Date().toISOString(),readBy:[actor.id]}
+      },{logAction:'Sent message',logDetail:'Conversation '+threadId,notifications:next=>[{userIds:next.to,type:'Message',title:'New message from '+next.fromName,body:next.body.slice(0,80),link:'#/messages?thread='+encodeURIComponent(next.threadId)}]})
+      setDrafts(d=>({...d,[threadId]:''}))
+    }catch(e){toast(e.message,'error')}finally{setSending(false)}
   }
-
-  const startConversation = async ({ participantIds, subject }) => {
-    // reuse existing direct thread if one exists
-    if (participantIds.length === 1) {
-      const existing = conversations.find((c) => !c.isGroup && c.others.length === 1 && c.others[0] === participantIds[0])
-      if (existing) { setActiveThread(existing.id); return existing }
-    }
-    const threadId = uid('th')
-    const msg = {
-      id: uid('m'), threadId, from: currentUser.id, fromName: currentUser.name,
-      to: participantIds, subject: subject || (participantIds.length > 1 ? 'Group conversation' : 'Conversation'),
-      body: `Conversation started by ${currentUser.name}.`, timestamp: new Date().toISOString(),
-      readBy: [currentUser.id]
-    }
-    await save('messages', msg, { logAction: 'Started conversation', logDetail: `With ${participantIds.length} participant(s)` })
-    await notify(participantIds, 'Message', `${currentUser.name} started a conversation with you`, msg.subject, '#/messages')
-    setActiveThread(threadId)
-    toast('Conversation started')
+  const startConversation=async({participantIds,subject})=>{
+    if(starting)return false
+    setStarting(true)
+    const id=uid('m'),threadId=uid('th')
+    try{
+      if(participantIds.length===1){const existing=conversations.find(c=>!c.isGroup&&c.others.length===1&&c.others[0]===participantIds[0]);if(existing){setTab('direct');setQ('');selectThread(existing.id);return true}}
+      const msg=await guardedRecord('messages',id,['users','rolePermissions'],(old,rows)=>{
+        const actor=requireAction(rows,currentUser.id,'message.send'),to=[...new Set(participantIds)].filter(id=>id!==actor.id&&rows.users.some(u=>u.id===id&&u.status==='Active'))
+        if(!to.length)throw new Error('Choose active recipients.')
+        return {id,threadId,from:actor.id,fromName:actor.name,to,subject:subject||(to.length>1?'Group conversation':'Conversation'),body:'Conversation started by '+actor.name+'.',timestamp:new Date().toISOString(),readBy:[actor.id]}
+      },{logAction:'Started conversation',logDetail:'Conversation '+threadId,notifications:next=>[{userIds:next.to,type:'Message',title:next.fromName+' started a conversation with you',body:next.subject,link:'#/messages?thread='+encodeURIComponent(next.threadId)}]})
+      setTab(participantIds.length>1?'group':'direct');setQ('');selectThread(threadId)
+      toast('Conversation started');return true
+    }catch(e){toast(e.message,'error');return false}finally{setStarting(false)}
   }
 
   const roleOf = (id) => {
     const u = data.users.find((x) => x.id === id)
-    return u ? ROLES[u.role].label : ''
+    return u ? ROLES[u.role]?.label||u.role : ''
   }
 
   return (
     <div>
       <PageHead
         title="Messages"
-        sub="Direct and group conversations with audit teams and coordinators"
+        sub="Internal conversations with audit teams and coordinators. Use official correspondence for formal dispatches."
         actions={can('message.send') ? <button className="btn btn-primary" onClick={() => setNewOpen(true)}>+ New Message</button> : null}
       />
 
-      <div className="chat-layout">
+      <div className="grid grid-3 mb-3">
+        <StatCard label="Unread conversations" value={conversations.filter(c => c.unread).length} strip="#ff3381" foot="need your attention" onClick={() => {setTab('unread');setQ('');clearThread()}} />
+        <StatCard label="Direct conversations" value={conversations.filter(c => !c.isGroup).length} strip="#0488fb" foot="one-to-one threads" onClick={() => {setTab('direct');setQ('');clearThread()}} />
+        <StatCard label="Group conversations" value={conversations.filter(c => c.isGroup).length} strip="#8b53ac" foot="shared team threads" onClick={() => {setTab('group');setQ('');clearThread()}} />
+      </div>
+
+      <div className={`chat-layout messages-workspace ${active?"has-thread":""}`}>
         {/* ---------------- conversation list ---------------- */}
-        <div className="convo-list">
-          <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
-            <input className="input" placeholder="Search conversations…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="convo-list"><div className="message-list-title"><b>Conversations</b><span className="muted small">{conversations.length} total</span></div>
+          <div style={{ padding: '12px', borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
+            <label className="field mb-0"><span>Find a conversation</span><input className="input" aria-label="Search conversations" placeholder="Name, subject or message text" value={q} onChange={(e) => setQ(e.target.value)} /></label>
           </div>
           <Tabs
             tabs={[
               { key: 'all', label: 'All', count: conversations.length },
+              { key: 'unread', label: 'Unread', count: conversations.filter(c=>c.unread).length },
               { key: 'direct', label: 'Direct', count: conversations.filter((c) => !c.isGroup).length },
               { key: 'group', label: 'Groups', count: conversations.filter((c) => c.isGroup).length }
             ]}
-            active={tab} onChange={setTab}
+            active={tab} onChange={value=>{setTab(value);clearThread()}}
           />
           <div className="scroll-y" style={{ flex: 1 }}>
-            {filtered.length === 0 && <Empty icon="✉" title="No conversations" sub="Start a new message to begin." />}
+            {filtered.length === 0 && <Empty icon="✉" title={q ? 'No matching conversations' : 'No conversations'} sub={q ? 'Try another name, subject or message phrase.' : 'Start a new message to begin.'} />}
             {filtered.map((c) => (
-              <div key={c.id} className={`convo-item ${active && active.id === c.id ? 'active' : ''}`} onClick={() => setActiveThread(c.id)}>
+              <button type="button" key={c.id} className={`convo-item ${active?.id===c.id ? 'active' : ''} ${c.unread?'unread':''}`} aria-pressed={active?.id===c.id} onClick={() => selectThread(c.id)}>
                 {c.isGroup ? (
                   <span style={{ position: 'relative', flexShrink: 0 }}>
                     <AvatarStack people={c.otherUsers.slice(0, 3).map((u) => ({ name: u.name, color: u.avatarColor }))} />
@@ -133,14 +149,14 @@ export default function Messages() {
                 <div className="ci-main">
                   <div className="ci-top">
                     <span className="ci-name" style={c.isGroup ? { color: 'var(--thistle-700)' } : undefined}>
-                      {c.isGroup ? '👥 ' : ''}{c.title}
+                      {c.title}
                     </span>
                     <span className="ci-time">{fmtRelative(c.last.timestamp)}</span>
                   </div>
                   <div className="ci-preview">{c.last.fromName.split(' ')[0]}: {c.preview}</div>
                 </div>
-                {c.unread && <span style={{ width: 9, height: 9, borderRadius: 5, background: 'var(--petal-500)', flexShrink: 0, marginTop: 6 }} />}
-              </div>
+                {c.unread && <span className="message-unread-dot" aria-label="Unread conversation"/>}
+              </button>
             ))}
           </div>
         </div>
@@ -148,7 +164,7 @@ export default function Messages() {
         {/* ---------------- chat panel ---------------- */}
         {active ? (
           <div className="chat-panel">
-            <div className="chat-head">
+            <div className="chat-head"><button className="btn btn-secondary btn-sm mobile-chat-back" onClick={clearThread} aria-label="Back to conversations">←</button>
               {active.isGroup ? (
                 <AvatarStack people={active.otherUsers.map((u) => ({ name: u.name, color: u.avatarColor }))} />
               ) : (
@@ -156,7 +172,7 @@ export default function Messages() {
               )}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="bold" style={{ fontSize: 14.5 }}>
-                  {active.isGroup ? '👥 ' : ''}{active.title}
+                  {active.title}
                   {active.isGroup && <span className="badge purple" style={{ marginLeft: 8 }}>group</span>}
                 </div>
                 <div className="muted small ellipsis" title={active.subject}>
@@ -166,26 +182,21 @@ export default function Messages() {
                   {active.subject ? ` · ${active.subject}` : ''}
                 </div>
               </div>
-              {active.otherUsers.slice(0, 5).map((u) => (
-                <span key={u.id} className="flex" style={{ gap: 4 }} title={`${u.name} — ${u.designation || roleOf(u.id)}`}>
-                  <Avatar name={u.name} color={u.avatarColor} sm />
-                </span>
-              ))}
-              {active.otherUsers.length > 5 && <span className="muted tiny" style={{ alignSelf: 'center' }}>+{active.otherUsers.length - 5}</span>}
+              <button className="btn btn-secondary btn-sm" onClick={()=>setDetails(true)}>Details</button>
             </div>
             <div className="chat-body scroll-y">
-              {active.msgs.map((m) => {
+              {active.msgs.map((m,index) => {
                 const mine = m.from === currentUser.id
                 const sender = data.users.find((u) => u.id === m.from)
                 return (
-                  <div key={m.id} className={`chat-msg ${mine ? 'mine' : ''}`}>
+                  <div key={m.id} className="message-item">{(index===0||new Date(m.timestamp).toDateString()!==new Date(active.msgs[index-1].timestamp).toDateString())&&<div className="message-day"><span>{fmtDate(m.timestamp)}</span></div>}<div className={`chat-msg ${mine ? 'mine' : ''}`}>
                     {!mine && <Avatar name={m.fromName} color={sender ? sender.avatarColor : undefined} />}
                     <div className="cm-body">
-                      {!mine && <div className="cm-sender">{m.fromName}{sender ? ` · ${ROLES[sender.role].label}` : ''}</div>}
+                      {!mine && <div className="cm-sender">{m.fromName}{sender ? ` · ${ROLES[sender.role]?.label||sender.role}` : ''}</div>}
                       <div className="cm-text">{m.body}</div>
-                      <div className="cm-time" title={fmtDateTime(m.timestamp)}>{fmtRelative(m.timestamp)}</div>
+                      <div className="cm-time" title={fmtDateTime(m.timestamp)}>{fmtRelative(m.timestamp)}{mine&&<span className="message-receipt"> · {(m.to||[]).filter(id=>(m.readBy||[]).includes(id)).length}/{(m.to||[]).length} read</span>}</div>
                     </div>
-                  </div>
+                  </div></div>
                 )
               })}
               <div ref={chatEndRef} />
@@ -193,41 +204,42 @@ export default function Messages() {
             {can('message.send') && (
               <div className="chat-foot">
                 <input
-                  className="input" style={{ flex: 1 }}
+                  className="input" aria-label="Message text" style={{ flex: 1 }}
                   placeholder={`Message ${active.isGroup ? 'the group' : active.title.split(' ')[0]}…`}
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && send()}
+                  onKeyDown={(e) => {if(e.key==='Enter'&&!e.nativeEvent.isComposing)send()}}
                 />
-                <button className="btn btn-primary" disabled={!reply.trim()} onClick={send}>Send</button>
+                <button className="btn btn-primary" disabled={sending||!reply.trim()} onClick={send}>Send</button>
               </div>
             )}
+            {!can('message.send')&&<div className="chat-foot muted small">Read-only conversation. Your appointment does not permit sending.</div>}
           </div>
         ) : (
           <div className="chat-panel">
-            <Empty icon="✉" title="Select a conversation" sub="Or start a new message from the button above." />
+            <div className="message-empty"><Empty icon="✉" title={linkedThread&&!active?'Conversation unavailable':'Select a conversation'} sub={linkedThread&&!active?"This conversation is not available to your account.":"Choose a conversation from the list, or start a new one."}/>{linkedThread&&!active?<button className="btn btn-secondary" onClick={clearThread}>Back to conversations</button>:can('message.send')&&<button className="btn btn-primary" onClick={()=>setNewOpen(true)}>New message</button>}</div>
           </div>
         )}
       </div>
 
+      {details&&active&&<Modal open title="Conversation details" sub={active.title} size="md" onClose={()=>setDetails(false)}><div className="flex wrap mb-3" style={{gap:8}}><span className="tag">{active.isGroup?'Group':'Direct'}</span><span className="tag">{active.msgs.length} messages</span><span className="tag">{active.participants.length} participants</span></div><p className="muted small">Subject: {active.subject||'No subject'}</p>{active.participants.map(id=>{const u=data.users.find(x=>x.id===id);return <div className="message-person" key={id}><Avatar name={u?.name||'Participant'} color={u?.avatarColor}/><div><b>{u?.name||'Participant unavailable'}{id===currentUser.id?' (you)':''}</b><div className="small muted">{u?.designation||roleOf(id)}{u?.status==='Inactive'?' · Inactive':''}</div></div></div>})}</Modal>}
       {/* new message */}
       {newOpen && (
         <NewMessageModal
           data={data}
           currentUser={currentUser}
           onClose={() => setNewOpen(false)}
-          onStart={startConversation}
+          onStart={startConversation} busy={starting}
         />
       )}
     </div>
   )
 }
 
-function NewMessageModal({ data, currentUser, onClose, onStart }) {
+function NewMessageModal({ data, currentUser, onClose, onStart,busy }) {
   const [picked, setPicked] = useState([])
   const [subject, setSubject] = useState('')
   const [showPicker, setShowPicker] = useState(true)
-  const userName = (id) => (data.users.find((u) => u.id === id) || {}).name
   const isGroup = picked.length > 1
 
   return (
@@ -238,8 +250,8 @@ function NewMessageModal({ data, currentUser, onClose, onStart }) {
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button
             className="btn btn-primary"
-            disabled={picked.length === 0}
-            onClick={() => { onStart({ participantIds: picked, subject: subject.trim() }); onClose() }}
+            disabled={busy||picked.length === 0}
+            onClick={async () => { if(await onStart({ participantIds: picked, subject: subject.trim() }))onClose() }}
           >
             Start {isGroup ? 'Group' : 'Conversation'}
           </button>
@@ -258,7 +270,7 @@ function NewMessageModal({ data, currentUser, onClose, onStart }) {
               const u = data.users.find((x) => x.id === id)
               return (
                 <span key={id} className="chip active" onClick={() => setPicked(picked.filter((x) => x !== id))}>
-                  <Avatar name={u.name} color={u.avatarColor} sm /> {u.name} ✕
+                  <Avatar name={u?.name||'Unavailable'} color={u?.avatarColor} sm /> {u?.name||'Unavailable'} ✕
                 </span>
               )
             })}
@@ -272,7 +284,7 @@ function NewMessageModal({ data, currentUser, onClose, onStart }) {
 
       <UserPicker
         open={showPicker} onClose={() => setShowPicker(false)}
-        users={data.users.filter((u) => u.id !== currentUser.id)}
+        users={data.users.filter((u) => u.id !== currentUser.id&&u.status==='Active')}
         multi initialSelected={picked}
         title="Choose recipients"
         noteTo="Select one person for a direct chat, or several to create a group conversation."

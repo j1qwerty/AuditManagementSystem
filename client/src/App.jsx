@@ -3,23 +3,30 @@ import { useEffect } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { DataProvider, useData } from './context/DataContext'
 import { useRoute, navigate, matchPath } from './lib/router'
-import { canModule, ROLES } from './lib/permissions'
+import { canRoute, ROLES } from './lib/permissions'
 import config from './lib/config'
 import { AppLayout } from './components/layout'
 import { ToastStack, Empty } from './components/ui'
 
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import SystemStudy from './pages/SystemStudy'
 import Departments, { DepartmentDetail } from './pages/Departments'
 import Planning from './pages/Planning'
 import Audits from './pages/Audits'
 import AuditDetail from './pages/AuditDetail'
 import Findings from './pages/Findings'
+import ObjectionRegister from './components/ObjectionRegister'
 import Compliance from './pages/Compliance'
 import Analytics from './pages/Analytics'
 import Reports from './pages/Reports'
 import Documents from './pages/Documents'
 import Messages from './pages/Messages'
+import Committees from './pages/Committees'
+import Returns from './pages/Returns'
+import Inbox from './pages/Inbox'
+import RuleReferences from './pages/RuleReferences'
+import Notices from './pages/Notices'
 import Teams from './pages/Teams'
 import Users from './pages/admin/Users'
 import ActivityLog from './pages/admin/ActivityLog'
@@ -38,30 +45,38 @@ export default function App() {
 }
 
 const ROUTES = [
-  { path: '/dashboard', module: 'dashboard', render: () => <Dashboard /> },
-  { path: '/departments', module: 'departments', render: () => <Departments /> },
-  { path: '/department/:id', module: 'departments', render: (p) => <DepartmentDetail id={p.id} /> },
-  { path: '/planning', module: 'planning', render: () => <Planning /> },
-  { path: '/audits', module: 'audits', render: () => <Audits /> },
-  { path: '/audit/:id', module: 'audits', render: (p) => <AuditDetail id={p.id} /> },
-  { path: '/findings', module: 'findings', render: () => <Findings /> },
+  { path: '/dashboard', render: () => <Dashboard /> },
+  { path: '/departments', render: () => <Departments /> },
+  { path: '/department/:id', render: (p) => <DepartmentDetail id={p.id} /> },
+  { path: '/department/:id/study', render: (p) => <SystemStudy key={p.id} id={p.id} /> },
+  { path: '/planning', render: () => <Planning /> },
+  { path: '/audits', render: () => <Audits /> },
+  { path: '/audit/:id', render: (p) => <AuditDetail key={p.id} id={p.id} /> },
+  { path: '/findings', render: () => <Findings /> },
+  { path: '/objections', render: () => <ObjectionRegister /> },
   { path: '/compliance', render: () => <Compliance /> },
-  { path: '/analytics', module: 'analytics', render: () => <Analytics /> },
-  { path: '/reports', module: 'reports', render: () => <Reports /> },
-  { path: '/documents', module: 'documents', render: () => <Documents /> },
-  { path: '/messages', module: 'messages', render: () => <Messages /> },
-  { path: '/teams', module: 'teams', render: () => <Teams /> },
-  { path: '/users', module: 'users', render: () => <Users /> },
-  { path: '/activity', module: 'activity', render: () => <ActivityLog /> },
-  { path: '/settings', module: 'settings', render: () => <Settings /> },
-  { path: '/profile', module: 'profile', render: () => <Profile /> },
-  { path: '/guide', module: 'guide', render: () => <Guide /> }
+  { path: '/analytics', render: () => <Analytics /> },
+  { path: '/reports', render: () => <Reports /> },
+  { path: '/documents', render: () => <Documents /> },
+  { path: '/rules', render: () => <RuleReferences /> },
+  { path: '/inbox', render: () => <Inbox /> },
+  { path: '/returns', render: () => <Returns /> },
+  { path: '/committees', render: () => <Committees /> },
+  { path: '/notices', render: () => <Notices /> },
+  { path: '/notices/:id', render: (p) => <Notices noticeId={p.id} /> },
+  { path: '/messages', render: () => <Messages /> },
+  { path: '/teams', render: () => <Teams /> },
+  { path: '/users', render: () => <Users /> },
+  { path: '/activity', render: () => <ActivityLog /> },
+  { path: '/settings', render: () => <Settings /> },
+  { path: '/profile', render: () => <Profile /> },
+  { path: '/guide', render: () => <Guide /> }
 ]
 
 function Router() {
   const path = useRoute()
   const { session, booted, invalidateSession } = useAuth()
-  const { ready, currentUser, toasts, data } = useData()
+  const { ready, currentUser, toasts, data, workspaceEmpty, loadError } = useData()
 
   // default redirect
   useEffect(() => {
@@ -78,7 +93,7 @@ function Router() {
   // If the workspace itself could not load any accounts, the sign-in page is
   // still shown (with a warning there) so the app never blocks on a database
   // problem - reload heals it.
-  const workspaceLoaded = ready && (data.users.length > 0 || !config.seedDemoData)
+  const workspaceLoaded = ready && !loadError && (data.users.length > 0 || workspaceEmpty || !config.seedDemoData)
   useEffect(() => {
     if (booted && ready && session && !currentUser && workspaceLoaded) {
       invalidateSession('Your session is no longer valid. Please sign in again.')
@@ -115,7 +130,7 @@ function Router() {
 
   if (!matched) {
     return (
-      <AppLayout>
+      <AppLayout key={currentUser.id+':'+(currentUser.appointment?.id||currentUser.role)}>
         <Empty icon="?" title="Page not found" sub={`No route matches "${path}".`}>
           <button className="btn btn-secondary" onClick={() => navigate('/dashboard')}>Back to dashboard</button>
         </Empty>
@@ -123,20 +138,19 @@ function Router() {
     )
   }
 
-  // Routes without a module (e.g. /compliance, which restricts its own content
-  // by role) are open to every signed-in user.
-  if (matched.module && !canModule(currentUser, matched.module)) {
+  // Every matched route must also be present in the shared route policy.
+  if (!canRoute(currentUser, path)) {
     return (
-      <AppLayout>
+      <AppLayout key={currentUser.id+':'+(currentUser.appointment?.id||currentUser.role)}>
         <Empty icon="⛨" title="Access denied" sub={`The ${ROLES[currentUser.role] ? ROLES[currentUser.role].label : currentUser.role} role does not have access to this module.`}>
-          <button className="btn btn-secondary" onClick={() => navigate('/dashboard')}>Back to dashboard</button>
+          <button className="btn btn-secondary" onClick={() => navigate(currentUser.role==='unassigned'?'/profile':'/dashboard')}>{currentUser.role==='unassigned'?'Choose appointment':'Back to dashboard'}</button>
         </Empty>
       </AppLayout>
     )
   }
 
   return (
-    <AppLayout>
+    <AppLayout key={currentUser.id+':'+(currentUser.appointment?.id||currentUser.role)}>
       {matched.render(params || {})}
     </AppLayout>
   )

@@ -8,11 +8,21 @@ Built with **React + Vite**. Clean, minimal pastel UI. No chart libraries, no UI
 
 ---
 
+## Version and branch status
+
+| Branch / version | Status |
+| --- | --- |
+| [`gap`](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Previous application branch; release baseline for `V-0.2.1`. |
+| `V-0.2.1` | Release snapshot of the previous `gap` branch, including the research report (planning only). |
+| `V-0.3` | Current implementation branch and [release](https://github.com/j1qwerty/AuditManagementSystem/releases/tag/V-0.3). Core frontend research backlog implemented; see [verification checklist](../V0.3_VERIFICATION_CHECKLIST.md) for remaining acceptance and production boundaries. |
+
+The `V-0.3` backlog is not implemented in `V-0.2.1`. This is a frontend-only, browser-local prototype, not a production-certified government system.
+
 ## Quick start
 
 ```bash
 # 1. install dependencies
-npm install
+npm ci
 
 # 2. start the dev server
 npm run dev
@@ -23,7 +33,7 @@ npm run build
 npm run preview
 ```
 
-On first launch the app seeds a realistic workspace (departments, audits, findings, teams, documents, messages, activity history). No configuration needed.
+On first launch the app seeds the original workspace, UP reference directory, named reviewed accounts, workflow records, notices and supporting files automatically. Settings > Developer > Reseed data restores the complete starter dataset after confirmation. Existing recognized starter workspaces receive a one-time additive update; custom records and existing permissions are retained. See [UP source and coverage notes](../UP_WORKSPACE_DATA.md).
 
 > Requirements: Node.js 18+ and a modern browser with IndexedDB enabled.
 
@@ -48,14 +58,15 @@ Password for every account: **demo123** (configurable, see `.env`). The sign-in 
 | --- | --- |
 | **Dashboard** | Role-aware KPIs, clickable charts and tables, deadlines, pending approvals |
 | **Audit Planning** | Annual plan with full CRUD, quarterly calendar, department risk scoring, resource workload |
-| **Audit Workspace** | 8 tabs — Overview, Checklist (template library + custom), Evidence (upload/preview/versions), Findings, Observations, Work Papers, Review (with remarks), Discussion |
+| **Audit Workspace** | 8 tabs — Overview, Checklist (template library + custom), Evidence (multiple attachments, preview, download, reupload, location and versions), Findings, Observations, Work Papers, Review (with remarks), Discussion |
 | **Compliance Tracking** | Reminders & level 1–4 escalations — mandatory remarks, role-based recipient selection (audit team, coordinator, roles above/same/below), automatic system reminders & auto-escalation for overdue items, full communication log with role/team-based visibility |
 | **Analytics & Risk** | Trends & projection, risk heatmap, department benchmarking, flagged payment review |
-| **Reports** | Template designer (sections, colours, cover/TOC), draft → review → approve → final workflow, PDF/Word/CSV export |
+| **Reports** | Template designer (sections, colours, cover/TOC), draft → review → approve → final workflow, PDF/Word/Excel export |
 | **Teams** | Reusable teams with lead + members, active/inactive, loadable into planning |
 | **Documents** | Version control, inline preview (PDF/image/text/CSV/Word), sharing with notifications |
 | **Messages** | Direct + group conversations with search and role/department filters |
-| **Users & Roles** | User CRUD + an **editable permission matrix** per role |
+| **Notices** | Official broadcasts, immediate or scheduled local delivery, role/department/district/designation/office filters and read tracking |
+| **Users & Roles** | User CRUD, editable permission matrix, 75-district directory, manual district entry and additive statewide demo data |
 | **Activity Log** | Every tracked action, reminders & escalations communication log, login history with IP, browser and device |
 | **Project Guide** | Per-page/section/tab reference + 13 workflow documents (short intro, roles, duration, typed steps with tips, printable) |
 
@@ -83,3 +94,15 @@ src/
   lib/          config (.env), db (IndexedDB), seed, permissions (RBAC), ai (risk/anomalies), exporters
   pages/        one file per module + admin/ (Users, ActivityLog, Settings)
 ```
+
+## Local offline and tender extensions
+
+The production build includes a service worker that caches only the built static application shell. After the first successful HTTPS (or localhost) load, the same browser can reopen the app offline and work with its IndexedDB records. No personal or audit data is added to Cache Storage. Clearing site data or browser eviction can remove local content, so use complete backups. There is no cross-device synchronization or native mobile application. Development mode is not cached. See [tender traceability](../TENDER_REQUIREMENTS.md).
+
+Settings → Developer includes local JSON transaction exchange. It validates the whole batch before committing, and does not contact government APIs. The demo's SSO and notification gateways are not production integrations.
+
+## V-0.3 reviewed accounts and workflow records
+
+The directory and reviewed workflow records are available automatically, without a Users & Roles setup action. The Developer reseed is destructive and signs out all tabs; download a backup first. Named fictional accounts use `v03-lead@demo.invalid`, `v03-junior@demo.invalid`, `v03-cao@demo.invalid`, `v03-director@demo.invalid`, `v03-state-forwarder@demo.invalid`, `v03-chair@demo.invalid`, `v03-secretary@demo.invalid`, `v03-ddo@demo.invalid`, `v03-accounts@demo.invalid`, `v03-other-office@demo.invalid` and `v03-other-dept@demo.invalid` with the configured demo password. In the normal workspace, grant new actions both to the role template and named reviewed appointment; the isolated workflow demo preconfigures fictional grants only within its private workspace. See [verification checklist](../V0.3_VERIFICATION_CHECKLIST.md) and [guide](GUIDE.md).
+
+New pages: Committees, Returns, Work inbox, Rule references. Settings > Data includes a retention/archival designation register; no automatic destruction. Official follow-up and disposal are in Finding Details. All behavior remains local to the browser. No legal approval, remote delivery or production signature is implied.

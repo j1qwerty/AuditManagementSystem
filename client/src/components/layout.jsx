@@ -1,10 +1,11 @@
 // App shell: sidebar (role-filtered navigation), topbar with global search,
 // notifications (color-coded, click-through) and user menu.
-import { useMemo, useState, useCallback } from 'react'
+import {complianceCases} from '../lib/complianceCases.js'
+import { useMemo, useState, useCallback, useEffect } from 'react'
 import { Link, navigate, useRoute, useNavHistory, goBack, routeTitle } from '../lib/router'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
-import { canModule, ROLES } from '../lib/permissions'
+import { canModule, canRoute, ROLES } from '../lib/permissions'
 import { Avatar, Badge, useClickOutside, ToastStack } from './ui'
 import { fmtRelative } from '../lib/utils'
 import config from '../lib/config'
@@ -29,37 +30,41 @@ import { LogoutIcon } from '@solar-icons/react/linear/logout'
 import { ArrowLeftIcon } from '@solar-icons/react/linear/arrow-left'
 
 const NAV = [
-  { group: null, items: [{ key: 'dashboard', label: 'Dashboard', Icon: Widget5Icon, to: '/dashboard' }] },
+  { group: null, items: [{ key: 'dashboard', label: 'Dashboard', Icon: Widget5Icon, to: '/dashboard' }, { key: 'notices', label: 'Notices', Icon: BellIcon, to: '/notices' }, { key: 'inbox', label: 'My Tasks', Icon: ClipboardListIcon, to: '/inbox' }] },
   {
     group: 'Auditing',
     items: [
-      { key: 'planning', label: 'Audit Planning', Icon: CalendarDateIcon, to: '/planning', module: 'planning' },
+      { key: 'planning', label: 'Audit Planning', Icon: CalendarDateIcon, to: '/planning' },
       { key: 'audits', label: 'Audits', Icon: ClipboardListIcon, to: '/audits' },
       { key: 'findings', label: 'Findings', Icon: DangerTriangleIcon, to: '/findings' },
-      { key: 'compliance', label: 'Compliance', Icon: ShieldCheckIcon, to: '/compliance' }
+      { key: 'compliance', label: 'Compliances', Icon: ShieldCheckIcon, to: '/compliance' }
     ]
   },
   {
-    group: 'Insights',
+    group: 'Reporting',
     items: [
-      { key: 'analytics', label: 'Analytics & Risk', Icon: ChartIcon, to: '/analytics', module: 'analytics' },
-      { key: 'reports', label: 'Reports', Icon: DocumentTextIcon, to: '/reports' }
+      { key: 'analytics', label: 'Analytics', Icon: ChartIcon, to: '/analytics' },
+      { key: 'returns', label: 'Periodic Returns', Icon: DocumentTextIcon, to: '/returns' },
+      { key: 'reports', label: 'Audit Reports', Icon: DocumentTextIcon, to: '/reports' }
     ]
   },
   {
     group: 'Workspace',
     items: [
-      { key: 'departments', label: 'Departments', Icon: Buildings2Icon, to: '/departments' },
-      { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams', module: 'teams' },
-      { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' }
+      { key: 'departments', label: 'Departments & Offices', Icon: Buildings2Icon, to: '/departments' },
+      { key: 'committees', label: 'Audit Committees', Icon: CalendarDateIcon, to: '/committees' },
+      { key: 'teams', label: 'Teams', Icon: UsersGroupRoundedIcon, to: '/teams' },
+      { key: 'rules', label: 'Rules & Government Orders', Icon: DocumentTextIcon, to: '/rules' },
+      { key: 'documents', label: 'Documents', Icon: DocumentsIcon, to: '/documents' },
+      { key: 'messages', label: 'Messages', Icon: ChatRoundIcon, to: '/messages' }
     ]
   },
   {
     group: 'Administration',
     items: [
-      { key: 'users', label: 'Users & Roles', Icon: UsersGroupTwoRoundedIcon, to: '/users', module: 'users' },
-      { key: 'activity', label: 'Activity Log', Icon: HistoryIcon, to: '/activity', module: 'activity' },
-      { key: 'settings', label: 'Settings', Icon: SettingsIcon, to: '/settings', module: 'settings' }
+      { key: 'users', label: 'Users & Roles', Icon: UsersGroupTwoRoundedIcon, to: '/users' },
+      { key: 'activity', label: 'Activity Log', Icon: HistoryIcon, to: '/activity' },
+      { key: 'settings', label: 'Settings', Icon: SettingsIcon, to: '/settings' }
     ]
   },
   {
@@ -70,14 +75,6 @@ const NAV = [
   }
 ]
 
-const PAGE_TITLES = {
-  '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/audits': 'Audits',
-  '/findings': 'Findings Registry', '/compliance': 'Compliance Tracking',
-  '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
-  '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages',
-  '/users': 'Users & Roles', '/activity': 'Activity Log', '/settings': 'Settings',
-  '/profile': 'My Profile', '/guide': 'Project Guide'
-}
 
 export function AppLayout({ children }) {
   const { currentUser, data, unreadCount, unreadThreads, markNotificationRead, markAllNotificationsRead, toasts } = useData()
@@ -87,13 +84,15 @@ export function AppLayout({ children }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [searchFocus, setSearchFocus] = useState(false)
+  const [online,setOnline]=useState(navigator.onLine)
+  useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)}},[])
 
   const notifRef = useClickOutside(() => setNotifOpen(false))
   const userRef = useClickOutside(() => setUserMenuOpen(false))
   const searchRef = useClickOutside(() => setSearchFocus(false))
   const { canBack, target } = useNavHistory()
 
-  const activeModule = useMemo(() => '/' + path.split('/')[1], [path])
+  const activeModule = useMemo(() => '/' + path.split('?')[0].split('/')[1], [path])
 
   const myNotifications = useMemo(
     () =>
@@ -107,9 +106,9 @@ export function AppLayout({ children }) {
   )
 
   const counts = useMemo(() => {
-    const openFindings = data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).length
+    const openFindings = data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length
     const activeAudits = data.audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).length
-    const overdue = data.observations.filter((o) => o.status !== 'Resolved' && new Date(o.dueDate) < new Date()).length
+    const overdue = complianceCases(data.observations,data.findings).filter((o) => o.status !== 'Resolved' && new Date(o.dueDate) < new Date()).length
     return { openFindings, activeAudits, overdue, unreadMsg: unreadThreads.size }
   }, [data, unreadThreads])
 
@@ -122,13 +121,13 @@ export function AppLayout({ children }) {
     data.departments.filter((d) => d.name.toLowerCase().includes(q)).slice(0, 3)
       .forEach((d) => out.push({ type: 'Department', label: d.name, to: `/department/${d.id}` }))
     data.findings.filter((f) => f.title.toLowerCase().includes(q)).slice(0, 3)
-      .forEach((f) => out.push({ type: 'Finding', label: f.title, to: '/findings' }))
+      .forEach((f) => out.push({ type: 'Finding', label: f.title, to: '/findings?finding='+encodeURIComponent(f.id) }))
     data.teams.filter((t) => t.name.toLowerCase().includes(q)).slice(0, 2)
       .forEach((t) => out.push({ type: 'Team', label: t.name, to: '/teams' }))
     data.users.filter((u) => u.name.toLowerCase().includes(q)).slice(0, 3)
       .forEach((u) => out.push({ type: 'User', label: u.name, to: '/users' }))
-    return out
-  }, [search, data])
+    return out.filter(result => canRoute(currentUser, result.to))
+  }, [search, data, currentUser])
 
   const onNotifClick = useCallback(
     (n) => {
@@ -143,8 +142,8 @@ export function AppLayout({ children }) {
   const crumb = path.startsWith('/audit/')
     ? 'Audits / Audit Detail'
     : path.startsWith('/department/')
-      ? 'Departments / Department Profile'
-      : PAGE_TITLES[activeModule] || 'Audit Management'
+      ? 'Departments & Offices / Department Profile'
+      : routeTitle(activeModule) || 'Audit Management'
 
   return (
     <div className="app-shell">
@@ -158,19 +157,19 @@ export function AppLayout({ children }) {
         </div>
         <nav className="sidebar-nav">
           {NAV.map((g, gi) => {
-            const items = g.items.filter((it) => !it.module || canModule(currentUser, it.module))
+            const items = g.items.filter(it => canRoute(currentUser, it.to))
             if (!items.length) return null
             return (
               <div key={gi}>
                 {g.group && <div className="nav-group-label">{g.group}</div>}
                 {items.map((it) => {
-                  const isActive = activeModule === it.to || (it.to === '/audits' && path.startsWith('/audit/')) || (it.to === '/departments' && path.startsWith('/department/'))
+                  const isActive = activeModule === it.to || (it.to === '/findings' && activeModule === '/objections') || (it.to === '/audits' && path.startsWith('/audit/')) || (it.to === '/departments' && path.startsWith('/department/'))
                   const count = it.key === 'audits' ? counts.activeAudits : it.key === 'findings' ? counts.openFindings : it.key === 'compliance' ? (canModule(currentUser, 'compliance') ? counts.overdue : null) : it.key === 'messages' ? counts.unreadMsg : null
                   const Icon = it.Icon
                   return (
                     <Link key={it.key} to={it.to} className={`nav-item ${isActive ? 'active' : ''}`}>
                       <span className="ico"><Icon size={18} /></span>
-                      <span>{it.label}</span>
+                      <span>{it.key === 'compliance' && !canModule(currentUser, 'compliance') ? 'Communication Log' : routeTitle(it.to)}</span>
                       {count > 0 && <span className="count">{count}</span>}
                     </Link>
                   )
@@ -246,7 +245,9 @@ export function AppLayout({ children }) {
                         <span className={`notif-type nt-${n.type}`} title={n.type} />
                         <div style={{ flex: 1, padding: '10px 14px 10px 10px' }}>
                           <div className="t" style={unread ? { color: 'var(--text)' } : { color: 'var(--text-2)' }}>{n.title}</div>
-                          <div className="b">{n.body}</div>
+                          {n.type==='Notice' && <span className={'badge '+(n.priority==='Urgent'?'red':'amber')}>Official notice · {n.priority || 'Important'}</span>}
+                          <div className="b">{n.type==='Notice' ? (n.body||'').slice(0,150)+((n.body||'').length>150?'…':'') : n.body}</div>
+                          {n.type==='Notice' && <button className="btn btn-ghost btn-sm" onClick={e=>{e.stopPropagation();onNotifClick(n)}}>Read more</button>}
                           {n.remarks && <div className="b" style={{ color: 'var(--thistle-700)', fontStyle: 'italic' }}>“{n.remarks}”</div>}
                           <div className="time">{n.type} · {fmtRelative(n.timestamp)}</div>
                         </div>
@@ -254,6 +255,7 @@ export function AppLayout({ children }) {
                       </div>
                     )
                   })}
+                  <button className="btn btn-ghost btn-sm" style={{margin:8}} onClick={()=>{setNotifOpen(false);navigate('/notices')}}>View all notices</button>
                 </div>
               </div>
             )}
@@ -297,7 +299,7 @@ export function AppLayout({ children }) {
           </div>
         </header>
 
-        <main className="page-content">{children}</main>
+        <main className="page-content">{!online&&<div role="status" className="callout mb-3"><b>Offline workspace</b><div className="small">Changes are saved on this browser. No external synchronization is available.</div></div>}{children}</main>
       </div>
       <ToastStack toasts={toasts} />
     </div>

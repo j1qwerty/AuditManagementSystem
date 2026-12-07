@@ -44,6 +44,8 @@ export function useNavigate() {
 const MAX_HISTORY = 60
 let backStack = []
 let suppressPush = false
+let restoreTimers=[]
+let suppressTimer
 let lastPath = typeof window !== 'undefined' ? getPath() : '/'
 const navListeners = new Set()
 const emitNav = () => navListeners.forEach((l) => l())
@@ -84,6 +86,7 @@ export function useTabMemory(defaultTab) {
     const remembered = getPageState(getPath()).tab
     return remembered === undefined ? defaultTab : remembered
   })
+  useEffect(()=>{const requested=getQuery().get('tab');if(requested)setTab(requested)},[path])
   useEffect(() => {
     setPageState(path, { tab })
   }, [tab, path])
@@ -125,8 +128,8 @@ export function goBack() {
   navigate(target)
   // re-apply after the page (and its remembered tab) have rendered
   const apply = () => window.scrollTo({ top: restoreScroll })
-  setTimeout(apply, 90)
-  setTimeout(apply, 260)
+  restoreTimers.forEach(clearTimeout)
+  restoreTimers=[setTimeout(apply,90),setTimeout(apply,260)]
 }
 
 // Prevent the next route change from pushing onto the back stack
@@ -134,7 +137,8 @@ export function goBack() {
 export function suppressNextNavPush() {
   suppressPush = true
   // safety: never let the flag linger if no navigation follows
-  setTimeout(() => { suppressPush = false }, 1000)
+  clearTimeout(suppressTimer)
+  suppressTimer=setTimeout(() => { suppressPush = false }, 1000)
 }
 
 export function canGoBack() {
@@ -147,6 +151,8 @@ export function backTarget() {
 
 export function resetNavHistory() {
   backStack = []
+  pageState.clear()
+  restoreTimers.forEach(clearTimeout);restoreTimers=[]
   emitNav()
 }
 
@@ -163,12 +169,29 @@ export function useNavHistory() {
 
 // Human title for any route (used by the topbar back button tooltip).
 const ROUTE_TITLES = {
-  '/dashboard': 'Dashboard', '/planning': 'Audit Planning', '/audits': 'Audits',
-  '/findings': 'Findings Registry', '/compliance': 'Compliance Tracking',
-  '/analytics': 'Analytics & Risk', '/reports': 'Reports', '/departments': 'Departments',
-  '/teams': 'Teams', '/documents': 'Document Repository', '/messages': 'Messages',
-  '/users': 'Users & Roles', '/activity': 'Activity Log', '/settings': 'Settings',
-  '/profile': 'My Profile', '/guide': 'Project Guide', '/login': 'Sign In'
+  "/dashboard": "Dashboard",
+  "/planning": "Audit Planning",
+  "/committees": "Audit Committees",
+  "/audits": "Audits",
+  "/findings": "Findings",
+  "/objections": "Audit Objection Register",
+  "/compliance": "Compliances",
+  "/rules": "Rules & Government Orders",
+  "/inbox": "My Tasks",
+  "/returns": "Periodic Returns",
+  "/analytics": "Analytics",
+  "/reports": "Audit Reports",
+  "/departments": "Departments & Offices",
+  "/teams": "Audit Teams",
+  "/documents": "Document Repository",
+  "/messages": "Messages",
+  "/notices": "Notices & Circulars",
+  "/users": "Users & Roles",
+  "/activity": "Activity Log",
+  "/settings": "Settings",
+  "/profile": "My Profile",
+  "/guide": "Project Guide",
+  "/login": "Sign In"
 }
 export function routeTitle(path) {
   if (!path) return ''

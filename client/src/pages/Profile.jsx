@@ -1,3 +1,4 @@
+import {appointmentActive} from '../lib/appointmentRules.js'
 // My Profile - personal details, password and preferences.
 import { useState } from 'react'
 import { useData } from '../context/DataContext'
@@ -7,7 +8,7 @@ import { ROLES } from '../lib/permissions'
 import config from '../lib/config'
 
 export default function Profile() {
-  const { currentUser, data, save, toast } = useData()
+  const { currentUser, data, guardedRecord, toast, selectAppointment } = useData()
   const [pwd, setPwd] = useState({ current: '', next: '', confirm: '' })
   const [color, setColor] = useState(currentUser.avatarColor)
 
@@ -16,17 +17,16 @@ export default function Profile() {
   const myAudits = data.audits.filter((a) => a.leadAuditorId === currentUser.id || a.team.some((t) => t.userId === currentUser.id))
 
   const changePassword = async () => {
-    if (pwd.current !== currentUser.password) return toast('Current password is incorrect', 'error')
     if (!pwd.next || pwd.next.length < 5) return toast('New password must be at least 5 characters', 'error')
     if (pwd.next !== pwd.confirm) return toast('Passwords do not match', 'error')
-    await save('users', { ...currentUser, password: pwd.next }, { logAction: 'Changed password', logDetail: currentUser.name })
+    try {await guardedRecord('users',currentUser.id,[],latest=>{if(latest.status!=='Active'||latest.password!==pwd.current)throw new Error('Current password is incorrect or account is inactive.');return {...latest,password:pwd.next}},{logAction:'Changed password',logDetail:currentUser.name})}catch(error){toast(error.message,'error');return}
     setPwd({ current: '', next: '', confirm: '' })
     toast('Password updated')
   }
 
   const saveColor = async (c) => {
+    try {await guardedRecord('users',currentUser.id,[],latest=>{if(latest.status!=='Active')throw new Error('Account is inactive.');return {...latest,avatarColor:c}},{logAction:'Updated avatar colour',logDetail:currentUser.name})}catch(error){toast(error.message,'error');return}
     setColor(c)
-    await save('users', { ...currentUser, avatarColor: c }, { log: false })
     toast('Avatar colour updated')
   }
 
@@ -43,8 +43,8 @@ export default function Profile() {
             <Avatar name={currentUser.name} color={color} lg />
             <div className="bold" style={{ fontSize: 16, marginTop: 10 }}>{currentUser.name}</div>
             <div className="muted small">{currentUser.designation}</div>
-            <div className="mt-1"><Badge kind="Active">{ROLES[currentUser.role].label}</Badge></div>
-            <p className="muted tiny mt-2">{ROLES[currentUser.role].description}</p>
+            <div className="mt-1"><Badge kind="Active">{(ROLES[currentUser.role]?.label||'No active appointment')}</Badge></div>
+            <p className="muted tiny mt-2">{(ROLES[currentUser.role]?.description||'Select an active reviewed appointment to resume access.')}</p>
             <div className="flex" style={{ gap: 8, justifyContent: 'center', marginTop: 10 }}>
               {['#70428a', '#036dc9', '#0f9d6e', '#d97706', '#ff3381', '#cc004e'].map((c) => (
                 <span key={c} onClick={() => saveColor(c)} style={{ width: 22, height: 22, borderRadius: 7, background: c, cursor: 'pointer', outline: color === c ? '2.5px solid var(--text)' : 'none', outlineOffset: 2 }} />
@@ -52,6 +52,7 @@ export default function Profile() {
             </div>
           </div>
 
+          {currentUser.appointmentMode==='Reviewed'&&<div className="card card-pad"><label htmlFor="profile-appointment">Current appointment</label><select className="select" id="profile-appointment" value={currentUser.appointment?.id||''} onChange={async e=>{try{await selectAppointment(e.target.value,currentUser.appointmentRevision||0);toast('Appointment selected')}catch(error){toast(error.message,'error')}}}><option value="" disabled>Choose current appointment</option>{(currentUser.appointments||[]).filter(a=>appointmentActive(a)).map(a=><option key={a.id} value={a.id}>{ROLES[a.roleKey]?.label} · {a.scopeKind}: {a.scopeId}</option>)}</select><p className="muted small">Selection applies across tabs in this local workspace.</p></div>}
           <div className="card">
             <div className="card-head"><h3>Change Password</h3></div>
             <div className="card-pad flex-col" style={{ gap: 10 }}>
@@ -79,7 +80,9 @@ export default function Profile() {
               <KV rows={[
                 ['Email', currentUser.email],
                 ['Phone', currentUser.phone || '—'],
-                ['Role', ROLES[currentUser.role].label],
+                ['Role', (ROLES[currentUser.role]?.label||'No active appointment')],
+                ['District', currentUser.district||'Not assigned'],
+                ['Office / posting',currentUser.officeName||'Not assigned'],
                 ['Department', currentUser.departmentId ? (data.departments.find((d) => d.id === currentUser.departmentId) || {}).name : 'Not department-linked'],
                 ['Member since', fmtDate(currentUser.joined)],
                 ['Last sign-in', currentUser.lastLogin ? fmtDateTime(currentUser.lastLogin) : '—'],

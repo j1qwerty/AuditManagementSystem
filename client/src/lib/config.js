@@ -30,6 +30,7 @@ export const config = {
   orgName: str('ORG_NAME', 'Head Office'),
   orgUnit: str('ORG_UNIT', 'Audit & Compliance Wing'),
 
+  isolatedWorkflowDemo:false,
   seedDemoData: bool('SEED_DEMO_DATA', true),
   resetOnVersionChange: bool('RESET_DATA_ON_VERSION_CHANGE', true),
   defaultPassword: str('DEMO_PASSWORD', 'demo123'),
@@ -72,6 +73,7 @@ if (demoKey && /^demo-[a-z0-9-]{8,80}$/i.test(demoKey)) {
   config.dbName += '_' + demoKey
   config.storagePrefix += '_' + demoKey
   config.syncChannel += '_' + demoKey
+  config.isolatedWorkflowDemo=true
   config.seedDemoData = true
   config.emailSimulation = true
   config.sessionTimeoutMin = 0

@@ -1,3 +1,5 @@
+import RetentionRegister from '../../components/RetentionRegister.jsx'
+import TransactionFeedPanel from '../../components/TransactionFeedPanel'
 // Settings - workspace preferences, notifications, data backup/restore and a
 // developer section (integration + environment) as the last tab.
 import { useMemo, useState, useEffect } from 'react'
@@ -6,26 +8,30 @@ import { PageHead, Tabs, Modal, ConfirmDialog, Badge, SectionTitle, InfoTip, Emp
 import { fmtDateTime, fmtBytes, download } from '../../lib/utils'
 import config from '../../lib/config'
 import idb from '../../lib/db'
-import ls from '../../lib/storage'
+import { workspaceDiagnostics } from '../../lib/backup'
+import BackupRestoreDialog from '../../components/BackupRestoreDialog'
 import { useTabMemory } from '../../lib/router'
 
 export default function Settings() {
-  const { data, exportData, importData, resetWorkspaceData, wipeAllData, toast, save, logActivity } = useData()
+  const { data, exportData, importData, resetWorkspaceData, wipeAllData, toast, currentUser, guardedRecord } = useData()
   const [tab, setTab] = useTabMemory('general')
   const [confirm, setConfirm] = useState(null)
   const [restoreOpen, setRestoreOpen] = useState(false)
-  const [restoreText, setRestoreText] = useState('')
+  const [backupBusy, setBackupBusy] = useState(false)
+  const [reseedBusy,setReseedBusy]=useState(false)
   const [usage, setUsage] = useState({ usage: null, quota: null })
-  const [settings, setSettings] = useState(() => ls.getSettings({ notifyDeadlines: true, notifyFindings: true, notifyReviews: true, notifyMessages: true, notifyEscalations: true }))
+  const [savingPreference,setSavingPreference]=useState(false)
+  const settings={notifyDeadlines:true,notifyFindings:true,notifyReviews:true,notifyMessages:true,notifyEscalations:true,...currentUser.notificationPreferences}
 
   useEffect(() => {
     idb.estimateUsage().then(setUsage)
   }, [data])
 
-  const set = (k, v) => {
-    const next = { ...settings, [k]: v }
-    setSettings(next)
-    ls.saveSettings(next)
+  const set = async (k,v) => {
+    if(savingPreference)return
+    setSavingPreference(true)
+    try{await guardedRecord('users',currentUser.id,[],old=>({...old,notificationPreferences:{...old.notificationPreferences,[k]:v}}),{actions:['settings.manage'],logAction:'Changed notification preference',logDetail:k+' · '+(v?'Enabled':'Disabled')});toast('Notification preference saved')}
+    catch(error){toast(error.message,'error')}finally{setSavingPreference(false)}
   }
 
   const storeStats = useMemo(() => {
@@ -35,10 +41,16 @@ export default function Settings() {
 
   const sso = (data.integrations || [])[0] || null
 
-  const exportBackup = () => {
-    const blob = new Blob([exportData()], { type: 'application/json' })
-    download(blob, `ams-backup-${new Date().toISOString().slice(0, 10)}.json`)
-    toast('Backup downloaded')
+  const exportBackup = async () => {
+    if (backupBusy) return
+    setBackupBusy(true)
+    try {
+      const blob = new Blob([await exportData()], { type: 'application/json' })
+      download(blob, `ams-backup-${new Date().toISOString().slice(0, 10)}.json`)
+      toast('Backup downloaded')
+    } catch {
+      toast('Could not create a complete backup. No file was downloaded.', 'error')
+    } finally { setBackupBusy(false) }
   }
 
   const activityRows = data.activity.map((a) => ({ time: a.timestamp, user: a.userName, action: a.action, entity: `${a.entityType}/${a.entityId}`, details: a.details, remarks: a.remarks || '', ip: a.ip || '' }))
@@ -108,7 +120,7 @@ export default function Settings() {
                   <div className="muted tiny">{desc}</div>
                 </div>
                 <label className="switch">
-                  <input type="checkbox" checked={settings[key]} onChange={(e) => set(key, e.target.checked)} />
+                  <input type="checkbox" checked={settings[key]!==false} disabled={savingPreference} aria-label={label} onChange={(e) => set(key, e.target.checked)} />
                   <span className="track" />
                 </label>
               </div>
@@ -122,9 +134,9 @@ export default function Settings() {
           <div className="card">
             <div className="card-head"><h3>Backup & Restore</h3></div>
             <div className="card-pad">
-              <p className="muted small" style={{ marginBottom: 12 }}>Download a full backup of the workspace as JSON, or restore from a previous backup file.</p>
+              <p className="muted small" style={{ marginBottom: 12 }}>Download a complete workspace backup including evidence and document versions. Passwords, sessions and browser preferences are excluded. Keep the JSON in a safe location.</p>
               <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <button className="btn btn-primary" onClick={exportBackup}>⇩ Download Backup</button>
+                <button className="btn btn-primary" onClick={exportBackup} disabled={backupBusy}>{backupBusy ? 'Preparing backup…' : '⇩ Download Backup'}</button>
                 <button className="btn btn-secondary" onClick={() => setRestoreOpen(true)}>⇧ Restore from Backup</button>
                 <ExportMenu
                   label="Export Activity Log"
@@ -148,34 +160,27 @@ export default function Settings() {
         </div>
       )}
 
+      {tab === 'data' && <RetentionRegister/>}
       {tab === 'developer' && (
         <div className="flex-col" style={{ gap: 16 }}>
+          {config.seedDemoData&&<div className="card"><div className="card-head"><h3>Workspace seed data</h3></div><div className="card-pad"><p className="muted small">The complete Uttar Pradesh reference directory and all included audit workflow records are loaded automatically on first launch. Reseeding restores the full starter workspace, including the original records, accounts, permissions, notices and files.</p><p className="muted small mt-2">Institution names and designations are based on public sources. Account identities, postings, budgets, orders and audit records are illustrative local data, not official government records.</p><div className="flex wrap mt-3"><button className="btn btn-danger" disabled={reseedBusy||backupBusy} onClick={()=>setConfirm({kind:'reseed'})}>Reseed data</button><button className="btn btn-secondary" disabled={backupBusy||reseedBusy} onClick={exportBackup}>Download backup first</button></div></div></div>}
           <div className="card">
             <div className="card-head">
-              <h3>Integrations</h3>
-              <span className="hint">identity & data connections</span>
+              <h3>Integration readiness</h3>
+              <span className="hint">Local prototype; no live connections</span>
             </div>
             <div className="card-pad">
               {sso ? (
                 <div style={{ borderLeft: '3px solid var(--success)', paddingLeft: 14 }}>
                   <div className="flex-between">
                     <div>
-                      <div className="bold">{sso.name} <Badge kind={sso.status}>{sso.status}</Badge></div>
-                      <div className="muted small" style={{ margin: '4px 0' }}>{sso.description}</div>
+                      <div className="bold">{sso.name} <span className="tag">Simulation</span></div>
+                      <div className="muted small" style={{ margin: '4px 0' }}>Local demonstration of sign-in only. Not authenticated against an office identity provider.</div>
                       <div className="muted tiny">Endpoint: <span className="mono">{sso.endpoint}</span></div>
                     </div>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={async () => {
-                        const status = sso.status === 'Connected' ? 'Disconnected' : 'Connected'
-                        await save('integrations', { ...sso, status }, { logAction: `SSO ${status.toLowerCase()}`, logDetail: sso.name })
-                        toast(`SSO marked ${status.toLowerCase()}`)
-                      }}
-                    >
-                      {sso.status === 'Connected' ? 'Disconnect' : 'Connect'}
-                    </button>
+                    <span className="tag">{config.ssoEnabled?'Demo sign-in enabled':'Demo sign-in disabled'}</span>
                   </div>
-                  <SectionTitle>Sync Log</SectionTitle>
+                  <SectionTitle>Sample identity log (not live)</SectionTitle>
                   <div className="timeline">
                     {sso.logs.map((l, i) => (
                       <div key={i} className="tl-item">
@@ -187,10 +192,11 @@ export default function Settings() {
                   </div>
                 </div>
               ) : <Empty icon="⇄" title="No integrations configured" />}
-              <p className="muted tiny mt-2">Additional connectors (payment feeds, treasury, e-office) are not enabled in this build.</p>
+              <div className="mt-3"><SectionTitle>Government connector configuration</SectionTitle>{Object.entries(config.endpoints).map(([name,endpoint])=><div className="flex-between mt-2" key={name} style={{gap:8,flexWrap:'wrap'}}><div><b className="small">{name.toUpperCase()}</b><div className="muted tiny" style={{overflowWrap:'anywhere'}}>{endpoint}</div></div><span className="tag">Production not connected</span></div>)}<p className="muted tiny mt-2">Endpoint values are placeholders or configuration only. No connection tests, credentials or network sync are performed from the browser.</p></div>
             </div>
           </div>
 
+          <TransactionFeedPanel/>
           <div className="card">
             <div className="card-head"><h3>Environment Configuration</h3><span className="hint">values from the .env file</span></div>
             <div className="card-pad grid grid-2" style={{ gap: 20 }}>
@@ -246,44 +252,31 @@ export default function Settings() {
                 name="transaction-feed"
                 rows={data.transactions.map((t) => ({ ref: t.refNo, dept: t.departmentId, vendor: t.vendor, amount: t.amount, date: t.date, mode: t.mode }))}
               />
-              <button className="btn btn-secondary" onClick={() => { console.log('[AMS] workspace snapshot', JSON.parse(exportData())); toast('Snapshot printed to the browser console') }}>⌨ Log Snapshot to Console</button>
+              <button className="btn btn-secondary" onClick={() => { console.log('[AMS] workspace counts', workspaceDiagnostics(data)); toast('Store counts printed to the browser console') }}>⌨ Log Store Counts to Console</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* restore modal */}
-      <Modal
-        open={restoreOpen} onClose={() => setRestoreOpen(false)} title="Restore from Backup"
-        footer={
-          <>
-            <button className="btn btn-secondary" onClick={() => setRestoreOpen(false)}>Cancel</button>
-            <button className="btn btn-primary" disabled={!restoreText.trim()} onClick={async () => { await importData(restoreText); setRestoreOpen(false); setRestoreText(''); toast('Workspace restored from backup') }}>Restore</button>
-          </>
-        }
-      >
-        <div className="field">
-          <label>Backup JSON</label>
-          <input className="input" type="file" accept=".json" onChange={async (e) => {
-            const file = e.target.files && e.target.files[0]
-            if (file) setRestoreText(await file.text())
-          }} />
-          {restoreText && <span className="help">Loaded {fmtBytes(restoreText.length)} — click Restore to apply.</span>}
-        </div>
-      </Modal>
+      <BackupRestoreDialog open={restoreOpen} onClose={()=>setRestoreOpen(false)}
+        onRestore={async text=>{const mode=await importData(text);toast(mode==='replace'?'Workspace restored. Please sign in again.':'Legacy metadata imported; local files retained.')}}/>
 
       <ConfirmDialog
         open={!!confirm} onClose={() => setConfirm(null)}
-        title={confirm && confirm.kind === 'reset' ? 'Restore original content' : 'Clear all data'}
-        message={confirm && confirm.kind === 'reset'
-          ? 'All changes will be replaced with the original workspace content. Continue?'
+        title={confirm?.kind==='reseed'?'Reseed complete workspace':confirm?.kind==='reset'?'Restore original content':'Clear all data'}
+        message={confirm?.kind==='reseed'?'All current browser data, custom records, account changes, permissions and files will be replaced by the complete starter dataset. Download a backup first. You will be signed out. Continue?':confirm?.kind==='reset'
+          ? 'All changes will be replaced with the complete starter workspace content. Continue?'
           : 'This removes ALL data from this browser. The app will be empty afterwards. Continue?'}
-        confirmLabel={confirm && confirm.kind === 'reset' ? 'Restore' : 'Clear Everything'}
-        danger={confirm && confirm.kind === 'wipe'}
+        confirmLabel={confirm?.kind==='reseed'?'Reseed complete data':confirm?.kind==='reset'?'Restore':'Clear Everything'}
+        danger={confirm?.kind==='wipe'||confirm?.kind==='reseed'}
         onConfirm={async () => {
-          if (confirm.kind === 'reset') { await resetWorkspaceData(); toast('Workspace restored to original content') }
-          else { await wipeAllData(); toast('All data cleared') }
-          setConfirm(null)
+          try {
+            if (confirm.kind === 'reseed'||confirm.kind==='reset') {setReseedBusy(true); await resetWorkspaceData(); toast('Complete starter workspace restored') }
+            else { await wipeAllData(); toast('All data cleared') }
+            setConfirm(null)
+          } catch {
+            toast('Could not complete the storage operation. Please retry.', 'error')
+          } finally {setReseedBusy(false)}
         }}
       />
     </div>

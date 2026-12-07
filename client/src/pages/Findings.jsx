@@ -1,23 +1,39 @@
+import {evidenceParaIds} from '../lib/evidenceProvenance.js'
+import ReferralPanel,{IncomingReferrals} from '../components/ReferralPanel.jsx'
+import OfficialFollowup from '../components/OfficialFollowup.jsx'
+import ParaDisposition from '../components/ParaDisposition.jsx'
+import ParaReply from '../components/ParaReply.jsx'
+import ParaClassification from '../components/ParaClassification.jsx'
+import {partOf,managedPara,PARTS} from '../lib/officialParaRules.js'
+import {assertAuditParent} from '../lib/commandRules.js'
+import { RecoveryPanel } from '../components/ParaFollowup'
+import { FINDING_CATEGORIES } from '../lib/tenderRules.js'
 // Findings registry - all findings across audits with full lifecycle actions.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
-import { navigate, getQuery } from '../lib/router'
-import { Badge, DataTable, PageHead, Modal, SeverityBadge, TypeBadge, StatCard, SectionTitle, EscalationBadge, PrintButton } from '../components/ui'
+import { navigate, getQuery, useRoute } from '../lib/router'
+import { appendFindingResponse, transitionFinding } from '../lib/findings.js'
+import { Badge, DataTable, PageHead, Modal, SeverityBadge, TypeBadge, StatCard, EscalationBadge, PrintButton } from '../components/ui'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import { fmtDate, fmtDateTime, fmtINR, daysFromNow } from '../lib/utils'
-import { dispatchComms } from '../lib/comms'
 
-const CATEGORIES = ['Procurement', 'Compliance', 'Financial Irregularity', 'Performance', 'Fraud', 'IT Security']
-const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed']
+const CATEGORIES = FINDING_CATEGORIES
+const STATUSES = ['Open', 'Under Review', 'Action Planned', 'Resolved', 'Closed', 'Disposed']
 
 export default function Findings() {
-  const { data, save, notify, sendEmail, currentUser, can, toast } = useData()
+  const { data, guardedRecord, commitCommunication, currentUser, can, toast } = useData()
+  const route=useRoute()
   const q0 = getQuery()
   const [sevF, setSevF] = useState(q0.get('severity') || 'all')
   const [statusF, setStatusF] = useState(q0.get('status') || 'all')
   const [deptF, setDeptF] = useState(q0.get('dept') ? (data.departments.find((d) => d.code === q0.get('dept')) || {}).id || 'all' : 'all')
   const [catF, setCatF] = useState('all')
-  const [view, setView] = useState(null)
+  const [partF,setPartF]=useState('all'),[sourceF,setSourceF]=useState('all'),[fyF,setFyF]=useState('all'),[officeF,setOfficeF]=useState('all'),[ageF,setAgeF]=useState('all')
+  const [selectedFinding, setView] = useState(null)
+  const view=selectedFinding?data.findings.find(f=>f.id===selectedFinding.id):null
+  const viewAudit=view&&data.audits.find(a=>a.id===view.auditId&&a.departmentId===view.departmentId)
+  const linkedEvidence=currentUser.role==='coordinator'?[]:(viewAudit?.evidence||[]).filter(e=>evidenceParaIds(e).includes(view.id))
+  useEffect(()=>{const id=getQuery().get('finding');if(id){const f=data.findings.find(x=>x.id===id);if(f)setView(previous=>previous?.id===f.id?previous:f)}},[route,data.findings])
   const [response, setResponse] = useState('')
   const [respondOpen, setRespondOpen] = useState(false)
   const [remarks, setRemarks] = useState('')
@@ -32,20 +48,25 @@ export default function Findings() {
         .filter((f) => sevF === 'all' || f.severity === sevF)
         .filter((f) => {
           if (statusF === 'all') return true
-          if (statusF === '__open') return !['Resolved', 'Closed'].includes(f.status)
-          if (statusF === '__overdue') return !['Resolved', 'Closed'].includes(f.status) && daysFromNow(f.dueDate) < 0
+          if (statusF === '__open') return !['Resolved', 'Closed','Disposed'].includes(f.status)
+          if (statusF === '__overdue') return !['Resolved', 'Closed','Disposed'].includes(f.status) && daysFromNow(f.dueDate) < 0
           if (statusF === 'Resolved+Closed') return f.status === 'Resolved' || f.status === 'Closed'
           return f.status === statusF
         })
         .filter((f) => deptF === 'all' || f.departmentId === deptF)
-        .filter((f) => catF === 'all' || f.category === catF),
-    [data.findings, sevF, statusF, deptF, catF]
+        .filter((f) => catF === 'all' || f.category === catF)
+        .filter(f=>partF==='all'||partOf(f)===partF)
+        .filter(f=>sourceF==='all'||(f.source||'Legacy')===sourceF)
+        .filter(f=>fyF==='all'||data.audits.find(a=>a.id===f.auditId)?.fiscalYear===fyF)
+        .filter(f=>officeF==='all'||(f.unitId||data.audits.find(a=>a.id===f.auditId)?.unitId||'')===officeF)
+        .filter(f=>ageF==='all'||Date.now()-Date.parse(f.issuedAt||f.raisedDate)>=Number(ageF)*86400000),
+    [data.findings,data.audits,sevF,statusF,deptF,catF,partF,sourceF,fyF,officeF,ageF]
   )
 
   const counts = useMemo(() => ({
-    open: data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).length,
-    critical: data.findings.filter((f) => f.severity === 'Critical' && !['Resolved', 'Closed'].includes(f.status)).length,
-    overdue: data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status) && daysFromNow(f.dueDate) < 0).length,
+    open: data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length,
+    critical: data.findings.filter((f) => f.severity === 'Critical' && !['Resolved', 'Closed','Disposed'].includes(f.status)).length,
+    overdue: data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status) && daysFromNow(f.dueDate) < 0).length,
     resolved: data.findings.filter((f) => ['Resolved', 'Closed'].includes(f.status)).length
   }), [data.findings])
 
@@ -54,53 +75,23 @@ export default function Findings() {
   const auditOf = (f) => data.audits.find((a) => a.id === f.auditId)
 
   // ---- manual reminder on a finding: remark + recipients, fully logged ----
-  const sendFindingReminder = async ({ recipients, remark }) => {
-    const f = remindF
-    const audit = auditOf(f)
-    const names = recipients.map((r) => r.name).join(', ')
-    const upd = {
-      ...f,
-      remindersSent: (f.remindersSent || 0) + 1,
-      lastRemindedAt: new Date().toISOString(),
-      responses: [...(f.responses || []), { by: `${currentUser.name} (Audit)`, role: currentUser.role, type: 'Reminder', text: `Reminder sent to ${names} — ${remark}`, date: new Date().toISOString() }]
-    }
-    await save('findings', upd, { logAction: 'Sent reminder', logDetail: `${f.title} → ${names}`, logRemarks: remark })
-    await dispatchComms(
-      { save, notify, sendEmail, currentUser },
-      {
-        kind: 'Reminder', mode: 'Manual', contextType: 'Finding', contextId: f.id,
-        auditId: f.auditId, title: f.title, recipients, remark,
-        link: '#/findings',
-        notifyTitle: `Reminder: ${f.title}`,
-        notifyBody: `${audit ? audit.code + ' · ' : ''}Department response due ${fmtDate(f.dueDate)} — reminder from ${currentUser.name}.`
-      }
-    )
-    setRemindF(null); setView(upd)
-    toast(`Reminder sent to ${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'} and recorded in the log`)
+  const sendFindingReminder=async({recipients,remark,operationId})=>{
+    const updated=await commitCommunication({kind:'Reminder',contextType:'Finding',contextId:remindF.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,operationId})
+    setRemindF(null);setView(updated);toast('Reminder recorded and notices delivered locally')
   }
 
   const submitResponse = async () => {
-    const coord = coordinatorFor(view)
-    const upd = {
-      ...view,
-      responses: [...(view.responses || []), {
-        by: `${currentUser.name} (${coord ? 'Department Coordinator' : currentUser.designation})`, role: 'coordinator', type: 'Response',
-        text: response, date: new Date().toISOString()
-      }],
-      status: view.status === 'Open' ? 'Under Review' : view.status
-    }
-    await save('findings', upd, { logAction: 'Responded to finding', logDetail: view.title })
-    await notify([view.raisedBy, ...caoIds].filter(Boolean), 'Finding', 'Department response received', `${view.title}`, '#/findings')
+    let upd
+    try {
+      upd=await guardedRecord('findings',view.id,['audits'],(old,rows,write,actor)=>{assertAuditParent(rows,old);return {...appendFindingResponse(old,actor,response),revision:(old.revision||0)+1}},{actions:['finding.respond'],logAction:'Responded to finding',logDetail:view.title,notifications:(next,old,rows)=>[{userIds:[next.raisedBy,...rows.users.filter(u=>u.role==='cao').map(u=>u.id)],type:'Finding',title:'Department response received',body:next.title,link:'#/findings'}]})
+    } catch (error) { toast(error.message, 'error'); return }
     setView(upd); setRespondOpen(false); setResponse('')
     toast('Response submitted')
   }
 
   const applyStatus = async () => {
     const { finding, newStatus } = statusChange
-    const upd = { ...finding, status: newStatus }
-    await save('findings', upd, { logAction: `Finding marked ${newStatus}`, logDetail: finding.title, logRemarks: remarks })
-    const targets = [finding.raisedBy, (coordinatorFor(finding) || {}).id, ...caoIds].filter(Boolean)
-    await notify(targets, 'Finding', `Finding marked ${newStatus}`, `${finding.title}${remarks ? ` — remarks: ${remarks}` : ''}`, '#/findings', remarks)
+    try{await guardedRecord('findings',finding.id,['audits'],(old,rows,write,actor)=>{assertAuditParent(rows,old);return {...transitionFinding(old,newStatus,actor,remarks,finding.status),revision:(old.revision||0)+1}},{actions:['finding.close'],logAction:'Finding marked '+newStatus,logDetail:finding.title,logRemarks:remarks,notifications:(next,old,rows)=>[{userIds:[next.raisedBy,...rows.users.filter(u=>u.role==='cao'||u.role==='coordinator'&&u.departmentId===next.departmentId).map(u=>u.id)],type:'Finding',title:'Finding marked '+newStatus,body:next.title,remarks,link:'#/findings'}]})}catch(error){toast(error.message,'error');return}
     setView(null); setStatusChange(null); setRemarks('')
     toast(`Finding marked ${newStatus}`)
   }
@@ -108,7 +99,7 @@ export default function Findings() {
   return (
     <div>
       <PageHead
-        title="Findings Registry"
+        title="Findings"
         sub={`${data.findings.length} findings across all audits · full lifecycle tracking with department responses`}
         actions={<PrintButton label="Print" title="Print this view (or save as PDF)" />}
       />
@@ -120,6 +111,8 @@ export default function Findings() {
         <StatCard label="Resolved / Closed" value={counts.resolved} strip="#0f9d6e" onClick={() => { setStatusF('Resolved+Closed'); setSevF('all') }} foot="closed after verification" />
       </div>
 
+      <div className="flex wrap mb-2" style={{gap:8}}>{PARTS.map(p=><button key={p} className="btn btn-secondary btn-sm" onClick={()=>setPartF(partF===p?'all':p)}>{p}: {data.findings.filter(f=>partOf(f)===p).length}</button>)}</div>
+      <IncomingReferrals/><div className="card card-pad mb-3"><div className="flex-between"><div><b>Official objection bank</b><p className="small muted">Review dated opening, issue, reopening, disposal and outstanding balances in the dedicated register.</p></div><button className="btn btn-secondary" onClick={()=>navigate('/objections')}>Open Audit Objection Register</button></div></div>
       <DataTable
         rows={rows}
         columns={[
@@ -132,6 +125,7 @@ export default function Findings() {
               </div>
             )
           },
+          {key:'part',label:'Part',render:f=>partOf(f)},
           { key: 'severity', label: 'Severity', sortable: true, render: (f) => <SeverityBadge s={f.severity} /> },
           { key: 'status', label: 'Status', sortable: true, render: (f) => <Badge kind={f.status}>{f.status}</Badge> },
           { key: 'amountInvolved', label: 'Amount', num: true, sortable: true, render: (f) => f.amountInvolved ? fmtINR(f.amountInvolved) : '—' },
@@ -141,7 +135,7 @@ export default function Findings() {
             render: (f) => (
               <span className="nowrap small">
                 {fmtDate(f.dueDate)}
-                {daysFromNow(f.dueDate) < 0 && !['Resolved', 'Closed'].includes(f.status) && <span className="badge danger" style={{ marginLeft: 5 }}>late</span>}
+                {daysFromNow(f.dueDate) < 0 && !['Resolved', 'Closed','Disposed'].includes(f.status) && <span className="badge danger" style={{ marginLeft: 5 }}>late</span>}
               </span>
             )
           },
@@ -153,7 +147,7 @@ export default function Findings() {
             key: '__actions', label: '', render: (f) => (
               <div className="row-actions">
                 <button className="btn-icon" title="View details" onClick={() => setView(f)}>👁</button>
-                {can('reminders.send') && !['Resolved', 'Closed'].includes(f.status) && (
+                {can('reminders.send') && !managedPara(f) && !['Resolved', 'Closed','Disposed'].includes(f.status) && (
                   <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindF(f)}>🔔</button>
                 )}
                 <button className="btn-icon" title="Open audit" onClick={() => navigate(`/audit/${f.auditId}`)}>↗</button>
@@ -161,12 +155,14 @@ export default function Findings() {
             )
           }
         ]}
-        searchKeys={['title', 'category', 'auditCode', 'severity', 'status', (f) => deptName(f.departmentId)]}
+        searchKeys={['title', 'category','paraReference','ruleReference', 'auditCode', 'severity', 'status', (f) => deptName(f.departmentId)]}
         searchPlaceholder="Search findings…"
         filters={[
+          ...[[partF,setPartF,PARTS,'parts'],[sourceF,setSourceF,[...new Set(data.findings.map(f=>f.source||'Legacy'))],'sources'],[fyF,setFyF,[...new Set(data.audits.map(a=>a.fiscalYear).filter(Boolean))],'FYs'],[ageF,setAgeF,['30','90','365'],'ages (days or more)']].map(([value,onChange,values,label])=>({value,onChange,options:[{value:'all',label:'All '+label},...values.map(v=>({value:v,label:v}))]})),
+          {value:officeF,onChange:setOfficeF,options:[{value:'all',label:'All offices'},...data.departments.flatMap(d=>(d.units||[]).map(u=>({value:u.id,label:u.name})))]},
           { value: sevF, onChange: setSevF, options: [{ value: 'all', label: 'All severities' }, ...['Critical', 'High', 'Medium', 'Low'].map((s) => ({ value: s, label: s }))] },
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, ...STATUSES.map((s) => ({ value: s, label: s })), { value: '__open', label: 'Open (unresolved)' }, { value: '__overdue', label: 'Overdue' }, { value: 'Resolved+Closed', label: 'Resolved or Closed' }] },
-          { value: catF, onChange: setCatF, options: [{ value: 'all', label: 'All categories' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))] },
+          { value: catF, onChange: setCatF, options: [{ value: 'all', label: 'All categories' }, ...[...new Set([...CATEGORIES,...data.findings.map(f=>f.category).filter(Boolean)])].map((c) => ({ value: c, label: c }))] },
           { value: deptF, onChange: setDeptF, options: [{ value: 'all', label: 'All departments' }, ...data.departments.map((d) => ({ value: d.id, label: d.name }))] }
         ]}
         rowClick={(f) => setView(f)}
@@ -176,23 +172,27 @@ export default function Findings() {
       />
 
       {/* view modal */}
-      <Modal open={!!view} onClose={() => setView(null)} title={view ? view.title : ''} sub={view ? `${view.auditCode} · raised by ${view.raisedByName} · ${deptName(view.departmentId)}` : ''} size="lg">
+      <Modal open={!!view} onClose={() => {setView(null);if(getQuery().has('finding'))navigate('/findings')}} title={view ? view.title : ''} sub={view ? `${view.auditCode} · raised by ${view.raisedByName} · ${deptName(view.departmentId)}` : ''} size="xl">
         {view && (
-          <div>
-            <div className="flex mb-2" style={{ gap: 8 }}>
+          <div className="finding-detail">
+            <div className="finding-summary">
+            <div className="flex wrap mb-2" style={{ gap: 8 }}>
               <SeverityBadge s={view.severity} />
               <Badge kind={view.status}>{view.status}</Badge>
               <span className="tag">{view.category}</span>
               {view.amountInvolved > 0 && <span className="badge rose">{fmtINR(view.amountInvolved)}</span>}
             </div>
             <p style={{ color: 'var(--text-2)' }}>{view.description}</p>
-            <div className="grid grid-4 mt-2 mb-2">
+            <div className="finding-meta grid grid-4 mt-2">
               <div><span className="muted tiny">RAISED</span><div className="small bold">{fmtDate(view.raisedDate)}</div></div>
               <div><span className="muted tiny">RESPONSE DUE</span><div className="small bold">{fmtDate(view.dueDate)}</div></div>
-              <div><span className="muted tiny">LINKED OBSERVATION</span><div className="small bold">{(() => { const o = data.observations.find((x) => x.findingId === view.id); return o ? <EscalationBadge level={o.escalationLevel} /> : '—' })()}</div></div>
-              <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</div></div>
+              <div><span className="muted tiny">LEGACY LINKED RECORD</span><div className="small bold">{(() => { const o = data.observations.find((x) => x.findingId === view.id); return o ? <EscalationBadge level={o.escalationLevel} /> : '—' })()}</div></div>
+              <div><span className="muted tiny">AUDIT</span><button className="btn btn-soft btn-sm" onClick={() => navigate(`/audit/${view.auditId}`)}>{view.auditCode} ↗</button></div>
             </div>
-            <SectionTitle>Responses & History</SectionTitle>
+            </div>{(view.paraReference||view.ruleReference||view.recommendation)&&<div className="para-record"><p className="small">Para reference: {view.paraReference||'—'}</p><p className="small">Rule / evidence: {view.ruleReference||'—'}</p><p className="small">Recommendation: {view.recommendation||'—'}</p></div>}
+            {currentUser.role!=='coordinator'&&viewAudit&&<div className="card card-pad mb-3"><div className="flex-between"><h4>Linked evidence ({linkedEvidence.length})</h4><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/audit/'+viewAudit.id+'?tab=evidence')}>Open audit evidence</button></div>{linkedEvidence.length?linkedEvidence.map(e=><p className="small" key={e.id}>{e.name} · {e.documentReference||'Reference not recorded'}{e.pageReference?' · '+e.pageReference:''}</p>):<p className="small muted">No visible evidence linked to this finding.</p>}</div>}
+            <ParaClassification key={'class-'+view.id} id={view.id}/><ParaReply key={'reply-'+view.id} id={view.id}/><RecoveryPanel key={view.id} id={view.id}/><ParaDisposition key={'disp-'+view.id} id={view.id}/><OfficialFollowup key={'follow-'+view.id} id={view.id}/><ReferralPanel key={'ref-'+view.id} id={view.id}/>
+            <section className="card para-panel"><div className="para-panel-head"><h4>Responses & History</h4></div><div className="para-panel-body">
             <div className="timeline">
               {(view.responses || []).length === 0 && <div className="muted small mb-2">No responses yet.</div>}
               {(view.responses || []).map((r, i) => (
@@ -204,7 +204,7 @@ export default function Findings() {
                 </div>
               ))}
             </div>
-            <div className="mt-3 mb-3">
+            </div></section><div className="mt-1 mb-1">
               <CommsHistory
                 logs={data.commsLogs.filter((l) => l.contextType === 'Finding' && l.contextId === view.id)}
                 users={data.users}
@@ -212,18 +212,18 @@ export default function Findings() {
               />
             </div>
 
-            <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {can('reminders.send') && !['Resolved', 'Closed'].includes(view.status) && (
-                <button className="btn btn-secondary" onClick={() => setRemindF(view)}>🔔 Send Reminder</button>
+            <div className="para-actions">
+              {can('reminders.send') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
+                <button className="btn btn-soft" onClick={() => setRemindF(view)}>🔔 Send Reminder</button>
               )}
-              {can('finding.respond') && !['Resolved', 'Closed'].includes(view.status) && (
+              {can('finding.respond') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <button className="btn btn-primary" onClick={() => { setRespondOpen(true); setResponse('') }}>Submit Department Response</button>
               )}
-              {can('finding.close') && !['Resolved', 'Closed'].includes(view.status) && (
+              {can('finding.close') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <>
-                  <button className="btn btn-secondary" onClick={() => setStatusChange({ finding: view, newStatus: 'Under Review' })}>Mark Under Review</button>
+                  <button className="btn btn-soft" onClick={() => setStatusChange({ finding: view, newStatus: 'Under Review' })}>Mark Under Review</button>
                   <button className="btn btn-success" onClick={() => setStatusChange({ finding: view, newStatus: 'Resolved' })}>Mark Resolved</button>
-                  <button className="btn btn-secondary" onClick={() => setStatusChange({ finding: view, newStatus: 'Closed' })}>Close</button>
+                  <button className="btn btn-soft" onClick={() => setStatusChange({ finding: view, newStatus: 'Closed' })}>Close</button>
                 </>
               )}
             </div>
@@ -269,12 +269,12 @@ export default function Findings() {
         footer={
           <>
             <button className="btn btn-secondary" onClick={() => setStatusChange(null)}>Cancel</button>
-            <button className="btn btn-primary" onClick={applyStatus} disabled={statusChange && statusChange.newStatus === 'Resolved' && !remarks.trim()}>Confirm</button>
+            <button className="btn btn-primary" onClick={applyStatus} disabled={statusChange && ['Resolved','Closed'].includes(statusChange.newStatus) && !remarks.trim()}>Confirm</button>
           </>
         }
       >
         <div className="field">
-          <label>Remarks {statusChange && statusChange.newStatus === 'Resolved' ? <span className="req">*</span> : ''}</label>
+          <label>Remarks {statusChange && ['Resolved','Closed'].includes(statusChange.newStatus) ? <span className="req">*</span> : ''}</label>
           <textarea className="textarea wide" value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Included in the notification to stakeholders" />
         </div>
       </Modal>

@@ -1,3 +1,7 @@
+import {complianceCases,independentComplianceCases} from '../lib/complianceCases.js'
+import {taskInbox} from '../lib/taskInbox.js'
+import OfficialMetrics from '../components/OfficialMetrics.jsx'
+import { canRoute, canModule } from '../lib/permissions'
 // Dashboard: role-aware overview with clickable KPIs, charts and tables.
 // Every chart segment navigates to the relevant page with filters applied.
 import { useMemo } from 'react'
@@ -13,33 +17,36 @@ import config from '../lib/config'
 export default function Dashboard() {
   const { data, currentUser, can } = useData()
   const role = currentUser.role
+  const pendingWork = useMemo(() => taskInbox(data,currentUser), [data,currentUser])
 
+  const cases=useMemo(()=>complianceCases(data.observations,data.findings),[data.observations,data.findings])
   const isAuditTeam = ['admin', 'director', 'cao', 'senior', 'junior'].includes(role)
   const isCoordinator = role === 'coordinator'
 
   // ---------------- shared metrics ----------------
   const m = useMemo(() => {
     const active = data.audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status))
-    const openFindings = data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status))
+    const openFindings = data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status))
     const critical = openFindings.filter((f) => f.severity === 'Critical').length
-    const overdueObs = data.observations.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0)
-    const resolvedObs = data.observations.filter((o) => o.status === 'Resolved')
-    const complianceRate = data.observations.length ? Math.round((resolvedObs.length / data.observations.length) * 100) : 0
+    const overdueObs = cases.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0)
+    const resolvedObs = cases.filter((o) => o.status === 'Resolved')
+    const verifiedObs=resolvedObs.filter(o=>o.complianceStatus==='Compliant')
+    const complianceRate = cases.length ? Math.round((verifiedObs.length / cases.length) * 100) : 0
     const pendingReview = data.audits.filter((a) => a.status === 'Under Review')
     const reportsInReview = data.reports.filter((r) => ['In Review', 'Approved'].includes(r.status))
-    const flagged = detectAnomalies(data.transactions).filter((f) => f.score >= 20 && (f.txn.anomalyReview || {}).status === 'Pending review')
-    return { active, openFindings, critical, overdueObs, resolvedObs, complianceRate, pendingReview, reportsInReview, flagged }
-  }, [data])
+    const flagged = detectAnomalies(data.transactions).filter((f) => f.score >= 20 && (f.txn.anomalyReview?.status || 'Pending review') === 'Pending review')
+    return { active, openFindings, critical, overdueObs, resolvedObs, verifiedObs, complianceRate, pendingReview, reportsInReview, flagged }
+  }, [data,cases])
 
   // ---------------- my scope ----------------
   const myAudits = useMemo(() => {
-    if (isCoordinator) return data.audits.filter((a) => a.departmentId === currentUser.departmentId)
+    if (isCoordinator) return data.audits
     return data.audits.filter((a) => a.leadAuditorId === currentUser.id || a.team.some((t) => t.userId === currentUser.id))
   }, [data.audits, currentUser, isCoordinator])
 
   const myDeptFindings = useMemo(() => {
     if (!isCoordinator) return []
-    return data.findings.filter((f) => f.departmentId === currentUser.departmentId && !['Resolved', 'Closed'].includes(f.status))
+    return data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status))
   }, [data.findings, currentUser, isCoordinator])
 
   // charts ------------------------------------------------------------------
@@ -56,7 +63,7 @@ export default function Dashboard() {
   }, [m.openFindings])
 
   const deptRisk = useMemo(() => {
-    const byDept = groupBy(data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)), (f) => {
+    const byDept = groupBy(data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)), (f) => {
       const d = data.departments.find((x) => x.id === f.departmentId)
       return d ? d.code : '—'
     })
@@ -70,6 +77,7 @@ export default function Dashboard() {
     const months = []
     for (let i = 5; i >= 0; i--) {
       const d = new Date()
+      d.setDate(1)
       d.setMonth(d.getMonth() - i)
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
       const label = d.toLocaleString('en', { month: 'short' })
@@ -83,10 +91,10 @@ export default function Dashboard() {
   // deadlines ----------------------------------------------------------------
   const deadlines = useMemo(() => {
     const items = []
-    data.observations.filter((o) => o.status !== 'Resolved').forEach((o) =>
+    independentComplianceCases(data.observations,data.findings).filter((o) => o.status !== 'Resolved').forEach((o) =>
       items.push({ kind: 'Observation', title: o.title, due: o.dueDate, to: '/compliance', late: daysFromNow(o.dueDate) < 0 })
     )
-    data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).forEach((f) =>
+    data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).forEach((f) =>
       items.push({ kind: 'Finding', title: f.title, due: f.dueDate, to: '/findings', late: daysFromNow(f.dueDate) < 0 })
     )
     data.audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).forEach((a) =>
@@ -104,10 +112,10 @@ export default function Dashboard() {
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 
   const quickActions = []
-  if (can('audit.create')) quickActions.push({ label: '+ New Audit', to: '/planning?tab=plan' })
+  if (canRoute(currentUser, '/planning') && can('audit.create')) quickActions.push({ label: '+ New Audit', to: '/planning?tab=plan' })
   if (can('report.create')) quickActions.push({ label: 'Generate Report', to: '/reports?tab=generate' })
   if (can('document.upload')) quickActions.push({ label: 'Upload Document', to: '/documents' })
-  if (isCoordinator) quickActions.push({ label: 'My Findings', to: '/findings' })
+  if (isCoordinator) quickActions.push({ label: 'My Findings', to: '/findings' },{label:'Office record requests',to:'/audits'})
 
   return (
     <div>
@@ -123,7 +131,7 @@ export default function Dashboard() {
       />
 
       {/* ---------------- KPI cards ---------------- */}
-      <div className="grid grid-5 mb-3">
+      <div className="grid grid-5 mb-3 dashboard-kpis">
         <StatCard label="Active Audits" value={m.active.length} icon={{ glyph: '☰', color: '#70428a', soft: '#f3eef7' }} strip="#8b53ac"
           foot={`${data.audits.filter((a) => a.status === 'Planned').length} planned · ${m.pendingReview.length} in review`}
           onClick={() => navigate('/audits')} />
@@ -131,18 +139,18 @@ export default function Dashboard() {
           foot={`${m.critical} critical severity`}
           onClick={() => navigate('/findings')} />
         <StatCard label="Overdue Compliance" value={m.overdueObs.length} icon={{ glyph: '⏰', color: '#c21f38', soft: '#ffe9ed' }} strip="#e0364f"
-          foot={`${data.observations.filter((o) => o.status !== 'Resolved').length - m.overdueObs.length} on track`}
-          onClick={() => navigate('/compliance')} />
-        <StatCard label="Compliance Rate" value={`${m.complianceRate}%`} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
-          foot={`${m.resolvedObs.length} of ${data.observations.length} observations resolved`}
-          onClick={() => navigate('/compliance')} />
+          foot={`${cases.filter((o) => o.status !== 'Resolved').length - m.overdueObs.length} on track`}
+          onClick={canModule(currentUser, 'compliance') ? () => navigate('/compliance') : undefined} />
+        <StatCard label="Verified Compliance" value={cases.length?`${m.complianceRate}%`:"N/A"} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
+          foot={`${m.verifiedObs.length} of ${cases.length} verified compliant and settled`}
+          onClick={canModule(currentUser, 'compliance') ? () => navigate('/compliance') : undefined} />
         <StatCard label="Flagged Payments" value={m.flagged.length} icon={{ glyph: '⚠', color: '#b45f06', soft: '#fdf3e3' }} strip="#d97706"
           foot="Awaiting anomaly review"
-          onClick={() => navigate('/analytics?tab=flagged')} />
+          onClick={canRoute(currentUser, '/analytics') ? () => navigate('/analytics?tab=flagged') : undefined} />
       </div>
 
       {/* ---------------- charts row ---------------- */}
-      <div className="grid grid-3 mb-3">
+      <div className="grid grid-3 mb-3 dashboard-charts">
         <div className="card">
           <div className="card-head"><h3>Audit Portfolio by Status</h3><span className="hint">{data.audits.length} total</span></div>
           <div className="card-pad">
@@ -172,7 +180,7 @@ export default function Dashboard() {
               data={monthly}
               valueLabel="Actions"
               height={150}
-              onItemClick={(d) => navigate('/analytics')}
+              onItemClick={canRoute(currentUser, '/analytics') ? () => navigate('/analytics') : undefined}
             />
             <div className="flex-between mt-2">
               <span className="muted small">Trend across all modules</span>
@@ -181,6 +189,8 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {canRoute(currentUser, '/inbox') && <PendingWork tasks={pendingWork} />}
 
       {/* ---------------- approvals strip (CAO / Director / Admin) ---------------- */}
       {(role === 'cao' || role === 'director' || role === 'admin') && (
@@ -319,6 +329,8 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <div className="mt-3"><OfficialMetrics compact /></div>
+
       {/* ---------------- activity feed ---------------- */}
       <div className="card mt-3">
         <div className="card-head"><h3>Recent Activity</h3><Link className="link small" to="/activity">Full activity log →</Link></div>
@@ -346,5 +358,41 @@ export default function Dashboard() {
         </div>
       </div>
     </div>
+  )
+}
+
+function PendingWork({tasks}) {
+  const overdue=tasks.filter(t=>t.overdue).length
+  return (
+    <section className="card mb-3 dashboard-pending" aria-labelledby="dashboard-pending-title">
+      <div className="card-head wrap">
+        <h3 id="dashboard-pending-title">My pending work</h3>
+        <Link className="link small" to="/inbox">Open work inbox →</Link>
+      </div>
+      <div className="card-pad dashboard-pending-layout">
+        <div className="dashboard-task-counts" aria-label="Pending work summary">
+          <div className="dashboard-task-count">
+            <span className="dashboard-task-label">Actionable tasks</span>
+            <strong className="num">{tasks.length}</strong>
+            <span className="small muted">Assigned to you</span>
+          </div>
+          <div className="dashboard-task-count dashboard-task-overdue">
+            <span className="dashboard-task-label">Overdue</span>
+            <strong className="num">{overdue}</strong>
+            <span className="small muted">{overdue ? 'Needs attention' : 'No overdue tasks'}</span>
+          </div>
+        </div>
+        <div className="dashboard-task-preview">
+          {tasks.length ? <>
+            <div className="flex-between mb-1 wrap"><span className="small bold">Next actions</span><span className="hint small muted">Showing {Math.min(tasks.length,3)} of {tasks.length}</span></div>
+            {tasks.slice(0,3).map(t=><Link key={t.id} className="dashboard-task-row" to={t.link}>
+              <span className="dashboard-task-copy"><span className="cell-strong ellipsis" title={t.title}>{t.title}</span><span className="cell-sub">{t.type}{t.dueDate?' · Due '+fmtDate(t.dueDate):''}</span></span>
+              <span className={'badge '+(t.overdue?'danger':'purple')}>{t.overdue?'Overdue':'Pending'}</span>
+              <span aria-hidden="true" className="dashboard-task-arrow">›</span>
+            </Link>)}
+          </> : <div className="dashboard-task-empty"><span className="dashboard-task-check" aria-hidden="true">✓</span><div><strong>You're all caught up</strong><div className="small muted">No actionable tasks in your current appointment.</div></div></div>}
+        </div>
+      </div>
+    </section>
   )
 }

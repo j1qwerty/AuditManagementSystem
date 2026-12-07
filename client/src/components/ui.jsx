@@ -1,7 +1,9 @@
+import {districtOptions,districtKey} from '../lib/upDirectory'
 // Shared UI primitives (no UI library - clean, dependency-free components).
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { initials, cx, fileKind, fmtBytes } from '../lib/utils'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { initials, cx, fmtBytes } from '../lib/utils'
 import idb from '../lib/db'
+import { classifyPreview } from '../lib/filePreview'
 import { navigate } from '../lib/router'
 import { exportCSV, exportXLSX } from '../lib/exporters'
 import { DownloadIcon } from '@solar-icons/react/linear/download'
@@ -134,18 +136,29 @@ export function EscalationBadge({ level }) {
 
 // ---------- modal ----------
 export function Modal({ open, onClose, title, sub, children, footer, size }) {
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose && onClose()
-    if (open) window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const dialogRef=useRef(null), closeRef=useRef(onClose),titleId=useId()
+  closeRef.current=onClose
+  useEffect(()=>{
+    if(!open)return
+    const dialog=dialogRef.current,previous=document.activeElement
+    const focusables=()=>[...dialog.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]):not([type=hidden]),textarea:not([disabled]),select:not([disabled]),[tabindex="0"]')].filter(x=>x.getClientRects().length)
+    const top=()=>[...document.querySelectorAll('.modal[role="dialog"]')].at(-1)===dialog
+    const frame=requestAnimationFrame(()=>{if(top()&&!dialog.contains(document.activeElement))(focusables()[0]||dialog).focus()})
+    const onKey=e=>{
+      if(!top())return
+      if(e.key==='Escape'&&closeRef.current){e.preventDefault();closeRef.current()}
+      if(e.key==='Tab'){const nodes=focusables(),first=nodes[0],last=nodes.at(-1);if(!first){e.preventDefault();dialog.focus()}else if(e.shiftKey&&(!dialog.contains(document.activeElement)||document.activeElement===first)){e.preventDefault();last.focus()}else if(!e.shiftKey&&(!dialog.contains(document.activeElement)||document.activeElement===last)){e.preventDefault();first.focus()}}
+    }
+    window.addEventListener('keydown',onKey)
+    return ()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',onKey);if(previous?.isConnected&&typeof previous.focus==='function')previous.focus()}
+  },[open])
   if (!open) return null
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose && onClose()}>
-      <div className={cx('modal', size)}>
+      <div className={cx('modal', size)} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="modal-head">
           <div>
-            <h3>{title}</h3>
+            <h3 id={titleId}>{title}</h3>
             {sub && <div className="sub">{sub}</div>}
           </div>
           <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
@@ -190,7 +203,7 @@ export function Tabs({ tabs, active, onChange }) {
   return (
     <div className="tabs">
       {tabs.map((t) => (
-        <button key={t.key} className={cx('tab', active === t.key && 'active')} onClick={() => onChange(t.key)}>
+        <button key={t.key} className={cx('tab', active === t.key && 'active')} aria-pressed={active===t.key} onClick={() => onChange(t.key)}>
           {t.label}
           {t.count !== undefined && <span className="n">{t.count}</span>}
         </button>
@@ -227,7 +240,7 @@ export function StatCard({ label, value, delta, icon, strip, onClick, foot }) {
     <div
       className={cx('stat-card', onClick && 'clickable')}
       style={pastel ? { background: pastel } : undefined}
-      onClick={onClick}
+      onClick={onClick} role={onClick?'button':undefined} tabIndex={onClick?0:undefined} onKeyDown={onClick?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onClick()}}:undefined}
       title={onClick ? 'Click to view details' : undefined}
     >
       <div className="label">
@@ -358,7 +371,7 @@ export function Pagination({ page, pages, onPage, total, pageSize, onPageSize })
 // ==========================================================================
 export function DataTable({
   rows,
-  columns,               // [{key, label, render(row), sort(row), num, width, className, hint}]
+  columns,               // [{key, label, render(row), sort(row), exportValue(row), num, width, className, hint}]
   searchKeys,            // array of keys searched by the toolbar search box
   searchPlaceholder = 'Search…',
   filters = [],          // [{label, value, onChange, options:[{value,label}]}] - controlled by parent
@@ -416,7 +429,8 @@ export function DataTable({
   }, [filtered, sortKey, sortDir, columns])
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize))
-  const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize)
+  const currentPage=Math.min(page,totalPages)
+  const pageRows = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   const onSort = (col) => {
     if (!col.sortable && !col.sort && !columns.find((c) => c.key === col.key)) return
@@ -433,11 +447,11 @@ export function DataTable({
         <div className="table-toolbar">
           {searchKeys && (
             <div className="search-box">
-              <input className="input" placeholder={searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input className="input" aria-label={searchPlaceholder} placeholder={searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
           )}
           {filters.map((f, i) => (
-            <select key={i} className="select" style={{ width: 'auto', minWidth: 130 }} value={f.value} onChange={(e) => f.onChange(e.target.value)}>
+            <select key={i} aria-label={f.label||'Table filter '+(i+1)} className="select" style={{ width: 'auto', minWidth: 130 }} value={f.value} onChange={(e) => f.onChange(e.target.value)}>
               {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           ))}
@@ -449,8 +463,8 @@ export function DataTable({
               title="Download — choose format"
               name={csvName}
               rows={sorted.map((r) => columns.filter((c) => c.key !== '__actions').map((c) => {
-                const v = c.sort ? c.sort(r) : r[c.key]
-                return v === null || v === undefined ? '' : String(v)
+                const v = c.exportValue ? c.exportValue(r) : c.sort ? c.sort(r) : r[c.key]
+                return v === null || v === undefined ? '' : v
               }))}
               headers={columns.filter((c) => c.key !== '__actions').map((c) => c.label)}
             />
@@ -473,7 +487,7 @@ export function DataTable({
                   key={c.key}
                   className={cx(c.num && 'num', c.key !== '__actions' && 'sortable', c.className)}
                   style={c.width ? { width: `${c.width}%` } : undefined}
-                  onClick={() => c.key !== '__actions' && onSort(c)}
+                  onClick={() => c.key !== '__actions' && onSort(c)} tabIndex={c.key==='__actions'?undefined:0} aria-sort={sortKey===c.key?(sortDir==='asc'?'ascending':'descending'):undefined} onKeyDown={e=>{if(c.key!=='__actions'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onSort(c)}}}
                   title={c.hint}
                 >
                   {c.label}
@@ -491,7 +505,7 @@ export function DataTable({
               </tr>
             )}
             {pageRows.map((r, i) => (
-              <tr key={r.id || i} className={cx(rowClick && 'clickable')} onClick={rowClick ? () => rowClick(r) : undefined}>
+              <tr key={r.id || i} className={cx(rowClick && 'clickable')} onClick={rowClick ? () => rowClick(r) : undefined} tabIndex={rowClick?0:undefined} onKeyDown={rowClick?e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();rowClick(r)}}:undefined}>
                 {allCols.map((c) => (
                   <td key={c.key} className={cx(c.className, c.num && 'num')}>
                     {c.key === '__actions'
@@ -504,7 +518,7 @@ export function DataTable({
           </tbody>
         </table>
       </div>
-      <Pagination page={page} pages={totalPages} onPage={setPage} total={sorted.length} pageSize={pageSize} onPageSize={setPageSize} />
+      <Pagination page={currentPage} pages={totalPages} onPage={setPage} total={sorted.length} pageSize={pageSize} onPageSize={setPageSize} />
     </div>
   )
 }
@@ -526,7 +540,7 @@ export function useClickOutside(onOutside) {
 export function ToastStack({ toasts }) {
   if (!toasts || !toasts.length) return null
   return (
-    <div className="toast-stack">
+    <div className="toast-stack" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.type}`}>
           <span>{t.type === 'error' ? '✕' : t.type === 'info' ? 'ℹ' : '✓'}</span>
@@ -548,28 +562,40 @@ export function SectionTitle({ children, hint, right }) {
 }
 
 // ==========================================================================
-// UserPicker - select one or many users with search + role/department filters
+// UserPicker - select one or many users with search + role/team/department filters
 // ==========================================================================
-export function UserPicker({ open, onClose, users, onDone, multi = true, title = 'Select people', initialSelected = [], excludeIds = [], noteTo }) {
+export function UserPicker({ open, onClose, users, onDone, multi = true, title = 'Select people', initialSelected = [], excludeIds = [], noteTo, teams = [], broadcastSelection = false }) {
   const [q, setQ] = useState('')
   const [roleF, setRoleF] = useState('all')
   const [deptF, setDeptF] = useState('all')
+  const [teamF, setTeamF] = useState('all')
+  const [districtF, setDistrictF] = useState('all')
+  const [customDistrict,setCustomDistrict]=useState('')
+  const [designationF,setDesignationF]=useState('all')
+  const [officeF,setOfficeF]=useState('all')
   const [picked, setPicked] = useState([])
   const searchRef = useRef(null)
 
   useEffect(() => {
     if (open) {
       setPicked(initialSelected || [])
-      setQ(''); setRoleF('all'); setDeptF('all')
+      setQ(''); setRoleF('all'); setDeptF('all'); setTeamF('all'); setDistrictF('all'); setCustomDistrict(''); setDesignationF('all'); setOfficeF('all')
       setTimeout(() => searchRef.current && searchRef.current.focus(), 50)
     }
   }, [open])
 
   const roles = useMemo(() => Array.from(new Set(users.map((u) => u.role))), [users])
   const depts = useMemo(() => Array.from(new Set(users.map((u) => u.departmentId).filter(Boolean))), [users])
+  const districts = districtOptions(users.map(u=>u.district)).map(d=>[districtKey(d),d])
   const deptName = (id) => {
     const u = users.find((x) => x.departmentId === id)
     return u && u.deptName ? u.deptName : id
+  }
+
+  const inTeam = (teamId, userId) => {
+    const t = (teams || []).find((x) => x.id === teamId)
+    if (!t) return false
+    return t.leadId === userId || (t.memberIds || []).includes(userId)
   }
 
   const list = useMemo(() => {
@@ -579,8 +605,12 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
       .filter((u) => !excludeIds.includes(u.id))
       .filter((u) => roleF === 'all' || u.role === roleF)
       .filter((u) => deptF === 'all' || u.departmentId === deptF)
+      .filter((u) => teamF === 'all' || inTeam(teamF, u.id))
+      .filter(u => !broadcastSelection || districtF==='all' || districtKey(u.district)===(districtF==='__other'?districtKey(customDistrict):districtF))
+      .filter(u=>!broadcastSelection||designationF==='all'||u.designation===designationF)
+      .filter(u=>!broadcastSelection||officeF==='all'||u.officeName===officeF)
       .filter((u) => !s || u.name.toLowerCase().includes(s) || u.email.toLowerCase().includes(s) || (u.designation || '').toLowerCase().includes(s))
-  }, [users, q, roleF, deptF, excludeIds])
+  }, [users, q, roleF, deptF, teamF, excludeIds, teams, districtF, customDistrict, designationF, officeF, broadcastSelection])
 
   const toggle = (id) => {
     if (!multi) { onDone([id]); onClose(); return }
@@ -623,7 +653,21 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
           <option value="all">All departments</option>
           {depts.map((d) => <option key={d} value={d}>{deptName(d)}</option>)}
         </select>
+        {teams.length > 0 && (
+          <select className="select" style={{ width: 'auto' }} value={teamF} onChange={(e) => setTeamF(e.target.value)}>
+            <option value="all">All teams</option>
+            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
       </div>
+      {broadcastSelection && <div className="flex wrap mb-2" style={{gap:8}}>
+        <select aria-label="District filter" className="select" style={{width:'auto'}} value={districtF} onChange={e=>setDistrictF(e.target.value)}><option value="all">All districts</option>{districts.map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="__other">Other (manual)</option></select>
+        {districtF==='__other'&&<input className="input" aria-label="Manual district filter" style={{width:160}} value={customDistrict} onChange={e=>setCustomDistrict(e.target.value)}/>}
+        <select aria-label="Designation filter" className="select" style={{width:'auto',maxWidth:'100%'}} value={designationF} onChange={e=>setDesignationF(e.target.value)}><option value="all">All designations</option>{[...new Set(users.map(u=>u.designation).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}</select>
+        <select aria-label="Office filter" className="select" style={{width:'auto',maxWidth:'100%'}} value={officeF} onChange={e=>setOfficeF(e.target.value)}><option value="all">All offices</option>{[...new Set(users.map(u=>u.officeName).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}</select>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!list.length} onClick={()=>setPicked(p=>[...new Set([...p,...list.map(u=>u.id)])])}>Select all matching ({list.length})</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={()=>setPicked([])}>Clear selection</button>
+      </div>}
       <div className="picker-list">
         {list.length === 0 && <Empty icon="👥" title="No people match" sub="Adjust the search or filters." />}
         {list.map((u) => (
@@ -631,7 +675,7 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
             <Avatar name={u.name} color={u.avatarColor} />
             <div style={{ minWidth: 0 }}>
               <div className="pr-name ellipsis">{u.name}</div>
-              <div className="pr-meta ellipsis">{u.designation || u.role}{u.deptName ? ` · ${u.deptName}` : ''}</div>
+              <div className="pr-meta ellipsis">{u.designation || u.role}{u.deptName ? ` · ${u.deptName}` : ''}{broadcastSelection && u.district ? ` · ${u.district}` : ''}{broadcastSelection && u.officeName ? ` · ${u.officeName}` : ''}</div>
             </div>
             {picked.includes(u.id) && <span className="tick">✓</span>}
           </div>
@@ -644,70 +688,67 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
 // ==========================================================================
 // FilePreview - preview a stored file (pdf / image / text / word / csv)
 // ==========================================================================
-export function FilePreviewModal({ open, onClose, fileId, name }) {
-  const [url, setUrl] = useState(null)
-  const [blob, setBlob] = useState(null)
-  const [csv, setCsv] = useState(null)
-  const [wordHtml, setWordHtml] = useState(null)
-  const kind = fileKind(name)
-
+export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded = false, readFile = null }) {
+  const [expanded,setExpanded]=useState(initialExpanded)
+  // The active selection owns both its object URL and its content. A slow
+  // read from a previous selection must never replace the current preview.
+  const [loaded, setLoaded] = useState(null)
+  const current = open && loaded?.fileId === fileId && loaded?.name === name ? loaded : null
   useEffect(() => {
-    let objectUrl = null
+    let objectUrl
     let cancelled = false
+    setLoaded(null)
     if (open && fileId) {
-      idb.get('files', fileId).then(async (f) => {
-        if (cancelled) return
-        if (f && f.blob) {
-          setBlob(f.blob)
-          // Word exports here are HTML documents with a Word mime type - read
-          // the text and render it as HTML so browsers show it inline.
-          if (f.blob.type.includes('word')) {
-            try { setWordHtml(await f.blob.text()) } catch (e) { setWordHtml(null) }
-          } else if (f.blob.type.includes('csv') || (kind === 'excel')) {
-            try { setCsv(parseCsv(await f.blob.text())) } catch (e) { setCsv(null) }
-          }
-          objectUrl = URL.createObjectURL(f.blob)
-          setUrl(objectUrl)
-        } else { setUrl(null); setBlob(null); setWordHtml(null); setCsv(null) }
-      })
-    } else { setUrl(null); setBlob(null); setWordHtml(null); setCsv(null) }
+      ;(async () => {
+        try {
+          const record = await (readFile?readFile(fileId):idb.get('files',fileId))
+          if (cancelled) return
+          if (!record?.blob) { setLoaded({ fileId, name, error: true }); return }
+          const content = await classifyPreview(record.blob, record.name||name)
+          if (cancelled) return
+          objectUrl = URL.createObjectURL(record.blob)
+          setLoaded({ fileId, name, downloadName:record.name||name, blob: record.blob, url: objectUrl, ...content })
+        } catch {
+          if (!cancelled) setLoaded({ fileId, name, error: true })
+        }
+      })()
+    }
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [open, fileId])
+  }, [open, fileId, name, readFile])
 
-  const download = () => {
-    if (!blob) return
+  const download = async () => {
+    if (!current?.url) return
+    if(readFile){try{await readFile(fileId)}catch{setLoaded({fileId,name,error:true});return}}
     const a = document.createElement('a')
-    a.href = url
-    a.download = name || 'file'
+    a.href = current.url
+    a.download = current.downloadName || name || 'file'
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
   }
 
-  const canIframe = blob && (blob.type.includes('pdf') || blob.type.includes('html'))
-  const isText = blob && (blob.type.startsWith('text/') || blob.type.includes('json'))
-
+  const csv = current?.kind === 'csv' ? parseCsv(current.text) : null
   return (
-    <Modal
-      open={open} onClose={onClose} title={name || 'File preview'} size="lg"
-      footer={
-        <>
-          <button className="btn btn-secondary" onClick={onClose}>Close</button>
-          <button className="btn btn-primary" onClick={download} disabled={!blob}>⇩ Download ({blob ? fmtBytes(blob.size) : '-'})</button>
-        </>
-      }
+    <Modal open={open} onClose={onClose} title={name || 'File preview'} size={expanded?"preview-expanded":"lg"}
+      footer={<>
+        <button className="btn btn-secondary" onClick={()=>setExpanded(v=>!v)}>{expanded?"Normal size":"Expand preview"}</button>
+        <button className="btn btn-secondary" onClick={onClose}>Close</button>
+        <button className="btn btn-primary" onClick={download} disabled={!current?.blob}><DownloadIcon size={16}/> Download ({current?.blob ? fmtBytes(current.blob.size) : '-'})</button>
+      </>}
     >
-      {!url && <Empty icon="📄" title="Preview unavailable" sub="The file could not be loaded from storage." />}
-      {url && kind === 'image' && <div className="preview-frame"><img src={url} alt={name} /></div>}
-      {url && canIframe && <div className="preview-frame"><iframe src={url} title={name} /></div>}
-      {url && wordHtml && !canIframe && <div className="preview-frame"><iframe title={name} srcDoc={wordHtml} /></div>}
-      {url && csv && csv.rows.length > 0 && <CsvTable csv={csv} />}
-      {url && !canIframe && !wordHtml && !csv && isText && <TextPreview url={url} />}
-      {url && !canIframe && !wordHtml && !csv && !isText && kind !== 'image' && (
-        <Empty icon="📦" title="Preview not available for this format" sub="Download the file to open it in the native application.">
-          <button className="btn btn-primary btn-sm" onClick={download}>⇩ Download file</button>
-        </Empty>
-      )}
+      {!current && <div role="status" className="muted small">Loading preview…</div>}
+      {current?.error && <Empty icon="📄" title="Preview unavailable" sub="The file could not be loaded from storage." />}
+      {current?.kind === 'image' && <div className="preview-frame"><img src={current.url} alt={name} /></div>}
+      {current?.kind === 'pdf' && <>
+        <div className="preview-frame"><iframe sandbox="" src={current.url} title={name} /></div>
+        <p className="muted small">If the browser cannot display this PDF, use Download.</p>
+      </>}
+      {current?.kind === 'word' && <div className="preview-frame"><iframe sandbox="" title={name} srcDoc={current.html} /></div>}
+      {current?.kind === 'text' && <div className="preview-frame"><div className="preview-text">{current.text}</div></div>}
+      {csv && (csv.rows.length ? <CsvTable csv={csv} /> : <Empty title="Empty CSV" sub="This file has no data rows." />)}
+      {current?.kind === 'download' && <Empty icon="📦" title="Preview not available for this format" sub="Download the original file to open it in its native application.">
+        <button className="btn btn-primary btn-sm" onClick={download}><DownloadIcon size={16}/> Download file</button>
+      </Empty>}
     </Modal>
   )
 }
@@ -753,14 +794,6 @@ function CsvTable({ csv }) {
       {body.length > 100 && <div className="muted tiny" style={{ padding: '6px 12px' }}>Showing first 100 of {body.length} rows — download for the full file.</div>}
     </div>
   )
-}
-
-function TextPreview({ url }) {
-  const [text, setText] = useState('Loading…')
-  useEffect(() => {
-    fetch(url).then((r) => r.text()).then(setText).catch(() => setText('Could not read file.'))
-  }, [url])
-  return <div className="preview-frame"><div className="preview-text">{text}</div></div>
 }
 
 // ---------- remarks input block (used by approve/reject/escalate dialogs) ----------

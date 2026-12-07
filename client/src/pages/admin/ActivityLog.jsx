@@ -12,7 +12,9 @@ import { useTabMemory } from '../../lib/router'
 const QUICK_FILTERS = [
   { key: 'all', label: 'All Activity' },
   { key: 'audits', label: 'Audits' },
-  { key: 'findings', label: 'Findings & Compliance' },
+  { key: 'findings', label: 'Findings & Compliances' },
+  { key: 'reports', label: 'Reports & Returns' },
+  { key: 'masters', label: 'Departments & Rules' },
   { key: 'documents', label: 'Documents' },
   { key: 'messages', label: 'Messages' },
   { key: 'users', label: 'Users & Roles' },
@@ -28,7 +30,9 @@ const ENTITY_GROUP = {
   'Message': 'messages', 'messages': 'messages',
   'User': 'users', 'users': 'users', 'rolePermissions': 'users', 'teams': 'users',
   'Team': 'users',
-  'Report': 'system', 'reports': 'system', 'templates': 'system',
+  'Report': 'reports', 'reports': 'reports', 'templates': 'reports',
+  'departments':'masters','Department':'masters',
+  'committees':'audits','committeeMeetings':'findings','annualPlans':'audits','recordRequests':'audits','coverageSnapshots':'audits','auditees':'audits','riskAssessments':'audits','auditManuals':'documents','ruleReferences':'masters','retentionRecords':'documents','notices':'messages','correspondence':'messages','returnPeriods':'reports','departmentReturns':'reports','returnConsolidations':'reports','returnDirectives':'reports',
   'transactions': 'system', 'System': 'system'
 }
 
@@ -62,7 +66,10 @@ export default function ActivityLog() {
         a.userName.toLowerCase().includes(q.toLowerCase()) ||
         a.action.toLowerCase().includes(q.toLowerCase()) ||
         (a.details || '').toLowerCase().includes(q.toLowerCase()) ||
-        (a.entityType || '').toLowerCase().includes(q.toLowerCase()))
+        (a.entityType || '').toLowerCase().includes(q.toLowerCase()) ||
+        (a.entityId || '').toLowerCase().includes(q.toLowerCase()) ||
+        (a.remarks || '').toLowerCase().includes(q.toLowerCase()) ||
+        (a.appointmentId || '').toLowerCase().includes(q.toLowerCase()))
   }, [data.activity, quick, userF, dateF, q])
 
   const stats = useMemo(() => ({
@@ -81,7 +88,7 @@ export default function ActivityLog() {
 
   const actionBadge = (a) => {
     const kind = ENTITY_GROUP[a.entityType]
-    const cls = { audits: 'purple', findings: 'rose', documents: 'info', messages: 'sky', users: 'warning', system: 'neutral' }[kind] || 'neutral'
+    const cls = { audits: 'purple', findings: 'rose', documents: 'info', messages: 'sky', users: 'warning', system: 'neutral', reports:'success', masters:'purple' }[kind] || 'neutral'
     return <span className={`badge ${cls}`}>{a.entityType}</span>
   }
 
@@ -89,7 +96,7 @@ export default function ActivityLog() {
     <div>
       <PageHead
         title="Activity Log"
-        sub="Every tracked action and sign-in across the platform, with user, time and network origin"
+        sub="Recorded changes, approvals, communications and sign-ins in this local workspace"
       />
 
       <div className="grid grid-4 mb-3">
@@ -121,7 +128,7 @@ export default function ActivityLog() {
           </div>
         )}
         <div style={{ flex: 1 }} />
-        <input className="input" style={{ width: 210 }} placeholder="Search user, action, IP…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input" style={{ width: 210 }} aria-label="Search activity" placeholder="User, action, reference…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="select" style={{ width: 'auto' }} value={userF} onChange={(e) => setUserF(e.target.value)}>
           <option value="all">All users</option>
           {data.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -132,12 +139,12 @@ export default function ActivityLog() {
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
         </select>
-        <ExportMenu
+        {tab==='all'&&<ExportMenu
           label="Export View"
           title="Export the filtered activity trail — choose format"
           name="activity-trail"
-          rows={activityRows.map((a) => ({ time: a.timestamp, user: a.userName, action: a.action, entity: `${a.entityType}/${a.entityId}`, details: a.details, remarks: a.remarks || '', location: a.location, ip: a.ip || '' }))}
-        />
+          rows={activityRows.map((a) => ({ time: a.timestamp, user: a.userName, action: a.action, entity: `${a.entityType}/${a.entityId}`, details: a.details, remarks: a.remarks || '', appointment: a.appointmentId||'', role:a.actorRole||'', location: a.location, ip: a.ip || '' }))}
+        />}
         </div>
       )}
 
@@ -168,7 +175,7 @@ export default function ActivityLog() {
                       </td>
                       <td style={{ width: 120 }} className="right">
                         <div className="small nowrap" title={fmtDateTime(a.timestamp)}>{fmtRelative(a.timestamp)}</div>
-                      </td>
+                      </td><td><button className="btn btn-secondary btn-sm" onClick={e=>{e.stopPropagation();setView(a)}}>View</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -209,7 +216,7 @@ export default function ActivityLog() {
             { key: 'status', label: 'Result', sortable: true, render: (l) => <Badge kind={l.status}>{l.status}</Badge> },
             { key: 'via', label: 'Method', sortable: true, render: (l) => <span className="small">{l.via}</span> },
             { key: 'ip', label: 'IP Address', sortable: true, render: (l) => <span className="mono small">{l.ip}</span> },
-            { key: 'browser', label: 'Browser / OS', sortable: true, render: (l) => <span className="small nowrap">{l.browser} · {l.os}</span> },
+            { key: 'browser', label: 'Browser / OS', sortable: true, exportValue: l=>[l.browser,l.os].filter(Boolean).join(' · '), render: (l) => <span className="small nowrap">{l.browser} · {l.os}</span> },
             { key: 'device', label: 'Device', sortable: true, render: (l) => <span className="small">{l.device}</span> },
             { key: 'timestamp', label: 'Time', sortable: true, sort: (l) => l.timestamp, render: (l) => <span className="small nowrap" title={fmtDateTime(l.timestamp)}>{fmtRelative(l.timestamp)}</span> }
           ]}
@@ -229,11 +236,13 @@ export default function ActivityLog() {
           <KV rows={[
             ['User', `${view.userName}${(data.users.find((u) => u.id === view.userId) || {}).role ? ` (${ROLES[(data.users.find((u) => u.id === view.userId) || {}).role].label})` : ''}`],
             ['Action', view.action],
+            ['Recorded role',view.actorRole?ROLES[view.actorRole]?.label||view.actorRole:'Not recorded'],
+            ['Appointment ID',view.appointmentId||'Not recorded'],
             ['Entity', `${view.entityType} · ${view.entityId}`],
             ['Details', view.details],
             ['Remarks', view.remarks || '—'],
             ['Location', view.location],
-            ['IP address', <span className="mono">{view.ip}</span>],
+            ['IP address (historical/demo or not collected)', <span className="mono">{view.ip||'Not collected'}</span>],
             ['Time', fmtDateTime(view.timestamp)]
           ]} />
         )}

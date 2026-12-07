@@ -1,3 +1,12 @@
+import {WORKSPACE_SEED_REVISION,SEED_UPGRADE_STORES,isLegacySeedWorkspace,planWorkspaceSeedUpgrade} from '../lib/workspaceSeedUpgrade.js'
+import {officialAutoEligibility} from '../lib/officialCommunicationRules.js'
+import {committeeProjection,currentCommitteeMember} from '../lib/committeeRules.js'
+import {publicUser,fileVisible} from '../lib/audienceRules.js'
+import {messageParticipant} from '../lib/scopeRules.js'
+import {liveCommandActor,commandNotifications} from '../lib/commandRules.js'
+import {resolveActor,changeAppointments,indiaDay} from '../lib/appointmentRules.js'
+import { prepareTransactionFeed } from '../lib/transactionFeed.js'
+import { requireAction } from '../lib/planningRules.js'
 // Application data context.
 // - Loads every IndexedDB store into React state
 // - Seeds workspace data on first run (configurable via .env)
@@ -6,29 +15,35 @@
 // - BroadcastChannel keeps multiple tabs in sync (open two tabs as two users
 //   and watch messages / comments / notifications update live).
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import idb from '../lib/db'
+import idb, { STORES } from '../lib/db'
+import { buildWorkspaceBackup, parseWorkspaceBackup } from '../lib/backup'
 import ls from '../lib/storage'
 import config from '../lib/config'
+import {visibleWorkspace,mergeReader,SCOPED_STORES,scopedStores,guardScopeWrite} from '../lib/scopeRules'
+import {validateAttachment} from '../lib/documentRules'
+import { prepareNotice, deliverNotice, cancelNotice, noticeVisible, editNotice, acknowledgeNotice } from '../lib/noticeRules'
 import { buildAllSeedData } from '../lib/seed'
-import { uid, todayISO, stableIp, fmtDate } from '../lib/utils'
-import { canDefault } from '../lib/permissions'
-import { dispatchComms } from '../lib/comms'
+import { uid, todayISO, fmtDate } from '../lib/utils'
+import { canAction, validatePermissionEdit } from '../lib/permissions'
+import { autoEligibility,prepareDispatch,notificationAllowed } from '../lib/communicationRules'
 import { useAuth } from './AuthContext'
 
-const SEED_VERSION = '7' // bump to force a fresh seed on machines
+const SEED_VERSION = WORKSPACE_SEED_REVISION
 const DATA_STORES = [
   'users', 'departments', 'audits', 'findings', 'observations', 'documents', 'messages',
   'notifications', 'activity', 'transactions', 'reports', 'templates', 'integrations',
-  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'checklistTemplates', 'commsLogs'
+  'emailOutbox', 'teams', 'loginEvents', 'rolePermissions', 'checklistTemplates', 'commsLogs', 'notices', 'auditees', 'coverageSnapshots', 'annualPlans', 'riskAssessments', 'auditManuals', 'recordRequests', 'committees', 'committeeMeetings', 'returnPeriods', 'departmentReturns', 'returnConsolidations', 'returnDirectives', 'correspondence', 'ruleReferences', 'retentionRecords'
 ]
 
 const emptyData = Object.fromEntries(DATA_STORES.map((s) => [s, []]))
 const DataContext = createContext(null)
 
 export function DataProvider({ children }) {
-  const { session } = useAuth()
+  const { session, invalidateSession } = useAuth()
   const [data, setData] = useState(emptyData)
   const [ready, setReady] = useState(false)
+  const [workspaceEmpty, setWorkspaceEmpty] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [toasts, setToasts] = useState([])
   const channelRef = useRef(null)
 
@@ -39,89 +54,42 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------------- boot: seed + load ----------------
-  // Fault tolerant: a single broken object store never aborts the whole boot,
-  // and if the workspace ends up without accounts (e.g. a database that had to
-  // be healed after an upgrade) the seed is retried once before giving up.
+  // A missing marker is not proof that the workspace is empty. Check all
+  // stores and initialize them atomically; only an explicit reset may clear
+  // existing data. Read failures are errors, not empty collections.
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        const loadAll = async () => {
-          const loaded = {}
-          await Promise.all(
-            DATA_STORES.map(async (s) => {
-              try {
-                loaded[s] = await idb.getAll(s)
-              } catch (e) {
-                console.warn(`Store "${s}" could not be read`, e)
-                loaded[s] = []
-              }
-            })
-          )
-          return loaded
-        }
-        const runSeed = async () => {
-          const seed = buildAllSeedData()
-          await idb.clearAll()
-          for (const store of Object.keys(seed)) {
-            try {
-              await idb.bulkPut(store, seed[store])
-            } catch (e) {
-              console.warn(`Store "${store}" could not be seeded`, e)
+        if (config.seedDemoData) {
+          const seeded=await idb.seedIfEmpty(buildAllSeedData,SEED_VERSION)
+          if(seeded){ls.set('seeded_version',SEED_VERSION);ls.set('seed_integrity',SEED_VERSION)}
+          else try{
+            if(await idb.upgradeSeedFixtures(SEED_UPGRADE_STORES,SEED_VERSION,isLegacySeedWorkspace,rows=>planWorkspaceSeedUpgrade(rows,config.defaultPassword))){
+              ls.set('seeded_version',SEED_VERSION);ls.set('seed_integrity',SEED_VERSION)
             }
-          }
-          ls.set('seeded_version', SEED_VERSION)
-          // Verify the seed actually landed before recording it as complete -
-          // a partial seed (schema was still being healed) is retried on the
-          // next boot instead of leaving the workspace half-populated.
-          let complete = true
-          for (const store of Object.keys(seed)) {
-            if (!seed[store].length) continue
-            try {
-              const rows = await idb.getAll(store)
-              if (!rows || rows.length < seed[store].length) { complete = false; break }
-            } catch (e) {
-              complete = false
-              break
-            }
-          }
-          if (complete) ls.set('seed_integrity', SEED_VERSION)
-          else ls.remove('seed_integrity')
-          return complete
+          }catch(e){console.warn('Seed upgrade skipped; existing workspace preserved.',e);toast('Existing workspace preserved. Automatic reference data upgrade could not be applied.','error')}
         }
-
-        const seededVersion = ls.get('seeded_version')
-        const seedIncomplete = ls.get('seed_integrity') !== SEED_VERSION
-        const needsSeed =
-          config.seedDemoData &&
-          (seededVersion === null || seedIncomplete ||
-            (config.resetOnVersionChange && seededVersion !== SEED_VERSION))
-        let seededOk = true
-        if (needsSeed) seededOk = await runSeed()
-
-        let loaded = await loadAll()
-
-        // safety net: seeding is on but no accounts made it into the database
-        // (possible on a freshly healed schema) - retry the seed once.
-        if (config.seedDemoData && (loaded.users.length === 0 || !seededOk)) {
-          console.warn('Workspace seed incomplete - retrying the initial seed')
-          await runSeed()
-          loaded = await loadAll()
-        }
-
+        const loaded = await idb.snapshot()
         if (!cancelled) {
-          setData((d) => ({ ...d, ...loaded }))
+          setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
+          setWorkspaceEmpty(STORES.every(store => loaded[store].length === 0))
+          setLoadError(false)
           setReady(true)
         }
       } catch (e) {
         console.error('Failed to initialise local database', e)
-        setReady(true)
+        if (!cancelled) {
+          setLoadError(true)
+          toast('Could not load the local workspace. Reload to retry; your saved data has not been cleared.', 'error')
+          setReady(true)
+        }
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [toast])
 
   // ---------------- cross-tab live sync ----------------
   useEffect(() => {
@@ -130,20 +98,28 @@ export function DataProvider({ children }) {
     channelRef.current = ch
     ch.onmessage = async (ev) => {
       const { store } = ev.data || {}
-      if (store === '__all__') {
-        const loaded = {}
-        await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-        setData((d) => ({ ...d, ...loaded }))
-      } else if (DATA_STORES.includes(store)) {
-        const rows = await idb.getAll(store)
-        setData((d) => ({ ...d, [store]: rows }))
+      if (store === '__replaced__') invalidateSession('Workspace changed. Please sign in again.')
+      try {
+        if (store === '__all__' || store === '__replaced__') {
+          const loaded = await idb.snapshot()
+          setData(Object.fromEntries(DATA_STORES.map(name => [name,loaded[name]])))
+          setWorkspaceEmpty(STORES.every(name=>loaded[name].length===0))
+          setLoadError(false)
+        } else if (DATA_STORES.includes(store)) {
+          const rows = await idb.getAll(store)
+          setData((d) => ({ ...d, [store]: rows }))
+          if(rows.length) setWorkspaceEmpty(false)
+        }
+      } catch {
+        setLoadError(true)
+        toast('Could not refresh workspace changes. Reload to retry.', 'error')
       }
     }
     return () => {
       ch.close()
       channelRef.current = null
     }
-  }, [])
+  }, [invalidateSession, toast])
 
   const broadcast = useCallback((store) => {
     try {
@@ -152,38 +128,21 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------------- current user ----------------
-  const currentUser = data.users.find((u) => u.id === (session && session.userId)) || null
+  const [permissionClock,setPermissionClock]=useState(indiaDay)
+  useEffect(()=>{const timer=setInterval(()=>setPermissionClock(indiaDay()),1000);return()=>clearInterval(timer)},[])
+  const rawUser=data.users.find(u=>u.id===session?.userId&&u.status==='Active')||null
+  const currentUser=useMemo(()=>publicUser(resolveActor(rawUser)),[rawUser,permissionClock])
 
   // users get a resolved deptName for pickers/filters
   const usersNamed = useMemo(
-    () => data.users.map((u) => ({ ...u, deptName: (data.departments.find((d) => d.id === u.departmentId) || {}).name || null })),
+    () => data.users.map((u) => ({ ...publicUser(u), deptName: (data.departments.find((d) => d.id === u.departmentId) || {}).name || null })),
     [data.users, data.departments]
   )
 
   // ---------------- editable permissions (RBAC) ----------------
-  const permByRole = useMemo(() => {
-    const map = {}
-    data.rolePermissions.forEach((p) => { map[p.role] = p.actions || [] })
-    return map
-  }, [data.rolePermissions])
-
   const can = useCallback(
-    (action) => {
-      if (!currentUser) return false
-      const list = permByRole[currentUser.role]
-      if (list) return list.includes(action)
-      return canDefault(currentUser, action)
-    },
-    [currentUser, permByRole]
-  )
-
-  const setRolePermissions = useCallback(
-    async (role, actions) => {
-      const rec = data.rolePermissions.find((p) => p.role === role) || { id: `perm_${role}`, role }
-      await save('rolePermissions', { ...rec, actions }, { log: false })
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.rolePermissions]
+    action => canAction(currentUser, action, data.rolePermissions),
+    [currentUser, data.rolePermissions]
   )
 
   // ---------------- activity trail ----------------
@@ -199,8 +158,10 @@ export function DataProvider({ children }) {
         details: details || '',
         remarks: remarks || '',
         timestamp: todayISO(),
-        location: 'Lucknow',
-        ip: stableIp((currentUser ? currentUser.id : 'sys') + '|' + new Date().toDateString())
+        location: 'Local browser',
+        ip: 'Not collected',
+        appointmentId: currentUser?.appointment?.id||null,
+        actorRole: currentUser?.role||null
       }
       await idb.put('activity', entry)
       setData((d) => ({ ...d, activity: [entry, ...d.activity] }))
@@ -211,9 +172,15 @@ export function DataProvider({ children }) {
   )
 
   // ---------------- generic CRUD ----------------
+  const scopedWrite=useCallback((store,id,readStores,updater)=>idb.guardedMutation(store,id,scopedStores(store,readStores),(old,rows,write)=>{
+    guardScopeWrite(rows,currentUser,store,old,null)
+    const next=updater(old,rows,write)
+    guardScopeWrite(rows,currentUser,store,null,next)
+    return next
+  }),[currentUser])
   const save = useCallback(
     async (store, obj, opts = {}) => {
-      await idb.put(store, obj)
+      throw Error('Use an authorized record command instead of generic save.')
       setData((d) => {
         const exists = d[store].some((x) => x.id === obj.id)
         return { ...d, [store]: exists ? d[store].map((x) => (x.id === obj.id ? obj : x)) : [obj, ...d[store]] }
@@ -224,21 +191,105 @@ export function DataProvider({ children }) {
       }
       return obj
     },
-    [broadcast, logActivity]
+    [broadcast, logActivity,scopedWrite]
   )
+
+  const updateRecord = useCallback(async (store,id,updater,opts={})=>{
+    if(store!=='messages')throw Error('Use an authorized record command instead of generic update.')
+    let logged=false
+    const obj=await idb.guardedMutation(store,id,['users','activity'],(old,rows,write)=>{
+      const actor=liveCommandActor(rows,currentUser)
+      if(!old||!messageParticipant(actor.id,old))throw Error('Conversation unavailable.')
+      const expected=mergeReader(old,actor.id),next=updater(old)
+      if(JSON.stringify(expected)!==JSON.stringify(next))throw Error('Only your own read receipt may be added.')
+      if(!(old.readBy||[]).includes(actor.id)){
+        write('activity',{id:uid('act'),userId:actor.id,userName:actor.name,actorRole:actor.role,appointmentId:actor.appointment?.id||null,action:'Read message',entityType:'messages',entityId:id,details:'Conversation '+old.threadId,remarks:'',timestamp:todayISO(),location:'Local browser',ip:'Not collected'})
+        logged=true
+      }
+      return next
+    })
+    setData(d=>({...d,[store]:d[store].some(row=>row.id===id)?d[store].map(row=>row.id===id?obj:row):[obj,...d[store]]}))
+    broadcast(store)
+    if(logged){const activity=await idb.getAll('activity');setData(d=>({...d,activity}));broadcast('activity')}
+    return obj
+  },[broadcast,logActivity,scopedWrite,currentUser])
+
+  // A guarded command commits its record, activity and notification outbox in one
+  // IndexedDB transaction. A failed validation aborts every write, including blobs.
+  const guardedRecord=useCallback(async(store,id,readStores,updater,opts={})=>{
+    const stores=[...new Set([...readStores,'users','rolePermissions',...(opts.logAction?['activity']:[]),...(opts.notifications?['notifications','audits','departments']:[])])]
+    const obj=await scopedWrite(store,id,stores,(old,rows,write)=>{
+      const actor=liveCommandActor(rows,currentUser,opts.actions||[])
+      const next=updater(old,rows,write,actor)
+      const now=todayISO()
+      if(opts.logAction)write('activity',{id:uid('act'),userId:actor.id,userName:actor.name,actorRole:actor.role,appointmentId:actor.appointment?.id||null,action:opts.logAction,entityType:store,entityId:id,details:opts.logDetail||'',remarks:opts.logRemarks||'',timestamp:now,location:'Local browser',ip:'Not collected'})
+      if(opts.notifications){
+        const specs=opts.notifications(next,old,rows,actor)
+        commandNotifications(specs,rows,actor,next||old,uid,now).forEach(n=>write('notifications',n))
+      }
+      return next
+    })
+    const refresh=[...new Set([store,...(opts.logAction?['activity']:[]),...(opts.notifications?['notifications']:[]),...(opts.refreshStores||[])])]
+    // Refresh committed stores rather than merging an outdated in-memory snapshot.
+    const values=await Promise.all(refresh.map(name=>idb.getAll(name)))
+    setData(d=>({...d,...Object.fromEntries(refresh.map((name,i)=>{
+      const fresh=values[i], byId=new Map(fresh.map(row=>[row.id,row])), prior=new Set(d[name].map(row=>row.id))
+      // Keep the established newest-first UI order, while incorporating all committed rows.
+      return [name,[...fresh.filter(row=>!prior.has(row.id)),...d[name].filter(row=>byId.has(row.id)).map(row=>byId.get(row.id))]]
+    }))}))
+    refresh.forEach(broadcast)
+    return obj
+  },[broadcast,scopedWrite,currentUser])
+
+  const setRolePermissions = useCallback(async (role, actions, expectedActions) => {
+    const record = data.rolePermissions.find(p => p.role === role)
+    const id = record?.id || 'perm_' + role
+    await guardedRecord('rolePermissions', id, ['users'], (old, rows) => {
+      const matching = rows.rolePermissions.filter(p => p.role === role)
+      if (matching.length > 1 || matching.some(p => p.id !== id) || (old && old.role !== role)) throw new Error('Permission records changed. Reload to retry.')
+      const validated = validatePermissionEdit(rows, currentUser?.id, role, actions, expectedActions)
+      return { ...(old || {}), id, role, actions: validated }
+    }, {logAction:'Changed role permissions', logDetail:role})
+  }, [data.rolePermissions, currentUser, guardedRecord])
+
+  const selectAppointment=useCallback(async(id,revision)=>{
+    if(!currentUser)throw Error('Sign in again.')
+    await guardedRecord('users',currentUser.id,[],old=>{
+      if(!old||old.status!=='Active')throw Error('Account is inactive.')
+      return changeAppointments(old,{action:'select',id,revision},[],{})
+    },{logAction:'Selected appointment',logDetail:id})
+  },[currentUser,guardedRecord])
+
+  const importTransactionFeed = useCallback(async payload=>{
+    if(!currentUser||currentUser.role!=='admin')throw new Error('Only an administrator can import a transaction feed.')
+    if(!Array.isArray(payload)||!payload.length||payload.length>2000)throw new Error('Choose 1 to 2000 transactions.')
+    const ids=payload.map(()=>uid('txn')),logId=uid('act'),now=todayISO()
+    await idb.guardedMutation('transactions',ids[0],['users','rolePermissions','departments','activity'],(old,rows,write)=>{
+      const actor=requireAction(rows,currentUser.id,'settings.manage')
+      if(actor.role!=='admin'||old)throw new Error('Import unavailable. Sign in as administrator and retry.')
+      const imported=prepareTransactionFeed(payload,rows,ids,now)
+      for(const row of imported.slice(1))write('transactions',row)
+      write('activity',{id:logId,userId:actor.id,userName:actor.name,action:'Imported local transaction feed',entityType:'transactions',entityId:ids[0],details:imported.length+' records imported; no external API used',remarks:'',timestamp:now,location:'Local browser',ip:'Not collected'})
+      return imported[0]
+    })
+    const [transactions,activity]=await Promise.all([idb.getAll('transactions'),idb.getAll('activity')])
+    setData(d=>({...d,transactions,activity}));broadcast('transactions');broadcast('activity')
+    return ids.length
+  },[currentUser,broadcast])
 
   const remove = useCallback(
     async (store, id, opts = {}) => {
-      await idb.del(store, id)
+      throw Error('Use an authorized record command instead of generic delete.')
       setData((d) => ({ ...d, [store]: d[store].filter((x) => x.id !== id) }))
       broadcast(store)
       if (opts.logAction) await logActivity(opts.logAction, store, id, opts.logDetail || '', opts.logRemarks)
     },
-    [broadcast, logActivity]
+    [broadcast, logActivity,scopedWrite]
   )
 
   const saveFile = useCallback(
     async (fileId, name, blob) => {
+      validateAttachment(blob,config.maxUploadMb)
       await idb.put('files', { id: fileId, name, blob })
       return fileId
     },
@@ -249,7 +300,9 @@ export function DataProvider({ children }) {
   const notify = useCallback(
     async (userIds, type, title, body, link, remarks) => {
       const list = Array.isArray(userIds) ? userIds : [userIds]
-      const records = (list.includes('*') ? ['*'] : list).map((userId) => ({
+      const active=await idb.getAll('users')
+      const ids=list.includes('*')?['*']:[...new Set(list)].filter(id=>active.some(u=>u.id===id&&u.status==='Active'&&notificationAllowed(u,type)))
+      const records = ids.map((userId) => ({
         id: uid('n'),
         userId,
         type,
@@ -268,29 +321,15 @@ export function DataProvider({ children }) {
     [broadcast]
   )
 
-  const markNotificationRead = useCallback(
-    async (notif) => {
-      if (!currentUser) return
-      const readBy = Array.from(new Set([...(notif.readBy || []), currentUser.id]))
-      const updated = { ...notif, readBy }
-      await idb.put('notifications', updated)
-      setData((d) => ({ ...d, notifications: d.notifications.map((n) => (n.id === notif.id ? updated : n)) }))
-      broadcast('notifications')
-    },
-    [currentUser, broadcast]
-  )
-
-  const markAllNotificationsRead = useCallback(async () => {
-    if (!currentUser) return
-    const updated = data.notifications.map((n) =>
-      (n.userId === '*' || n.userId === currentUser.id) && !(n.readBy || []).includes(currentUser.id)
-        ? { ...n, readBy: [...(n.readBy || []), currentUser.id] }
-        : n
-    )
-    await idb.bulkPut('notifications', updated)
-    setData((d) => ({ ...d, notifications: updated }))
-    broadcast('notifications')
-  }, [data.notifications, currentUser, broadcast])
+  const markNotificationRead = useCallback(async notif=>{
+    if(!currentUser)return
+    const updated=await idb.mutate('notifications',notif.id,latest=>{if(latest.userId!=='*'&&latest.userId!==currentUser.id)throw new Error('Notification unavailable.');return mergeReader(latest,currentUser.id)})
+    setData(d=>({...d,notifications:d.notifications.map(n=>n.id===updated.id?updated:n)}));broadcast('notifications')
+  },[currentUser,broadcast])
+  const markAllNotificationsRead = useCallback(async()=>{
+    if(!currentUser)return
+    for(const n of data.notifications.filter(n=>(n.userId==='*'||n.userId===currentUser.id)&&!(n.readBy||[]).includes(currentUser.id)))await markNotificationRead(n)
+  },[data.notifications,currentUser,markNotificationRead])
 
   const unreadCount = currentUser
     ? data.notifications.filter((n) => (n.userId === '*' || n.userId === currentUser.id) && !(n.readBy || []).includes(currentUser.id)).length
@@ -317,143 +356,172 @@ export function DataProvider({ children }) {
     [broadcast]
   )
 
-  // ---------------- automatic follow-up engine ----------------
-  // Overdue observations automatically receive reminders (coordinator + audit
-  // lead, at most once every 3 days) and open observations overdue by 14+ days
-  // are automatically escalated to level 1 (once). Every automatic action is
-  // written to the communication log, the observation history, the activity
-  // trail and sends notifications - exactly like a manual action would.
-  const autoRanRef = useRef(false)
-  useEffect(() => {
-    if (!ready || autoRanRef.current || !data.observations.length || !data.users.length) return
-    autoRanRef.current = true
-    ;(async () => {
-      const now = Date.now()
-      for (const o of data.observations) {
-        try {
-          if (o.status === 'Resolved') continue
-          const overdueDays = Math.floor((now - new Date(o.dueDate).getTime()) / 86400000)
-          if (overdueDays < 3) continue
-          let current = o
-          const audit = data.audits.find((a) => a.id === o.auditId)
-          const coord = data.users.find((u) => u.role === 'coordinator' && u.departmentId === o.departmentId && u.status === 'Active')
-          const lead = audit ? data.users.find((u) => u.id === audit.leadAuditorId && u.status === 'Active') : null
-          const lastAuto = o.lastAutoReminderAt ? new Date(o.lastAutoReminderAt).getTime() : 0
+  // ---------------- transactional communications ----------------
+  const commitCommunication=useCallback(async options=>{
+    const store=({Audit:'audits',Finding:'findings',Observation:'observations'})[options.contextType]
+    if(!store)throw Error('Unsupported communication context.')
+    let applied=false
+    const result=await idb.guardedMutation(store,options.contextId,['users','rolePermissions','audits','departments','findings','commsLogs','notifications','activity','emailOutbox'],(old,rows,write)=>{
+      if(options.mode!=='Automatic')liveCommandActor(rows,currentUser,[options.kind==='Escalation'?'observation.escalate':'reminders.send'])
+      const plan=prepareDispatch(old,rows,{...options,actorId:currentUser?.id,email:config.emailSimulation},options.now??Date.now())
+      if(!plan){if(!old)throw new Error('Record unavailable.');return old}
+      applied=true;write('commsLogs',plan.log);write('activity',plan.activity)
+      plan.notices.forEach(n=>write('notifications',n));plan.emails.forEach(e=>write('emailOutbox',e))
+      return plan.next
+    })
+    if(applied){
+      const names=[store,'commsLogs','notifications','activity','emailOutbox']
+      const updates=await Promise.all(names.map(name=>idb.getAll(name)))
+      setData(d=>({...d,...Object.fromEntries(names.map((name,i)=>[name,updates[i]]))}))
+      names.forEach(broadcast)
+    }
+    return result
+  },[broadcast,currentUser])
+  useEffect(()=>{
+    if(!ready||!currentUser)return
+    let running=false,cancelled=false
+    const run=async()=>{
+      if(running||cancelled)return;running=true
+      try{
+        const observations=await idb.getAll('observations'),now=Date.now()
+        for(const f of await idb.getAll('findings'))for(const kind of officialAutoEligibility(f,now)){if(cancelled)return;await commitCommunication({kind,contextType:'Finding',contextId:f.id,mode:'Automatic',now})}
+        for(const o of observations)for(const kind of autoEligibility(o,now)){
+          if(cancelled)return
+          await commitCommunication({kind,contextType:'Observation',contextId:o.id,mode:'Automatic',now})
+        }
+      }catch(e){if(currentUser.role==='admin'&&!cancelled)toast('Automatic follow-up failed; will retry. '+e.message,'error')}
+      finally{running=false}
+    }
+    run();const timer=setInterval(run,60000)
+    const visible=()=>{if(document.visibilityState==='visible')run()}
+    document.addEventListener('visibilitychange',visible)
+    return()=>{cancelled=true;clearInterval(timer);document.removeEventListener('visibilitychange',visible)}
+  },[ready,currentUser?.id,commitCommunication,toast])
 
-          // automatic reminder (3-day cooling period)
-          if (now - lastAuto > 3 * 86400000) {
-            const targets = [coord, lead].filter(Boolean).map((u) => ({ userId: u.id, name: u.name, role: u.role, email: u.email }))
-            if (targets.length) {
-              const remark = `Automatic reminder: response overdue by ${overdueDays} days (due ${fmtDate(o.dueDate)}).`
-              await dispatchComms(
-                { save, notify, sendEmail, currentUser: null },
-                {
-                  kind: 'Reminder', mode: 'Automatic', contextType: 'Observation', contextId: o.id,
-                  auditId: o.auditId, title: o.title, recipients: targets, remark,
-                  link: audit ? `#/audit/${o.auditId}` : '#/compliance',
-                  notifyTitle: `Automatic reminder: ${o.title}`,
-                  notifyBody: `${audit ? audit.code + ' · ' : ''}Response overdue by ${overdueDays} days — sent automatically by the system.`,
-                  fromOverride: { userId: 'system', name: 'System', role: 'system' },
-                  email: false
-                }
-              )
-              const upd = {
-                ...current,
-                remindersSent: (current.remindersSent || 0) + 1,
-                lastAutoReminderAt: todayISO(),
-                history: [...(current.history || []), { date: todayISO(), event: `Automatic reminder sent by the system to ${targets.map((t) => t.name).join(', ')} — response overdue by ${overdueDays} days` }]
-              }
-              current = upd
-              await save('observations', upd, { logAction: 'Automatic reminder sent', logDetail: `${o.title} — overdue by ${overdueDays} days`, logRemarks: remark })
-            }
-          }
-
-          // automatic escalation (once, level 1, 14+ days overdue, never escalated)
-          if (overdueDays >= 14 && !o.escalationLevel && !o.autoEscalatedAt) {
-            const escTargets = [coord, ...data.users.filter((u) => ['cao', 'director'].includes(u.role) && u.status === 'Active')]
-              .filter(Boolean)
-              .map((u) => ({ userId: u.id, name: u.name, role: u.role, email: u.email }))
-            const remark = `Automatic escalation: open observation overdue by ${overdueDays} days without a compliance response (due ${fmtDate(o.dueDate)}).`
-            if (escTargets.length) {
-              await dispatchComms(
-                { save, notify, sendEmail, currentUser: null },
-                {
-                  kind: 'Escalation', mode: 'Automatic', contextType: 'Observation', contextId: o.id,
-                  auditId: o.auditId, title: o.title, recipients: escTargets, remark,
-                  level: 1, escalatedTo: 'Department Director',
-                  link: audit ? `#/audit/${o.auditId}` : '#/compliance',
-                  notifyTitle: `Automatic escalation: ${o.title}`,
-                  notifyBody: `${audit ? audit.code + ' · ' : ''}Overdue by ${overdueDays} days — escalated to Level 1 (Department Director) automatically.`,
-                  fromOverride: { userId: 'system', name: 'System', role: 'system' },
-                  email: false
-                }
-              )
-              const upd = {
-                ...current,
-                status: 'Escalated',
-                escalationLevel: 1,
-                escalatedTo: 'Department Director',
-                escalatedAt: todayISO(),
-                escalationRemarks: remark,
-                autoEscalatedAt: todayISO(),
-                history: [...(current.history || []), { date: todayISO(), event: `Automatically escalated to Level 1 (Department Director) — overdue by ${overdueDays} days` }]
-              }
-              await save('observations', upd, { logAction: 'Automatic escalation', logDetail: `${o.title} → Level 1`, logRemarks: remark })
-            }
-          }
-        } catch (e) { /* keep the engine resilient */ }
+  // Broadcasts and their notifications are committed atomically. A deterministic
+  // notification ID plus the scheduled status prevents duplicate delivery across tabs.
+  const noticeMutation=useCallback(async(id,operation,input)=>{
+    const result=await idb.guardedMutation('notices',id,['users','notifications','activity','rolePermissions','departments','audits'],(old,rows,write)=>{
+      const actor=rows.users.find(u=>u.id===currentUser?.id&&u.status==='Active')
+      const now=Date.now(), timestamp=new Date(now).toISOString()
+      let next=old, plan=null, action=''
+      if(operation==='create'){
+        if(old||!actor)throw new Error('Notice cannot be created.')
+        next=prepareNotice(rows,actor.id,input,id,now)
+        if(!next.scheduledAt){plan=deliverNotice(next,rows,now);next=plan.notice}
+        action=next.status==='Sent'?'Broadcast notice':'Scheduled notice'
+      }else if(operation==='deliver'){
+        if(!actor||!old)return old
+        plan=deliverNotice(old,rows,now)
+        if(!plan)return old
+        next=plan.notice;action=next.status==='Sent'?'Broadcast scheduled notice':'Cancelled scheduled notice'
+      }else if(operation==='cancel'){
+        next=cancelNotice(old,actor,now,rows,input?.revision);action='Cancelled notice'
+      }else if(operation==='edit'){
+        next=editNotice(old,rows,actor,input,now);action='Revised scheduled notice'
+      }else if(operation==='acknowledge'){
+        next=acknowledgeNotice(old,actor,now);action='Acknowledged official notice'
+      }else if(operation==='read'){
+        if(!actor||!old||!noticeVisible(actor,old)||old.status!=='Sent'||!old.recipientIds.includes(actor.id))return old
+        next={...old,readBy:[...new Set([...(old.readBy||[]),actor.id])]}
+        const n=rows.notifications.find(n=>n.id===id+':notice:'+actor.id)
+        if(n)write('notifications',{...n,readBy:[...new Set([...(n.readBy||[]),actor.id])]})
       }
-    })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, data.observations, data.users, data.audits])
+      if(plan)plan.notifications.forEach(n=>write('notifications',n))
+      if(action)write('activity',{id:uid('act'),userId:operation==='deliver'?next.senderId:actor?.id,userName:operation==='deliver'?next.senderName:actor?.name,action,entityType:'notices',entityId:id,details:next.title+' ('+next.recipientIds.length+' recipients)',remarks:'',timestamp,location:'Local browser',ip:''})
+      return next
+    })
+    const names=['notices','notifications','activity']
+    const updates=await Promise.all(names.map(n=>idb.getAll(n)))
+    setData(d=>({...d,...Object.fromEntries(names.map((n,i)=>[n,updates[i]]))}))
+    names.forEach(broadcast)
+    return result
+  },[currentUser?.id,broadcast])
+  useEffect(()=>{
+    if(!ready||!currentUser)return
+    let running=false,stopped=false
+    const tick=async()=>{
+      if(running||stopped)return
+      running=true
+      try{
+        const notices=await idb.getAll('notices')
+        for(const n of notices){
+          if(stopped)break
+          if(n.status==='Scheduled'&&(!n.scheduledAt||Date.parse(n.scheduledAt)<=Date.now()))await noticeMutation(n.id,'deliver')
+        }
+      }catch(error){if(!stopped)console.error('Scheduled notices will retry',error)}
+      finally{running=false}
+    }
+    tick()
+    const timer=setInterval(tick,15000)
+    const resume=()=>{if(document.visibilityState==='visible')tick()}
+    document.addEventListener('visibilitychange',resume)
+    return()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',resume)}
+  },[ready,currentUser?.id,noticeMutation])
 
   // ---------------- workspace data reset ----------------
   const resetWorkspaceData = useCallback(async () => {
-    await idb.clearAll()
     const seed = buildAllSeedData()
-    for (const store of Object.keys(seed)) await idb.bulkPut(store, seed[store])
+    // Use the same verified atomic replacement path as backup restore.
+    const loaded = await idb.applyBackup({ mode: 'replace', rows: seed, seedRevision:SEED_VERSION, auditAction:'Restored starter workspace' }, currentUser?.id, config.defaultPassword)
     ls.set('seeded_version', SEED_VERSION)
-    const loaded = {}
-    await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-    setData((d) => ({ ...d, ...loaded }))
-    broadcast('__all__')
-  }, [broadcast])
+    ls.set('seed_integrity', SEED_VERSION)
+    setData(Object.fromEntries(DATA_STORES.map(store => [store, loaded[store]])))
+    setWorkspaceEmpty(false)
+    setLoadError(false)
+    broadcast('__replaced__')
+    invalidateSession('Demo workspace reset. Please sign in again.')
+  }, [currentUser?.id, broadcast, invalidateSession])
 
   const wipeAllData = useCallback(async () => {
-    await idb.clearAll()
+    if (!currentUser || currentUser.role !== 'admin') throw new Error('Only an administrator can clear the workspace.')
+    await idb.applyBackup({mode:'replace',rows:Object.fromEntries(STORES.map(name=>[name,[]]))},currentUser.id,config.defaultPassword)
     ls.remove('seeded_version')
+    ls.remove('seed_integrity')
     setData(emptyData)
-    broadcast('__all__')
-  }, [broadcast])
+    setWorkspaceEmpty(true)
+    setLoadError(false)
+    broadcast('__replaced__')
+    invalidateSession('Workspace cleared. Initialize demo content or restore a backup.')
+  }, [currentUser, broadcast, invalidateSession])
 
-  const importData = useCallback(
-    async (json) => {
-      const parsed = typeof json === 'string' ? JSON.parse(json) : json
-      for (const store of DATA_STORES) {
-        if (Array.isArray(parsed[store])) await idb.bulkPut(store, parsed[store])
-      }
-      const loaded = {}
-      await Promise.all(DATA_STORES.map(async (s) => { loaded[s] = await idb.getAll(s) }))
-      setData((d) => ({ ...d, ...loaded }))
-      broadcast('__all__')
-    },
-    [broadcast]
-  )
+  const importData = useCallback(async (json) => {
+    const plan = parseWorkspaceBackup(json, STORES)
+    const loaded = await idb.applyBackup({...plan,auditAction:plan.mode==='replace'?'Restored workspace backup':'Imported legacy workspace metadata'}, currentUser?.id, config.defaultPassword)
+    setData(Object.fromEntries(DATA_STORES.map(store => [store,loaded[store]])))
+    setWorkspaceEmpty(STORES.every(store => loaded[store].length===0))
+    setLoadError(false)
+    if (plan.mode === 'replace') {
+      invalidateSession('Workspace restored. Please sign in with the configured demo password.')
+      broadcast('__replaced__')
+    } else broadcast('__all__')
+    return plan.mode
+  }, [currentUser?.id, broadcast, invalidateSession])
 
-  const exportData = useCallback(() => {
-    const dump = {}
-    DATA_STORES.forEach((s) => (dump[s] = data[s]))
-    dump.__exportedAt = new Date().toISOString()
-    dump.__app = config.appName
-    return JSON.stringify(dump, null, 2)
-  }, [data])
+  const exportData = useCallback(async () => {
+    const snapshot=await idb.snapshot()
+    const actor=snapshot.users.find(u=>u.id===currentUser?.id)
+    if(actor?.role!=='admin'||actor.status!=='Active'||!canAction(actor,'settings.manage',snapshot.rolePermissions))throw Error('Only an active technical administrator can export a complete workspace backup.')
+    const backup = await buildWorkspaceBackup(snapshot, config.appName)
+    await logActivity('Prepared workspace backup','System','backup','Complete local workspace backup prepared; download requested')
+    return JSON.stringify(backup, null, 2)
+  }, [currentUser?.id,logActivity])
 
+  const readFile=useCallback(async fileId=>{
+    return idb.readAuthorizedFile(fileId,snapshot=>{
+      const actor=resolveActor(snapshot.users.find(u=>u.id===currentUser?.id))
+      return !!actor&&actor.status==='Active'&&actor.appointment?.id===currentUser?.appointment?.id&&fileVisible(fileId,visibleWorkspace(snapshot,actor),actor)
+    })
+  },[currentUser?.id,currentUser?.appointment?.id])
+  const readCommitteeMeeting=useCallback(async id=>{const snapshot=await idb.snapshot(),actor=resolveActor(snapshot.users.find(u=>u.id===currentUser?.id));if(!actor||actor.status!=='Active'||actor.appointment?.id!==currentUser?.appointment?.id)throw Error('Current appointment changed.');const m=snapshot.committeeMeetings.find(x=>x.id===id),c=snapshot.committees.find(x=>x.id===m?.committeeId);if(actor.role!=='admin'&&!currentCommitteeMember(c,actor,snapshot))throw Error('Named committee appointment required.');const projected=committeeProjection(snapshot,actor).committeeMeetings.find(x=>x.id===id);if(!projected)throw Error('Meeting unavailable.');return projected},[currentUser?.id,currentUser?.appointment?.id])
+  const visible=visibleWorkspace(data,currentUser)
+  const contactIds=new Set(visible.users.map(u=>u.id))
   const value = {
-    data, ready, currentUser, usersNamed,
-    save, remove, saveFile, logActivity, can, setRolePermissions,
+    readFile, readCommitteeMeeting, data: visible, ready, workspaceEmpty, loadError, currentUser, usersNamed:usersNamed.filter(u=>contactIds.has(u.id)),
+    save, updateRecord, guardedRecord, remove, saveFile, logActivity, can, setRolePermissions, selectAppointment,
     notify, markNotificationRead, markAllNotificationsRead, unreadCount, unreadThreads,
-    sendEmail, toast, toasts,
-    resetWorkspaceData, wipeAllData, importData, exportData
+    sendEmail, commitCommunication, noticeMutation, toast, toasts,
+    resetWorkspaceData, wipeAllData, importData, exportData, importTransactionFeed
   }
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>

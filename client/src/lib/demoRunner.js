@@ -1,3 +1,4 @@
+import config from './config.js'
 // The player only talks to the DOM of the isolated demo iframe.
 const normalize = (v) => String(v || '').replace(/\s+/g,' ').trim().toLowerCase()
 const matches = (actual, expected) => normalize(actual).includes(normalize(expected))
@@ -61,7 +62,9 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
       if (el && (!needEnabled || enabled(el))) return el
       await wait(100); remaining -= 100
     }
-    throw new Error('Could not find ' + (spec.text || spec.label || spec.q) + ' in the current screen')
+    const root=doc(), candidate=root&&locate(root,spec)
+    const screen=normalize(root?.querySelector('.page-content')?.innerText).slice(-1000)
+    throw new Error((candidate&&!enabled(candidate)?'Control is disabled: ':'Could not find ') + (spec.text || spec.label || spec.q) + '. Screen: '+screen)
   }
   async function highlight(el) {
     clearHighlight()
@@ -93,8 +96,36 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
           await click({q:'.user-chip'})
           await click({q:'button.menu-item',text:'Sign out'})
         }
-        if (!current || !matches(current.textContent,step.value)) await click({q:'button.role-chip',text:step.value})
+        if (!current || !matches(current.textContent,step.value)) {
+          await click({q:'button.role-chip',text:step.value})
+          for(let n=0;n<150 && frame.contentWindow.location.hash!=='#/dashboard';n++){await checkpoint();await wait(100)}
+          if(frame.contentWindow.location.hash!=='#/dashboard')throw Error('Sign-in navigation did not finish')
+        }
         await acquire({q:'.user-chip',text:step.value})
+      } else if(step.kind==='account'){
+        const current=locate(doc(),{q:'.user-chip'})
+        if(current&&!matches(current.textContent,step.value.name)){await click({q:'.user-chip'});await click({q:'button.menu-item',text:'Sign out'})}
+        if(!current||!matches(current.textContent,step.value.name)){
+          const email=await acquire({q:'input[type=email]'},true);await highlight(email);setValue(email,step.value.email)
+          const password=await acquire({q:'input[type=password]'},true);await highlight(password);setValue(password,config.defaultPassword)
+          await click({q:'button[type=submit]',text:'Sign in'})
+          for(let n=0;n<150&&frame.contentWindow.location.hash!=='#/dashboard';n++){await checkpoint();await wait(100)}
+          if(frame.contentWindow.location.hash!=='#/dashboard')throw Error('Named demo account could not sign in')
+        }
+        await acquire({q:'.user-chip',text:step.value.name})
+      } else if (step.kind==='completeChecklist') {
+        for(let n=0;n<100;n++){
+          await checkpoint()
+          const el=locate(doc(),step.target)
+          if(!el)break
+          const item=el.closest('.check-item')?.textContent || 'verification item'
+          update({index:i+1,total:steps.length,message:'Complete after verification: '+item.slice(0,150),flow:step.flow})
+          await highlight(el);setValue(el,'Completed')
+          for(let k=0;k<100 && el.isConnected && !el.classList.contains('done');k++){await checkpoint();await wait(100)}
+          if(el.isConnected&&!el.classList.contains('done'))throw Error('Checklist status was not saved')
+          await delay(500)
+        }
+        if(locate(doc(),step.target))throw Error('Some verification items are incomplete')
       } else if (step.kind==='click') {
         await click(step.target)
       } else {
@@ -127,7 +158,7 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
           if((await acquire(step.target,true)).checked!==original) throw new Error('Permission was not restored')
         } else if (step.kind==='file') {
           const w=el.ownerDocument.defaultView, transfer=new w.DataTransfer()
-          transfer.items.add(new w.File(['Synthetic audit walkthrough sample. No real records.'],step.value,{type:'text/plain'}))
+          transfer.items.add(new w.File([step.content || 'Synthetic audit walkthrough sample. No real records.'],step.value,{type:step.mime || 'text/plain'}))
           el.files=transfer.files
           el.dispatchEvent(new w.Event('change',{bubbles:true}))
         } else if (step.kind!=='observe') throw new Error('Unknown demo action: '+step.kind)

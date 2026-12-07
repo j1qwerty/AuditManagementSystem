@@ -1,3 +1,7 @@
+import {independentComplianceCases} from '../lib/complianceCases.js'
+import OfficialMetrics from '../components/OfficialMetrics.jsx'
+import { verifiedComplianceHistory } from '../lib/tenderRules.js'
+import { requireAction } from '../lib/planningRules.js'
 // Analytics & Risk - trends, department risk, benchmarking and the flagged
 // transaction review queue. Charts show details on hover and navigate on click.
 import { useMemo, useState } from 'react'
@@ -12,7 +16,7 @@ import { computeDepartmentRisk, detectAnomalies, projectCompliance } from '../li
 const REVIEW_THRESHOLD = 20
 
 export default function Analytics() {
-  const { data, save, notify, currentUser, can, toast, logActivity } = useData()
+  const { data, save, guardedRecord, notify, currentUser, can, toast, logActivity } = useData()
   const [tab, setTab] = useTabMemory('overview')
   const [viewTxn, setViewTxn] = useState(null)
   const [reviewAction, setReviewAction] = useState(null) // {flag, action}
@@ -21,12 +25,12 @@ export default function Analytics() {
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
 
   const flags = useMemo(() => detectAnomalies(data.transactions).filter((f) => f.score >= REVIEW_THRESHOLD), [data.transactions])
-  const pendingFlags = flags.filter((f) => (f.txn.anomalyReview || {}).status === 'Pending review')
+  const pendingFlags = flags.filter((f) => (f.txn.anomalyReview?.status || 'Pending review') === 'Pending review')
 
   const monthlyFindings = useMemo(() => {
     const months = []
     for (let i = 5; i >= 0; i--) {
-      const d = new Date(); d.setMonth(d.getMonth() - i)
+      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i)
       const key = d.toISOString().slice(0, 7)
       months.push({
         label: d.toLocaleString('en', { month: 'short' }),
@@ -37,29 +41,20 @@ export default function Analytics() {
     return months
   }, [data.findings])
 
-  const complianceMonthly = useMemo(() => {
-    const months = []
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(); d.setMonth(d.getMonth() - i)
-      const key = d.toISOString().slice(0, 7)
-      const raised = data.observations.filter((o) => (o.history[0] || {}).date && o.history[0].date.slice(0, 7) === key).length
-      const resolved = data.observations.filter((o) => o.resolvedAt && o.resolvedAt.slice(0, 7) === key).length
-      months.push({ label: d.toLocaleString('en', { month: 'short' }), value: resolved, raised, rows: [['Resolved', resolved], ['Raised', raised]] })
-    }
-    return months
-  }, [data.observations])
-
-  const complianceProjection = useMemo(() => {
-    const rates = complianceMonthly.map((m) => (m.raised + m.value > 0 ? Math.round((m.value / (m.raised + m.value)) * 100) : 0))
-    const { projected } = projectCompliance(rates, 3)
-    return [...rates.map((v, i) => ({ label: complianceMonthly[i].label, value: v, rows: [['Compliance', `${v}%`]] })),
-            ...projected.map((v, i) => ({ label: `+${i + 1}m`, value: Math.round(v), rows: [['Projected', `${Math.round(v)}%`]] }))]
-  }, [complianceMonthly])
+  const complianceMonthly=useMemo(()=>verifiedComplianceHistory(independentComplianceCases(data.observations,data.findings)),[data.observations,data.findings])
+  const complianceProjection=useMemo(()=>{
+    const history=complianceMonthly.filter(m=>m.value!==null)
+    const rates=history.map(m=>m.value)
+    const observed=history.map(m=>({label:m.label,value:m.value,rows:[['Verified compliant',m.verified],['Raised to date',m.total],['Rate',m.value+'%']]}))
+    if(rates.length<2)return observed
+    const {projected}=projectCompliance(rates,3)
+    return [...observed,...projected.map((v,i)=>({label:'+'+(i+1)+'m',value:Math.round(v),rows:[['Illustrative projection',Math.round(v)+'%']]}))]
+  },[complianceMonthly])
 
   const deptRisk = useMemo(
     () =>
       data.departments
-        .map((d) => ({ d, ...computeDepartmentRisk(d, { findings: data.findings, observations: data.observations, audits: data.audits }) }))
+        .map((d) => ({ d, ...computeDepartmentRisk(d, { findings: data.findings, observations: independentComplianceCases(data.observations,data.findings), audits: data.audits }) }))
         .sort((a, b) => b.score - a.score),
     [data]
   )
@@ -68,7 +63,7 @@ export default function Analytics() {
     const colors = { Financial: '#8b53ac', Performance: '#0f9d6e', Compliance: '#d97706', IT: '#0488fb', Forensic: '#ff3381' }
     return ['Financial', 'Performance', 'Compliance', 'IT', 'Forensic'].map((t) => ({
       label: t, value: data.audits.filter((a) => a.type === t).length, color: colors[t],
-      rows: [['Audits', data.audits.filter((a) => a.type === t).length], ['Open findings', data.findings.filter((f) => { const a = data.audits.find((x) => x.id === f.auditId); return a && a.type === t && !['Resolved', 'Closed'].includes(f.status) }).length]]
+      rows: [['Audits', data.audits.filter((a) => a.type === t).length], ['Open findings', data.findings.filter((f) => { const a = data.audits.find((x) => x.id === f.auditId); return a && a.type === t && !['Resolved', 'Closed','Disposed'].includes(f.status) }).length]]
     }))
   }, [data])
 
@@ -93,7 +88,7 @@ export default function Analytics() {
   }, [data.audits])
 
   const vendorFlags = useMemo(() => {
-    const byVendor = {}
+    const byVendor = Object.create(null)
     flags.forEach((f) => {
       byVendor[f.txn.vendor] = (byVendor[f.txn.vendor] || 0) + f.txn.amount
     })
@@ -106,11 +101,8 @@ export default function Analytics() {
   const reviewFlag = async () => {
     const { flag, action } = reviewAction
     const status = action === 'accept' ? 'Accepted' : 'Rejected - false positive'
-    const txn = {
-      ...flag.txn,
-      anomalyReview: { status, by: currentUser.name, date: new Date().toISOString(), note: remarks }
-    }
-    await save('transactions', txn, { logAction: `Flagged payment ${action === 'accept' ? 'accepted' : 'rejected'}`, logDetail: `${txn.refNo} — ${txn.vendor}`, logRemarks: remarks })
+    let txn
+    try{txn=await guardedRecord('transactions',flag.txn.id,['users','rolePermissions'],(old,rows)=>{const actor=requireAction(rows,currentUser.id,'anomaly.review');if(!old||(old.anomalyReview?.status||'Pending review')!=='Pending review')throw new Error('Transaction is no longer pending review.');if(!remarks.trim())throw new Error('Enter review remarks.');return {...old,anomalyReview:{status,by:actor.name,userId:actor.id,date:new Date().toISOString(),note:remarks.trim()}}},{ logAction: `Flagged payment ${action === 'accept' ? 'accepted' : 'rejected'}`, logDetail: `${flag.txn.refNo} — ${flag.txn.vendor}`, logRemarks: remarks })}catch(e){toast(e.message,'error');return}
     await notify(data.users.filter((u) => u.role === 'cao' && u.id !== currentUser.id).map((u) => u.id), 'Integration',
       `Flagged payment ${status}`, `${txn.refNo} · ${txn.vendor} — reviewed by ${currentUser.name}${remarks ? ` — ${remarks}` : ''}`, '#/analytics?tab=flagged', remarks)
     setReviewAction(null); setRemarks(''); setViewTxn(null)
@@ -119,6 +111,7 @@ export default function Analytics() {
 
   const tabs = [
     { key: 'overview', label: 'Overview' },
+    { key: 'official', label: 'Official audit metrics' },
     { key: 'risk', label: 'Risk Matrix' },
     { key: 'flagged', label: 'Flagged Payments', count: pendingFlags.length }
   ]
@@ -129,10 +122,10 @@ export default function Analytics() {
   return (
     <div>
       <PageHead
-        title="Analytics & Risk"
-        // sub="Portfolio analytics, department risk scoring and payment anomaly screening"
+        title="Analytics"
+        sub="Audit coverage, finding trends, department risk and payment review"
         actions={<>
-          {can('risk.recalculate') && <button className="btn btn-secondary" onClick={async () => { await logActivity('Recalculated risk scores', 'System', 'risk', 'Risk scores recomputed from the analytics module'); toast('Risk scores recalculated') }}>↻ Recalculate Risk</button>}
+          {can('risk.recalculate') && <button className="btn btn-secondary" onClick={async () => { await logActivity('Reviewed advisory risk indicators', 'System', 'risk', 'Illustrative indicators only; no approved risk version was changed'); toast('Advisory risk indicators refreshed') }}>↻ Refresh advisory risk</button>}
           <PrintButton label="Print" title="Print this view (or save as PDF)" />
         </>}
       />
@@ -140,11 +133,11 @@ export default function Analytics() {
 
       {activeTab === 'overview' && (
         <div>
-          <div className="grid grid-4 mb-3">
-            <StatCard label="Audits This Cycle" value={data.audits.length} strip="#8b53ac" foot={`${data.audits.filter((a) => ['Completed', 'Closed'].includes(a.status)).length} completed`} onClick={() => navigate('/audits')} />
-            <StatCard label="Findings Raised" value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
-            <StatCard label="Flagged Payments" value={pendingFlags.length} strip="#d97706" foot="awaiting review" onClick={() => setTab('flagged')} />
-            <StatCard label="High-Risk Departments" value={deptRisk.filter((r) => r.score >= 55).length} strip="#cc004e" foot="score ≥ 55" onClick={() => setTab('risk')} />
+          <div className="grid grid-4 mb-3 dashboard-kpis">
+            <StatCard label="Audits This Cycle" icon={{glyph:"☰",color:"#70428a"}} value={data.audits.length} strip="#8b53ac" foot={`${data.audits.filter((a) => ['Completed', 'Closed'].includes(a.status)).length} completed`} onClick={() => navigate('/audits')} />
+            <StatCard label="Findings Raised" icon={{glyph:"!",color:"#cc004e"}} value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
+            <StatCard label="Flagged Payments" icon={{glyph:"⚠",color:"#b45f06"}} value={pendingFlags.length} strip="#d97706" foot="awaiting review" onClick={() => setTab('flagged')} />
+            <StatCard label="High-Risk Departments" icon={{glyph:"▲",color:"#cc004e"}} value={deptRisk.filter((r) => r.score >= 55).length} strip="#cc004e" foot="score ≥ 55" onClick={() => setTab('risk')} />
           </div>
           <div className="grid grid-3">
             <div className="card">
@@ -180,7 +173,7 @@ export default function Analytics() {
               </div>
             </div>
             <div className="card">
-              <div className="card-head"><h3>Compliance Rate & Projection <InfoTip text="Resolved vs raised observations per month. The dashed segment is a 3-month linear projection." /></h3></div>
+              <div className="card-head"><h3>Verified Compliance & Projection <InfoTip text="Cumulative verified compliant independent cases divided by independent cases raised through each month. Official para metrics are separate. Projection is a simple heuristic, not an audit assurance or prediction guarantee." /></h3></div>
               <div className="card-pad">
                 <LineChart data={complianceProjection} valueLabel="%" height={190} />
               </div>
@@ -192,12 +185,12 @@ export default function Analytics() {
               </div>
             </div>
             <div className="card">
-              <div className="card-head"><h3>Department Benchmarking</h3><span className="hint">compliance rate vs open findings</span></div>
+              <div className="card-head"><h3>Department Benchmarking</h3><span className="hint">department risk score with supporting counts</span></div>
               <div className="card-pad">
                 <HBarChart
                   data={deptRisk.slice(0, 8).map((r) => ({
                     label: r.d.code, value: r.score, color: '#0488fb',
-                    rows: [['Risk score', r.score], ['Open findings', data.findings.filter((f) => f.departmentId === r.d.id && !['Resolved', 'Closed'].includes(f.status)).length], ['Resolved obs.', data.observations.filter((o) => o.departmentId === r.d.id && o.status === 'Resolved').length]]
+                    rows: [['Risk score', r.score], ['Open findings', data.findings.filter((f) => f.departmentId === r.d.id && !['Resolved', 'Closed','Disposed'].includes(f.status)).length], ['Resolved obs.', independentComplianceCases(data.observations,data.findings).filter((o) => o.departmentId === r.d.id && o.status === 'Resolved').length]]
                   }))}
                   formatValue={(v) => v}
                   onItemClick={(d) => navigate(`/department/${(deptRisk.find((r) => r.d.code === d.label) || {}).d.id}`)}
@@ -207,6 +200,8 @@ export default function Analytics() {
           </div>
         </div>
       )}
+
+      {activeTab === 'official' && <OfficialMetrics />}
 
       {activeTab === 'risk' && (
         <div className="flex-col" style={{ gap: 16 }}>
@@ -246,7 +241,7 @@ export default function Analytics() {
             </div>
           </div>
           <DataTable
-            rows={flags.filter((f) => (f.txn.anomalyReview || {}).status === 'Pending review')}
+            rows={flags.filter((f) => (f.txn.anomalyReview?.status || 'Pending review') === 'Pending review')}
             columns={[
               { key: 'refNo', label: 'Reference', sortable: true, render: (f) => <span className="mono">{f.txn.refNo}</span> },
               { key: 'vendor', label: 'Vendor', sortable: true, render: (f) => f.txn.vendor },
@@ -273,8 +268,8 @@ export default function Analytics() {
           <div className="card mt-3">
             <div className="card-head"><h3>Review History</h3><span className="hint">recently reviewed flags</span></div>
             <div className="card-pad">
-              {flags.filter((f) => (f.txn.anomalyReview || {}).status !== 'Pending review').length === 0 && <div className="muted small">Nothing reviewed yet.</div>}
-              {flags.filter((f) => (f.txn.anomalyReview || {}).status !== 'Pending review').slice(0, 6).map((f, i) => (
+              {flags.filter((f) => (f.txn.anomalyReview?.status || 'Pending review') !== 'Pending review').length === 0 && <div className="muted small">Nothing reviewed yet.</div>}
+              {flags.filter((f) => (f.txn.anomalyReview?.status || 'Pending review') !== 'Pending review').slice(0, 6).map((f, i) => (
                 <div key={i} className="flex-between" style={{ padding: '8px 0', borderBottom: '1px dashed var(--border)' }}>
                   <div>
                     <span className="bold small">{f.txn.refNo}</span> <span className="muted small">· {f.txn.vendor} · {fmtINR(f.txn.amount)}</span>
@@ -307,7 +302,7 @@ export default function Analytics() {
                 {viewTxn.reasons.map((r, i) => <li key={i} className="small">{r}</li>)}
               </ul>
             </div>
-            {(viewTxn.txn.anomalyReview || {}).status !== 'Pending review' ? (
+            {(viewTxn.txn.anomalyReview?.status || 'Pending review') !== 'Pending review' ? (
               <div className="tl-body mt-2" style={{ background: 'var(--success-soft)' }}>
                 <span className="bold">Reviewed: </span>{viewTxn.txn.anomalyReview.status} by {viewTxn.txn.anomalyReview.by}
                 {viewTxn.txn.anomalyReview.note && <div className="small mt-1">“{viewTxn.txn.anomalyReview.note}”</div>}

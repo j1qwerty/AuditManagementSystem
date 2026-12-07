@@ -1,15 +1,19 @@
+import {validateMembers} from '../lib/planningRules.js'
+import {assertSameRevision} from '../lib/commandRules.js'
+import {resolveActor} from '../lib/appointmentRules.js'
 // Teams - create, edit, deactivate and delete audit teams with member
 // management via the people picker.
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
-import { Badge, DataTable, PageHead, Modal, ConfirmDialog, StatCard, UserPicker, Avatar, AvatarStack } from '../components/ui'
+import { Badge, DataTable, PageHead, Modal, ConfirmDialog, StatCard, UserPicker, Avatar, AvatarStack, KV } from '../components/ui'
 import { uid, fmtDate } from '../lib/utils'
 
 const SPECIALISATIONS = ['Financial', 'Performance', 'Compliance', 'IT', 'Forensic', 'General']
 
 export default function Teams() {
-  const { data, save, remove, currentUser, notify, toast, can } = useData()
+  const { data, guardedRecord, currentUser, toast, can } = useData()
   const [editing, setEditing] = useState(null)   // team or {new:true}
+  const [viewing, setViewing] = useState(null)   // team being viewed (read-only)
   const [confirmDel, setConfirmDel] = useState(null)
   const [statusF, setStatusF] = useState('all')
   const [leadF, setLeadF] = useState('all')
@@ -25,43 +29,39 @@ export default function Teams() {
     [data.teams, statusF, leadF]
   )
 
-  const saveTeam = async (form) => {
-    const exists = !!form.id
-    const rec = {
-      id: exists ? form.id : uid('team'),
-      name: form.name,
-      leadId: form.leadId,
-      leadName: userName(form.leadId),
-      memberIds: form.memberIds,
-      description: form.description,
-      specialisation: form.specialisation,
-      status: form.status,
-      createdAt: exists ? (data.teams.find((t) => t.id === form.id) || {}).createdAt || new Date().toISOString() : new Date().toISOString()
-    }
-    await save('teams', rec, { logAction: exists ? 'Updated team' : 'Created team', logDetail: `${rec.name} (${memberCount(rec)} members)` })
-    if (!exists) {
-      await notify([form.leadId, ...form.memberIds], 'Assignment', `You were added to team "${rec.name}"`, rec.description || '', '#/teams')
-    }
-    setEditing(null)
-    toast(exists ? 'Team updated' : 'Team created')
+  const statewide=actor=>{if(actor.appointmentMode==='Reviewed'&&actor.appointment?.scopeKind!=='state')throw Error('Reusable team templates require statewide authority.')}
+  const saveTeam=async form=>{
+    const id=form.id||uid('team')
+    try{await guardedRecord('teams',id,[],(old,rows,write,actor)=>{
+      statewide(actor)
+      if(form.id)assertSameRevision(old,editing,['revision','name','leadId','memberIds','status'])
+      else if(old)throw Error('Team ID already exists.')
+      const {lead,members}=validateMembers(rows.users.map(u=>resolveActor(u)),form.leadId,form.memberIds,true)
+      if(!form.name.trim()||!['Active','Inactive'].includes(form.status))throw Error('Enter a name and valid status.')
+      return {...old,id,name:form.name.trim(),leadId:lead.id,leadName:lead.name,memberIds:members.map(u=>u.id),description:form.description,specialisation:form.specialisation,status:form.status,createdAt:old?.createdAt||new Date().toISOString(),revision:(old?.revision||0)+1}
+    },{actions:['team.manage'],logAction:form.id?'Updated team':'Created team',logDetail:form.name,notifications:(next,old)=>[{userIds:[next.leadId,...next.memberIds].filter(id=>!old||![old.leadId,...old.memberIds].includes(id)),type:'Assignment',title:'Added to team '+next.name,body:next.description,link:'#/teams'}]})
+    setEditing(null);toast(form.id?'Team updated':'Team created')}catch(e){toast(e.message,'error')}
   }
-
-  const toggleStatus = async (t) => {
-    const status = t.status === 'Active' ? 'Inactive' : 'Active'
-    await save('teams', { ...t, status }, { logAction: `Team marked ${status}`, logDetail: t.name })
-    toast(`Team marked ${status}`)
+  const toggleStatus=async t=>{
+    const status=t.status==='Active'?'Inactive':'Active'
+    try{await guardedRecord('teams',t.id,[],(old,rows,write,actor)=>{
+      statewide(actor);assertSameRevision(old,t,['revision','status'])
+      if(status==='Active')validateMembers(rows.users.map(u=>resolveActor(u)),old.leadId,old.memberIds,true)
+      return {...old,status,revision:(old.revision||0)+1}
+    },{actions:['team.manage'],logAction:'Team marked '+status,logDetail:t.name});toast('Team marked '+status)}catch(e){toast(e.message,'error')}
   }
-
-  const deleteTeam = async () => {
-    await remove('teams', confirmDel.id, { logAction: 'Deleted team', logDetail: confirmDel.name })
-    setConfirmDel(null)
-    toast('Team deleted')
+  const deleteTeam=async()=>{
+    try{await guardedRecord('teams',confirmDel.id,['audits'],(old,rows,write,actor)=>{
+      statewide(actor);assertSameRevision(old,confirmDel,['revision','status','memberIds','leadId'])
+      if(rows.audits.some(a=>a.teamId===old.id||a.assignmentOrder?.teamId===old.id))throw Error('Team is referenced by an audit. Deactivate it instead.')
+      return null
+    },{actions:['team.manage'],logAction:'Deleted team',logDetail:confirmDel.name});setConfirmDel(null);toast('Team deleted')}catch(e){toast(e.message,'error')}
   }
 
   return (
     <div>
       <PageHead
-        title="Teams"
+        title="Audit Teams"
         sub={`${data.teams.length} audit teams · reusable units that can be assigned to audits from the planning calendar`}
         actions={can('team.manage') ? <button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Create Team</button> : null}
       />
@@ -101,6 +101,7 @@ export default function Teams() {
           {
             key: '__actions', label: '', render: (t) => (
               <div className="row-actions">
+                <button className="btn-icon" title="View team" onClick={() => setViewing(t)}>👁</button>
                 {can('team.manage') && <button className="btn-icon" title={t.status === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(t)}>{t.status === 'Active' ? '⏸' : '▶'}</button>}
                 {can('team.manage') && <button className="btn-icon" title="Edit team" onClick={() => setEditing(t)}>✎</button>}
                 {can('team.manage') && <button className="btn-icon danger" title="Delete team" onClick={() => setConfirmDel(t)}>🗑</button>}
@@ -114,10 +115,21 @@ export default function Teams() {
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }] },
           { value: leadF, onChange: setLeadF, options: [{ value: 'all', label: 'All leads' }, ...Array.from(new Set(data.teams.map((t) => t.leadId))).map((id) => ({ value: id, label: userName(id) }))] }
         ]}
+        rowClick={(t) => setViewing(t)}
         csvName="teams"
         emptyTitle="No teams yet"
         emptySub="Create a team to reuse member combinations across audits."
       />
+
+      {viewing && (
+        <TeamViewModal
+          team={viewing}
+          data={data}
+          canEdit={can('team.manage')}
+          onClose={() => setViewing(null)}
+          onEdit={() => { setEditing(viewing); setViewing(null) }}
+        />
+      )}
 
       {editing && (
         <TeamModal
@@ -218,6 +230,53 @@ function TeamModal({ team, data, onClose, onSave }) {
         title="Add team members"
         onDone={(ids) => set('memberIds', ids)}
       />
+    </Modal>
+  )
+}
+
+/* ------------------------------------------------------------------ view */
+// TeamViewModal - read-only view of a team; editing stays in TeamModal.
+function TeamViewModal({ team, data, canEdit, onClose, onEdit }) {
+  const userOf = (id) => data.users.find((u) => u.id === id)
+  const lead = userOf(team.leadId)
+  const members = (team.memberIds || []).map((id) => userOf(id)).filter(Boolean).filter((u) => u.id !== team.leadId)
+  const everyone = [lead, ...members].filter(Boolean)
+
+  return (
+    <Modal
+      open onClose={onClose}
+      title={team.name}
+      sub={`${team.specialisation || 'General'} team · ${everyone.length} member${everyone.length === 1 ? '' : 's'}`}
+      size="md"
+      footer={
+        <>
+          <button className="btn btn-secondary" onClick={onClose}>Close</button>
+          {canEdit && <button className="btn btn-primary" onClick={onEdit}>Edit team</button>}
+        </>
+      }
+    >
+      <KV rows={[
+        ['Status', <Badge kind={team.status}>{team.status}</Badge>],
+        ['Specialisation', team.specialisation || 'General'],
+        ['Team lead', lead ? `${lead.name}${lead.designation ? ' · ' + lead.designation : ''}` : (team.leadName || 'Not assigned')],
+        ['Members', everyone.length],
+        ['Created', team.createdAt ? fmtDate(team.createdAt) : '-']
+      ]} />
+      {team.description && <p className="muted small mt-2">{team.description}</p>}
+
+      <h4 className="mt-3" style={{ fontSize: 14 }}>Team members</h4>
+      <div className="picker-list">
+        {everyone.length === 0 && <p className="muted small">No members on this team.</p>}
+        {everyone.map((u, i) => (
+          <div key={u.id || i} className="picker-row" style={{ cursor: 'default' }}>
+            <Avatar name={u.name} color={u.avatarColor} />
+            <div style={{ minWidth: 0 }}>
+              <div className="pr-name ellipsis">{u.name}{u.id === team.leadId ? ' · Lead' : ''}</div>
+              <div className="pr-meta ellipsis">{[u.designation || u.role, u.deptName, u.status && u.status !== 'Active' ? u.status : null].filter(Boolean).join(' · ')}</div>
+            </div>
+          </div>
+        ))}
+      </div>
     </Modal>
   )
 }

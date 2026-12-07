@@ -7,6 +7,8 @@
 // - CommsHistory: compact timeline used inside detail modals.
 import { useEffect, useMemo, useState } from 'react'
 import { Modal, Badge, DataTable, Avatar, InfoTip } from './ui'
+import { recipientsFor } from '../lib/communicationRules'
+import { uid } from '../lib/utils'
 import { buildRecipientGroups, resolveRecipients } from '../lib/comms'
 import { ROLES } from '../lib/permissions'
 import { fmtDateTime, fmtRelative } from '../lib/utils'
@@ -35,10 +37,13 @@ export function CommsActionModal({
   const [remark, setRemark] = useState('')
   const [level, setLevel] = useState(initialLevel)
   const [selected, setSelected] = useState(initialGroups)
+  const [busy,setBusy]=useState(false)
+  const [failure,setFailure]=useState('')
+  const [operationId,setOperationId]=useState(()=>uid('cl'))
 
   useEffect(() => {
     if (open) {
-      setRemark('')
+      setRemark('');setFailure('');setOperationId(uid('cl'))
       setLevel(initialLevel)
       setSelected(isEsc ? levelDefaults[initialLevel] || initialGroups : initialGroups)
     }
@@ -49,10 +54,9 @@ export function CommsActionModal({
     () => buildRecipientGroups(currentUser, users, audit, coordinatorId),
     [currentUser, users, audit, coordinatorId]
   )
-  const recipients = useMemo(
-    () => resolveRecipients(groups, selected, users, currentUser ? currentUser.id : null),
-    [groups, selected, users, currentUser]
-  )
+  const parallelIds=altDeptValue?users.filter(u=>u.role==='coordinator'&&u.departmentId===altDeptValue&&u.status==='Active'&&u.id!==currentUser?.id).map(u=>u.id):[]
+  const recipients=recipientsFor([...resolveRecipients(groups,selected,users,currentUser?.id).map(r=>r.userId),...parallelIds],users,currentUser?.id)
+
 
   const toggle = (key) =>
     setSelected((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]))
@@ -62,14 +66,11 @@ export function CommsActionModal({
     setSelected(levelDefaults[lv] || [])
   }
 
-  const send = () => {
-    onSend({ recipients, remark: remark.trim(), level: Number(level), altDept: altDeptValue })
-    setRemark(''); setSelected([])
-  }
+  const send=async()=>{if(busy)return;setBusy(true);setFailure('');try{await onSend({recipients,remark:remark.trim(),level:Number(level),altDeptId:altDeptValue,operationId});setRemark('');setSelected([])}catch(e){setFailure(e.message||'Not sent. Retry using the same details.')}finally{setBusy(false)}}
 
   return (
     <Modal
-      open={open} onClose={onClose}
+      open={open} onClose={busy?()=>{}:onClose}
       title={isEsc ? 'Escalate — level, recipients & remarks' : 'Send Reminder — recipients & remarks'}
       sub={contextTitle || ''}
       size="md"
@@ -78,7 +79,7 @@ export function CommsActionModal({
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button
             className={isEsc ? 'btn btn-danger' : 'btn btn-primary'}
-            disabled={!remark.trim() || recipients.length === 0}
+            disabled={busy||!remark.trim() || recipients.length === 0||(!!altDeptValue&&!parallelIds.length)}
             onClick={send}
           >
             {isEsc ? `Escalate — notify ${recipients.length} ${recipients.length === 1 ? 'person' : 'people'}` : `Send to ${recipients.length} ${recipients.length === 1 ? 'recipient' : 'recipients'}`}
@@ -118,7 +119,7 @@ export function CommsActionModal({
             <label>Parallel notice to another department (optional)</label>
             <select className="select" value={altDeptValue} onChange={(e) => onAltDeptChange && onAltDeptChange(e.target.value)}>
               <option value="">Not applicable</option>
-              {altDeptOptions.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
+              {altDeptOptions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </div>
         )}
@@ -149,6 +150,8 @@ export function CommsActionModal({
           </div>
         </div>
 
+        {altDeptValue&&!parallelIds.length&&<p role="alert" className="small">No active coordinator for this department.</p>}
+        {failure&&<p role="alert" className="small">Not sent: {failure}. Your remarks are retained.</p>}
         {/* selected summary */}
         {recipients.length > 0 && (
           <div className="comms-selected">
@@ -219,7 +222,7 @@ export function CommsLogTable({ logs, users, audits, onRowClick, csvName, emptyS
             render: (l) => <span className="small nowrap" title={fmtDateTime(l.timestamp)}>{fmtRelative(l.timestamp)}</span>
           },
           {
-            key: 'kind', label: 'Type', sortable: true, width: 17,
+            key: 'kind', label: 'Type', sortable: true, width: 17, exportValue: l=>[l.kind,l.mode].filter(Boolean).join(' · '),
             render: (l) => (
               <span className="flex" style={{ gap: 5 }}>
                 {l.kind === 'Escalation' ? <Badge kind="Escalated">Escalation</Badge> : <span className="badge warning">Reminder</span>}
@@ -252,7 +255,7 @@ export function CommsLogTable({ logs, users, audits, onRowClick, csvName, emptyS
             )
           },
           {
-            key: 'recipients', label: 'To', sortable: true, sort: (l) => (l.recipients || []).length, width: 13,
+            key: 'recipients', label: 'To', sortable: true, sort: (l) => (l.recipients || []).length, exportValue: l=>(l.recipients||[]).map(r=>r.name).join(', '), width: 13,
             render: (l) => (
               <div className="flex" style={{ gap: 6 }}>
                 <AvatarStackMini people={l.recipients || []} users={users} />
