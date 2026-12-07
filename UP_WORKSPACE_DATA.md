@@ -13,6 +13,9 @@ The seed is local illustrative data, not an official register. Government instit
 - [UP government yearbook 2022, printed pp. 291–292](https://information.up.gov.in/admin/UploadDocument/OtherPress/compressed_18062025010328varshiki2.pdf): internal audit directorate history and audit/accounting cadres. Historical reference, not confirmation of current sanctioned posts or authority.
 - [UP district portal](https://uttarpradesh.s3waas.gov.in/): district geography.
 
+- [Minor Irrigation Department organization and responsibilities](https://testmiweb.uphq.in/Home/info3hi): chief, superintending, executive, assistant and junior engineer structure, including executive engineer drawing and disbursing duties.
+- [UP Minor Irrigation portal](https://www.miuponline.in/): official department name.
+
 ## Boundaries
 
 The 75-district geography and selected department office configurations are not a verified exhaustive office roster. The internal audit coordination locations are configured sample postings, not a claim that the Directorate operates a separate establishment in each district. Designation does not confer any official authority. Existing workflow permissions and appointment checks remain enforced. Local reserved-domain account addresses are deliberately not actual government addresses. Verify actual office and authority masters, budget, statutory orders and financial data with the department before deployment.

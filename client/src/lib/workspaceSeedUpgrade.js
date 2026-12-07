@@ -86,6 +86,6 @@ export function planWorkspaceSeedUpgrade(rows,password,now=Date.now()){
  const noticeData=buildWorkspaceNotices(finalRows,now)
  plan.notices.push(...noticeData.notices.filter(n=>!(rows.notices||[]).some(o=>o.id===n.id)))
  const addedNoticeIds=new Set(plan.notices.map(n=>n.id))
- plan.notifications.push(...noticeData.notifications.filter(n=>addedNoticeIds.has(n.entityId)||addedNoticeIds.has(n.noticeId)||[...addedNoticeIds].some(id=>n.id.startsWith(id+'-'))).filter(n=>!(rows.notifications||[]).some(o=>o.id===n.id)))
+ plan.notifications.push(...noticeData.notifications.filter(n=>addedNoticeIds.has(n.entityId)||addedNoticeIds.has(n.noticeId)||[...addedNoticeIds].some(id=>n.id.startsWith(id+':notice:'))).filter(n=>!(rows.notifications||[]).some(o=>o.id===n.id)))
  return plan
 }

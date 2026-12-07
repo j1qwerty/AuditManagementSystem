@@ -67,7 +67,7 @@ export function buildUPDemoDirectory(password='demo123',now=new Date().toISOStri
  const users=[]
  function add(id,designation,role,departmentId,district,officeName){
   const i=users.length,dept=departments.find(d=>d.id===departmentId),office=dept?.units.find(u=>u.district===district)
-  users.push({id:'u_up_demo_'+id,name:first[i%first.length]+' '+last[Math.floor(i/first.length)%last.length],email:id+'@demo.invalid',password,role,designation,departmentId,district,districtId:districtRecord(district)?.id||null,officeId:office?.id||null,officeName:office?.name||officeName,phone:'',status:'Active',avatarColor:ROLES[role].color,joined:now,lastLogin:null,demo:true})
+  users.push({id:'u_up_demo_'+id,name:first[i%first.length]+(i>=first.length*last.length?' Prakash':'')+' '+last[Math.floor(i/first.length)%last.length],email:id+'@demo.invalid',password,role,designation,departmentId,district,districtId:districtRecord(district)?.id||null,officeId:office?.id||null,officeName:office?.name||officeName,phone:'',status:'Active',avatarColor:ROLES[role].color,joined:now,lastLogin:null,demo:true})
  }
  for(const [i,d] of UP_DISTRICTS.entries()){
   const key=slug(d)

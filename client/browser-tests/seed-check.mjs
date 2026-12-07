@@ -50,9 +50,31 @@ try {
     })
     assert.deepEqual(actual, ['Preserved audit', 'original evidence bytes'])
   }
-  await first.reload()
-  await ready(first)
+  // Simulate a previously initialized starter workspace, before scenario
+  // initialization became automatic. Keep custom evidence and user changes.
+  await first.evaluate(async()=>{
+    const {idb,WORKSPACE_META}=await import('/src/lib/db.js')
+    const {DEMO_SCENARIO_STORES}=await import('/src/lib/demoScenarios.js')
+    const {default:config}=await import('/src/lib/config.js')
+    for(const store of DEMO_SCENARIO_STORES)for(const row of await idb.getAll(store))if(row.id.startsWith('synthetic-v03-'))await idb.delete(store,row.id)
+    for(const row of await idb.getAll('notices'))if(row.id.startsWith('seed-notice-'))await idb.delete('notices',row.id)
+    const edited=(await idb.getAll('users')).find(u=>u.id.startsWith('u_up_demo_'))
+    await idb.put('users',{...edited,name:'Local edited account',password:'local-edited-password'})
+    await new Promise((resolve,reject)=>{
+      const request=indexedDB.open(config.dbName)
+      request.onsuccess=()=>{const db=request.result,t=db.transaction(WORKSPACE_META,'readwrite');t.objectStore(WORKSPACE_META).put({id:'state',status:'initialized',seedRevision:'8'});t.oncomplete=()=>{db.close();resolve()};t.onabort=()=>{db.close();reject(t.error)}}
+      request.onerror=()=>reject(request.error)
+    })
+  })
+  await Promise.all([first.reload(),second.reload()])
+  await Promise.all([ready(first),ready(second)])
   await verifyEvidence(first)
+  const upgraded=await first.evaluate(async()=>{
+    const {idb}=await import('/src/lib/db.js')
+    const users=await idb.getAll('users')
+    return {scenarioCount:users.filter(u=>u.id.startsWith('synthetic-v03-')).length,notices:(await idb.getAll('notices')).length,editedPassword:users.find(u=>u.name==='Local edited account')?.password}
+  })
+  assert.deepEqual(upgraded,{scenarioCount:11,notices:3,editedPassword:'local-edited-password'})
   await second.reload()
   await ready(second)
   await verifyEvidence(second)
