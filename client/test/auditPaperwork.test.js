@@ -55,3 +55,15 @@ test('department ATR uses only the exact released office report and submitted re
  assert.throws(()=>officeAtrSource(audit,data,{...actor,id:'other'},'r'),/released report/)
  assert.throws(()=>officeAtrSource(audit,data,{...actor,departmentId:'other'},'r'),/released report/)
 })
+
+test('evidence index uses captured metadata and does not expose restricted records or GPS',()=>{
+ const data=fixture(),a=data.audits[0]
+ a.evidence=[{id:'e',name:'Voucher',pageReference:'12',classification:'Internal',paraIds:['f'],location:{latitude:1}},{id:'x',name:'RESTRICTED',classification:'Restricted'}]
+ a.closureSnapshot=captureAuditPaperwork(a,data,a.closedAt,r)
+ const s=paperworkSource(a,data)
+ assert.match(JSON.stringify(auditPaperworkBlocks('evidence-index',s)),/Voucher/)
+ assert.doesNotMatch(JSON.stringify(s),/RESTRICTED|latitude/)
+ const historical={...s};delete historical.evidenceIndex
+ assert.match(JSON.stringify(auditPaperworkBlocks('evidence-index',historical)),/not captured/)
+ assert.equal(publicAudit(a,{id:'unassigned',role:'senior',status:'Active'}).closureSnapshot.evidenceIndex.length,0)
+})

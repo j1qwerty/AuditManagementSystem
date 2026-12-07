@@ -11,7 +11,7 @@ import ParaClassification from '../components/ParaClassification.jsx'
 import {draftParaFields,assertParaEdit,managedPara} from '../lib/officialParaRules.js'
 import EvidenceShares,{SharedEvidence} from '../components/EvidenceShares.jsx'
 import {assertEvidenceAudience} from '../lib/evidenceShareRules.js'
-import {EVIDENCE_CLASSES,sha256Blob,manualLocation,provenanceFields,assertEvidenceChanges} from '../lib/evidenceProvenance.js'
+import {EVIDENCE_CLASSES,sha256Blob,manualLocation,provenanceFields,assertEvidenceChanges,evidenceParaIds,hasMatchingEvidenceBytes} from '../lib/evidenceProvenance.js'
 import {managedFieldwork,fieldLead,fieldMember,canPrepare,canEditTask,canReviewTask,taskMetadata,checklistDecision,workpaperFields,assertManagedPatch,qualityEvidenceException} from '../lib/fieldworkRules.js'
 import RecordRequests from '../components/RecordRequests.jsx'
 import AssignmentOrder from '../components/AssignmentOrder.jsx'
@@ -690,7 +690,7 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
       const batch=await makeBatch(blobs,location)
       const ev=withEvidenceAttachments({id:uid('ev'),name,description,location,uploadedBy:currentUser.name,uploadedAt:new Date().toISOString()},batch.map(b=>b.attachment))
       await mutate((latest,rows,actor)=>({evidence:[...(latest.evidence||[]),{...ev,...provenanceFields(provenance,latest,rows,null,actor)}]}),'Evidence uploaded: '+name,'Uploaded evidence',{body:'New evidence "'+name+'" added to '+audit.code},batch.length?(_a,_b,_r,write)=>writeBatch(batch,write):null)
-      setShowAdd(false);toast('Evidence added to the store');return true
+      setShowAdd(false);toast(hasMatchingEvidenceBytes(audit,batch)?'Evidence added. Matching file content already exists in this audit.':'Evidence added to the store');return true
     }catch(e){toast(e.message||'Upload failed. Retry.','error');return false}finally{setBusy(false)}
   }
   const appendFiles=async({blobs,location,description})=>{
@@ -703,7 +703,7 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
         const updated=appendEvidenceAttachments(old,batch.map(b=>b.attachment))
         return {evidence:latest.evidence.map(e=>e.id===addTo.id?updated:e)}
       },'Added attachments: '+addTo.name,'Added evidence attachments',{body:batch.length+' document(s) added to '+addTo.name,remarks:description||''},(_a,_b,_r,write)=>writeBatch(batch,write))
-      setAddTo(null);toast('Attachments added');return true
+      setAddTo(null);toast(hasMatchingEvidenceBytes(audit,batch)?'Attachments added. Matching file content already exists in this audit.':'Attachments added');return true
     }catch(e){toast(e.message,'error');return false}finally{setBusy(false)}
   }
   const replace=async()=>{
@@ -762,7 +762,7 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
             <div><div className="bold">{ev.name}</div><div className="muted tiny">{attachments.length} {attachments.length===1?'attachment':'attachments'} · {fmtBytes(ev.size||0)} · {ev.uploadedBy} · {fmtRelative(ev.uploadedAt)}</div></div>
             {editable&&<div className="flex wrap" style={{gap:6}}><button className="btn btn-secondary btn-sm" onClick={()=>setAddTo(ev)}>+ Add files</button>{!frozen&&<><button className="btn btn-secondary btn-sm" onClick={()=>setEditEv(ev)}>Edit evidence</button><button className="btn btn-danger btn-sm" onClick={()=>deleteEvidence(ev)}>Delete evidence</button></>}</div>}
           </div>
-          <EvidenceShares audit={audit} evidence={ev}/><div className="small muted mt-1">{ev.classification||'Internal (legacy)'} · {ev.documentReference||'No reference'}{ev.documentDate?' · '+ev.documentDate:''}</div><p className="small" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',color:'var(--text-2)'}}>{ev.description||'No description'}</p>
+          <EvidenceShares audit={audit} evidence={ev}/><div className="small muted mt-1">{ev.classification||'Internal (legacy)'} · {ev.documentReference||'No reference'}{ev.documentDate?' · '+ev.documentDate:''}{ev.pageReference?' · Pages / section: '+ev.pageReference:''}</div>{evidenceParaIds(ev).length>0&&<div className="small muted">Linked findings: {evidenceParaIds(ev).map(id=>data.findings.find(f=>f.id===id)?.title).filter(Boolean).join('; ')||'Recorded links'}</div><p className="small" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',color:'var(--text-2)'}}>{ev.description||'No description'}</p>
           {ev.location&&(!attachments.length||!attachments.some(att=>att.location?.capturedAt===ev.location.capturedAt))&&<EvidenceLocationMap location={ev.location} showDetails/>}
           {!attachments.length?<p className="muted small">No document attached.</p>:<div className="table-scroll evidence-files-table"><table className="table">
             <thead><tr><th>Document</th><th>Version / remark</th><th>Location</th><th>Actions</th></tr></thead>
@@ -808,8 +808,9 @@ function EvidenceTab({ audit, canEdit, mutate, currentUser, onPreview, toast, co
 
 function EvidenceProvenanceFields({value,onChange,audit,data}){
  const dept=data.departments.find(d=>d.id===audit.departmentId)
- const options=[['sourceOfficeId','Source office',(dept?.units||[]).map(u=>[u.id,u.name])],['requestId','Record request',(data.recordRequests||[]).filter(r=>r.auditId===audit.id).map(r=>[r.id,r.authority])],['checklistId','Checklist item',(audit.checklist||[]).map(c=>[c.id,c.item])],['workpaperId','Work paper',(audit.workpapers||[]).map(w=>[w.id,w.title])],['paraId','Finding / para',(data.findings||[]).filter(f=>f.auditId===audit.id).map(f=>[f.id,f.title])]]
- return <><div className="field"><label>Classification</label><select className="select" value={value.classification||'Internal'} onChange={e=>onChange('classification',e.target.value)}>{EVIDENCE_CLASSES.map(c=><option key={c}>{c}</option>)}</select></div>{options.map(([k,l,opts])=><div className="field" key={k}><label>{l}</label><select className="select" value={value[k]||''} onChange={e=>onChange(k,e.target.value)}><option value="">Not specified</option>{opts.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></div>)}<div className="field"><label>Document date</label><input className="input" type="date" value={value.documentDate||''} onChange={e=>onChange('documentDate',e.target.value)}/></div><div className="field"><label>Document reference</label><input className="input" value={value.documentReference||''} onChange={e=>onChange('documentReference',e.target.value)}/></div></>
+ const options=[['sourceOfficeId','Source office',(dept?.units||[]).map(u=>[u.id,u.name])],['requestId','Record request',(data.recordRequests||[]).filter(r=>r.auditId===audit.id).map(r=>[r.id,r.authority])],['checklistId','Checklist item',(audit.checklist||[]).map(c=>[c.id,c.item])],['workpaperId','Work paper',(audit.workpapers||[]).map(w=>[w.id,w.title])]]
+ const paras=(data.findings||[]).filter(f=>f.auditId===audit.id&&f.departmentId===audit.departmentId),linked=evidenceParaIds(value)
+ return <><div className="field"><label>Classification</label><select className="select" value={value.classification||'Internal'} onChange={e=>onChange('classification',e.target.value)}>{EVIDENCE_CLASSES.map(c=><option key={c}>{c}</option>)}</select></div>{options.map(([k,l,opts])=><div className="field" key={k}><label>{l}</label><select className="select" value={value[k]||''} onChange={e=>onChange(k,e.target.value)}><option value="">Not specified</option>{opts.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></div>)}<div className="field"><label>Document date</label><input className="input" type="date" value={value.documentDate||''} onChange={e=>onChange('documentDate',e.target.value)}/></div><div className="field"><label>Document reference</label><input className="input" value={value.documentReference||''} onChange={e=>onChange('documentReference',e.target.value)}/></div><div className="field"><label>Page / section reference (optional)</label><input className="input" value={value.pageReference||''} onChange={e=>onChange('pageReference',e.target.value)} placeholder="e.g. Pages 12–14"/></div>{paras.length>0&&<details className="field span-all"><summary className="small bold">Linked findings / paras ({linked.length})</summary><div className="mt-2" style={{maxHeight:180,overflow:'auto'}}>{paras.map(f=><label key={f.id} className="checkbox-row"><input type="checkbox" checked={linked.includes(f.id)} onChange={e=>onChange('paraIds',e.target.checked?[...linked,f.id]:linked.filter(id=>id!==f.id))}/>{f.officialNumber?f.officialNumber+' · ':''}{f.title}</label>)}</div></details>}</>
 }
 function EvidenceModal({ open, onClose, onSave, busy=false, append=false, evidenceName,audit,data }) {
   const [name, setName] = useState('')
@@ -904,7 +905,7 @@ function FindingsTab({ audit, findings, canCreate, canRespond, canClose, data, s
       requireAction(rows,currentUser.id,'finding.create')
       const parent=rows.audits.find(a=>a.id===old?.auditId);if(!parent)throw new Error('Audit not found.')
       assertFieldworkEditable(parent)
-      if(managedPara(old)||old.status!=='Open'||old.responses?.length||rows.observations.some(o=>o.findingId===old.id)||rows.commsLogs.some(c=>c.contextId===old.id)||rows.reports.some(r=>r.auditId===old.auditId&&r.status==='Final'))throw new Error('This finding has linked or historical records. Resolve it instead.')
+      if(managedPara(old)||old.status!=='Open'||old.responses?.length||(parent.evidence||[]).some(e=>evidenceParaIds(e).includes(old.id))||rows.observations.some(o=>o.findingId===old.id)||rows.commsLogs.some(c=>c.contextId===old.id)||rows.reports.some(r=>r.auditId===old.auditId&&r.status==='Final'))throw new Error('This finding has linked or historical records. Resolve it instead.')
       return null
     },{logAction:'Deleted finding',logDetail:f.title});toast('Finding removed')}catch(error){toast(error.message,'error')}
   }

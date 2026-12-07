@@ -1,5 +1,6 @@
 // Audit-specific, internal paperwork. Frozen closure data is independent of
 // issue snapshots; subsequent para follow-up never changes a closure snapshot.
+import {evidenceIndex} from './evidenceProvenance.js'
 import {independentComplianceCases} from './complianceCases.js'
 import {officeRecipient} from './requestRules.js'
 import {canAccess} from './scopeRules.js'
@@ -29,6 +30,7 @@ export function captureAuditPaperwork(a,rows,at,report){
   assignment:pick(a.assignmentOrder,['reference','issuedAt','startDate','endDate','duties']),
   team:list(a.assignmentOrder?.participants).length?list(a.assignmentOrder.participants).map(t=>pick(t,['name','role'])):[...(a.leadAuditorName?[{name:a.leadAuditorName,role:'Lead'}]:[]),...list(a.team).map(t=>pick(t,['name','role']))],
   checklist:list(a.checklist).map(c=>pick(c,['category','item','status','qualityStatus'])),
+  evidenceIndex:evidenceIndex(a),
   workpapers:list(a.workpapers).map(w=>pick(w,['ref','title','status'])),
   requests:list(rows.recordRequests).filter(r=>matching(a,r)).map(r=>({...pick(r,['id','authority','period','deadline','status','issuedAt']),items:list(r.items).map(i=>pick(i,['name','status']))})),
   findings:list(rows.findings).filter(f=>matching(a,f)).map(findingData),
@@ -76,7 +78,9 @@ export const AUDIT_PAPERWORK_TYPES=[
  {id:'atr',en:'Action Taken Report',hi:'कृत कार्रवाई आख्या'},
  {id:'atr-blank',en:'Action Taken Report (response format)',hi:'कृत कार्रवाई आख्या (उत्तर प्रारूप)'},
  {id:'recovery',en:'Financial Recovery Statement',hi:'वित्तीय वसूली विवरण'},
- {id:'forwarding',en:'Audit Report Forwarding Letter',hi:'लेखा परीक्षा प्रतिवेदन प्रेषण पत्र',closureOnly:true}
+ {id:'forwarding',en:'Audit Report Forwarding Letter',hi:'लेखा परीक्षा प्रतिवेदन प्रेषण पत्र',closureOnly:true},
+ {id:'evidence-index',en:'Audit Evidence Index',hi:'लेखा परीक्षा साक्ष्य सूची'},
+ {id:'workpaper-index',en:'Audit Working Paper Index',hi:'लेखा परीक्षा कार्यपत्र सूची'}
 ]
 export function documentTitle(kind,lang='en'){
  const t=AUDIT_PAPERWORK_TYPES.find(t=>t.id===kind)
@@ -137,6 +141,13 @@ export function auditPaperworkBlocks(kind,s,lang='en'){
    p(l('To: [Authorized officer / designation]','सेवा में: [अधिकृत अधिकारी / पदनाम]')),p(l('Subject: Forwarding the internal audit inspection report','विषय: आंतरिक लेखा परीक्षा निरीक्षण प्रतिवेदन प्रेषण के संबंध में।'),'Heading2'),
    p(l('The recorded inspection report for the above office and audit period is enclosed. Please provide the departmental response by the recorded response due date.','उपर्युक्त कार्यालय एवं लेखा परीक्षा अवधि का निरीक्षण प्रतिवेदन संलग्न है। कृपया अभिलिखित देय तिथि तक विभागीय अनुपालन उपलब्ध कराएँ।')),p(l('Enclosure: Inspection report','संलग्नक: निरीक्षण प्रतिवेदन')))
  }
+ const indexBlocks=()=>{
+  if(!Array.isArray(s.evidenceIndex))return [section('Evidence index','साक्ष्य सूची'),p(l('Evidence metadata was not captured in this older closure snapshot. Select latest recorded data for a separate current index.','इस पुराने समापन अभिलेख में साक्ष्य विवरण सुरक्षित नहीं है। वर्तमान सूची के लिए नवीनतम अभिलेख चुनें।'))]
+  return [section('Evidence index (restricted evidence excluded)','साक्ष्य सूची (प्रतिबंधित साक्ष्य शामिल नहीं)'),table([l('Reference / name','संदर्भ / नाम'),l('Document date','दस्तावेज तिथि'),l('Page / section','पृष्ठ / खंड'),l('Linked finding','संबद्ध निष्कर्ष'),l('Recorded attachments / version','संलग्नक / संस्करण')],s.evidenceIndex.map(e=>[[e.documentReference||e.id,e.name].filter(Boolean).join(' · '),e.documentDate,e.pageReference,list(e.paraIds).map(id=>all.find(f=>f.id===id)?.officialNumber||all.find(f=>f.id===id)?.title||'').filter(Boolean).join('; '),list(e.attachments).map(a=>[a.name,'v'+a.version,a.missing?'Missing in recorded version':''].filter(Boolean).join(' · ')).join('\n')]))]
+ }
+ if(kind==='evidence-index')out.push(...indexBlocks())
+ if(kind==='workpaper-index')out.push(section('Working papers','कार्यपत्र'),table([l('Reference','संदर्भ'),l('Title','शीर्षक'),l('Status','स्थिति')],list(s.workpapers).map(w=>[w.ref,w.title,w.status])))
+ if(kind==='detailed'&&Array.isArray(s.evidenceIndex)&&s.evidenceIndex.length)out.push(...indexBlocks())
  out.push(p(l('Prepared / reviewed by: ____________________','तैयार / परीक्षणकर्ता: ____________________')),p(l('Designation and signature: ____________________','पदनाम एवं हस्ताक्षर: ____________________')))
  return out
 }

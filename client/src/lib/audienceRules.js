@@ -16,7 +16,7 @@ export function publishedPara(row,user){
  return row.lifecycleVersion===1?!!row.issuedAt:user.appointmentMode!=='Reviewed'||!!row.issuedAt||row.publishedToAuditee===true
 }
 export function publicAudit(a,user,workspace){
- if(!isAuditee(user))return {...a,evidence:(a.evidence||[]).filter(e=>evidenceVisible(e,a,user)),evidenceShares:(a.evidenceShares||[]).filter(s=>(a.evidence||[]).some(e=>e.id===s.evidenceId&&evidenceVisible(e,a,user)))}
+ if(!isAuditee(user))return {...a,...(a.closureSnapshot?{closureSnapshot:{...a.closureSnapshot,...(Array.isArray(a.closureSnapshot.evidenceIndex)?{evidenceIndex:a.closureSnapshot.evidenceIndex.filter(e=>evidenceVisible(e,a,user))}:{})}}:{}),evidence:(a.evidence||[]).filter(e=>evidenceVisible(e,a,user)),evidenceShares:(a.evidenceShares||[]).filter(s=>(a.evidence||[]).some(e=>e.id===s.evidenceId&&evidenceVisible(e,a,user)))}
  const fields=['id','code','title','type','departmentId','departmentName','unitId','unitName','fiscalYear','status','priority','startDate','endDate','auditPeriod','auditMode','objectives','scope','issuedReportId','closedAt']
  return {...Object.fromEntries(fields.map(k=>[k,a[k]])),team:[],checklist:[],evidence:[],sharedEvidence:workspace?sharedEvidence(a,user,workspace):[],workpapers:[],comments:[],timeline:[],reviewHistory:[],estimatedDays:null,allocatedBudget:0,riskScore:0,leadAuditorName:null,leadAuditorId:null}
 }
