@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { navigate, getQuery, useRoute } from '../lib/router'
 import { appendFindingResponse, transitionFinding } from '../lib/findings.js'
-import { Badge, DataTable, PageHead, Modal, SeverityBadge, TypeBadge, StatCard, SectionTitle, EscalationBadge, PrintButton } from '../components/ui'
+import { Badge, DataTable, PageHead, Modal, SeverityBadge, TypeBadge, StatCard, EscalationBadge, PrintButton } from '../components/ui'
 import { CommsActionModal, CommsHistory } from '../components/comms'
 import { fmtDate, fmtDateTime, fmtINR, daysFromNow } from '../lib/utils'
 
@@ -209,7 +209,7 @@ export default function Findings() {
               />
             </div>
 
-            <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <div className="para-actions">
               {can('reminders.send') && !managedPara(view) && !['Resolved', 'Closed','Disposed'].includes(view.status) && (
                 <button className="btn btn-soft" onClick={() => setRemindF(view)}>🔔 Send Reminder</button>
               )}
@@ -220,7 +220,7 @@ export default function Findings() {
                 <>
                   <button className="btn btn-soft" onClick={() => setStatusChange({ finding: view, newStatus: 'Under Review' })}>Mark Under Review</button>
                   <button className="btn btn-success" onClick={() => setStatusChange({ finding: view, newStatus: 'Resolved' })}>Mark Resolved</button>
-                  <button className="btn btn-secondary" onClick={() => setStatusChange({ finding: view, newStatus: 'Closed' })}>Close</button>
+                  <button className="btn btn-soft" onClick={() => setStatusChange({ finding: view, newStatus: 'Closed' })}>Close</button>
                 </>
               )}
             </div>

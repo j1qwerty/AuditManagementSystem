@@ -38,6 +38,9 @@ jobs:
       - name: Verify dashboard layout and metric interactions
         working-directory: client
         run: node browser-tests/dashboard-check.mjs
+      - name: Verify finding modal themed actions and recovery
+        working-directory: client
+        run: node browser-tests/finding-detail-check.mjs
       - name: Verify canonical office directory
         working-directory: client
         run: node browser-tests/office-directory-check.mjs
