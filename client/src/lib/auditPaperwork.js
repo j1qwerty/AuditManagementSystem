@@ -29,6 +29,7 @@ export function captureAuditPaperwork(a,rows,at,report){
  return clone({version:1,capturedAt:at,audit:pick(a,auditKeys),department:d?.name||a.departmentName||'',
   assignment:pick(a.assignmentOrder,['reference','issuedAt','startDate','endDate','duties']),
   team:list(a.assignmentOrder?.participants).length?list(a.assignmentOrder.participants).map(t=>pick(t,['name','role'])):[...(a.leadAuditorName?[{name:a.leadAuditorName,role:'Lead'}]:[]),...list(a.team).map(t=>pick(t,['name','role']))],
+  meetingNotes:list(a.meetingNotes).map(n=>pick(n,['id','type','date','attendees','discussion','reference','disagreements','evidenceReference','recordedBy','recordedAt'])),
   checklist:list(a.checklist).map(c=>pick(c,['category','item','status','qualityStatus'])),
   evidenceIndex:evidenceIndex(a),
   workpapers:list(a.workpapers).map(w=>pick(w,['ref','title','status'])),
@@ -114,6 +115,7 @@ export function auditPaperworkBlocks(kind,s,lang='en'){
   table([l('Requested record','माँगा गया अभिलेख'),l('Request reference','मांग संदर्भ'),l('Status','स्थिति')],list(s.requests).flatMap(r=>list(r.items).map(i=>[i.name,r.id,i.status]))),
   section('Summary of issued objections','निर्गत आपत्तियों का सार'),fields([[l('Issued official paras','निर्गत आधिकारिक प्रस्तर'),paras.length],[l('Outstanding official paras','लंबित आधिकारिक प्रस्तर'),pending.length],[l('Other / legacy findings (not counted as issued)','अन्य / ऐतिहासिक निष्कर्ष (निर्गत में शामिल नहीं)'),all.length-paras.length]]))
   if(r?.summary)out.push(p(r.summary))
+  if(list(s.meetingNotes).length)out.push(section('Entry and exit meeting notes','प्रारंभिक एवं समापन बैठक विवरण'),table([l('Meeting / date','बैठक / तिथि'),l('Reference','संदर्भ'),l('Attendees','उपस्थित अधिकारी'),l('Discussion','चर्चा'),l('Outstanding matters','लंबित विषय')],s.meetingNotes.map(n=>[n.type+' · '+n.date,n.reference,n.attendees,n.discussion,n.disagreements])))
   for(const part of ['II(A)','II(B)']){
    out.push(p(l('Part ','भाग ')+part,'Heading2'))
    for(const f of paras.filter(f=>f.part===part)){
