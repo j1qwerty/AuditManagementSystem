@@ -147,7 +147,7 @@ try{
  await admin.getByRole('dialog').last().waitFor();await admin.keyboard.press('Tab')
  assert.ok(await admin.evaluate(()=>document.activeElement.closest('.modal')!==null))
  await admin.keyboard.press('Escape');await admin.getByRole('dialog').last().waitFor({state:'hidden'})
- await route(ddo,'/inbox');await ddo.reload();await ddo.getByText('Acknowledged',{exact:true}).waitFor()
+ await route(ddo,'/inbox');await ddo.reload();await ddo.locator('tr').filter({hasText:'Synthetic correspondence'}).getByRole('cell',{name:'Acknowledged',exact:true}).waitFor()
  await route(ddo,'/notices');assert.equal(await ddo.getByRole('button',{name:/^All notices/}).getAttribute('aria-pressed'),'true');assert.ok((await ddo.locator('.notice-card h3').allTextContents()).includes('Synthetic reviewed notice'))
  await route(otherDept,'/notices');assert.equal(await otherDept.getByRole('heading',{name:'Synthetic reviewed notice',exact:true}).count(),0)
  assert.deepEqual(errors,[])
