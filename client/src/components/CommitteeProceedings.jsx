@@ -9,10 +9,10 @@ const stores=['committees','committeeMeetings','audits','departments','findings'
 function Field({name,value,onChange,type='text'}){return <label className="field"><span>{name}</span><input className="input" aria-label={name} type={type} value={value||''} onChange={e=>onChange(e.target.value)}/></label>}
 const labels={addCase:'Add agenda case',removeCase:'Remove case',publish:'Publish agenda',attendance:'Record attendance',decide:'Record case decision',submitMinutes:'Submit minutes',confirmMinutes:'Confirm minutes',returnMinutes:'Return minutes',amendMinutes:'Correct confirmed minutes'}
 export default function CommitteeProceedings({meeting:m,committee:c,member}){
- const {data,guardedRecord,readCommitteeMeeting,toast}=useData()
+ const {data,currentUser,guardedRecord,readCommitteeMeeting,toast}=useData()
  const [form,setForm]=useState(null),[busy,setBusy]=useState(false)
- if(!member)return null
- const phase=m.phase||'Draft agenda',secretary=member.seat==='secretary',chair=member.seat==='chair',agenda=latestAgenda(m),minutes=m.minutesVersions||[],latest=minutes.at(-1)
+ if(!member&&currentUser.role!=='admin')return null
+ const phase=m.phase||'Draft agenda',secretary=member?.seat==='secretary',chair=member?.seat==='chair',agenda=latestAgenda(m),minutes=m.minutesVersions||[],latest=minutes.at(-1)
  const candidates=(data.committeeCandidates||[]).filter(x=>x.committeeId===c.id&&!agenda?.cases.some(a=>a.id===x.id))
  const open=(action,extra={})=>setForm({action,revision:m.revision,reason:'',recommendation:'',findingId:'',decision:'Defer',owner:'',dueDate:indiaDay(),voteReference:'',attendance:(m.attendance||[]).map(x=>x.userId),recused:[],offlineReference:m.offlineReference||'',...extra})
  const patch=(key,value)=>setForm(f=>({...f,[key]:value}))
@@ -33,7 +33,7 @@ export default function CommitteeProceedings({meeting:m,committee:c,member}){
  {chair&&phase==='Minutes review'&&<><button className="btn btn-primary btn-sm" onClick={()=>open('confirmMinutes')}>Confirm minutes</button><button className="btn btn-secondary btn-sm" onClick={()=>open('returnMinutes')}>Return minutes</button></>}
  {secretary&&phase==='Minutes confirmed'&&<button className="btn btn-secondary btn-sm" onClick={()=>open('amendMinutes')}>Correct confirmed minutes</button>}
  </div>
- return <section className="mt-2"><div className="flex-between"><h4>Agenda and proceedings</h4><Badge>{phase}</Badge></div>{buttons}
+ return <section className="mt-2"><div className="flex-between"><h4>Agenda and proceedings</h4><Badge>{phase}</Badge></div>{!member&&<p className="small muted">Administrator oversight. Scheduling, attendance and official decisions are recorded by the named committee officers.</p>}{buttons}
  {agenda&&<div className="mt-2"><p className="small">Agenda v{agenda.version} · {agenda.publishedAt?'Published':'Draft'} · {agenda.cases.length} case(s)</p>
  {agenda.cases.map(x=>{const d=(m.decisions||[]).find(y=>y.findingId===x.id)||latest?.decisions?.find(y=>y.findingId===x.id);return <div className="card card-pad mb-2" key={x.id}><b>{x.officialNumber} · {x.part} · {x.title}</b><p className="small">{x.dispatchReference} · Report v{x.reportVersion} · {x.replies.length} submitted reply version(s) · {x.evidence.length} frozen office-shareable evidence reference(s)</p><p>{x.description}</p><p>Recommendation: {x.recommendation}</p><p className="small">Verified recovery ₹{(x.recovery.verified/100).toFixed(2)} · Balance {x.recovery.balance==null?'Unassessed':'₹'+(x.recovery.balance/100).toFixed(2)}</p>
  {x.replies.map(v=><p key={v.version} className="small">Reply v{v.version} · {v.state} · {v.reference} · {v.text||v.reviewReason}</p>)}

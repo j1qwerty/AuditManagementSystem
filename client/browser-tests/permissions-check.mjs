@@ -36,6 +36,19 @@ try{
   }
  }
  const senior=pages.senior,admin=pages.admin
+ await admin.goto(url+'/#/users?tab=roles')
+ await admin.locator('[data-demo-role="admin"]').click()
+ await admin.getByText('Full access',{exact:true}).waitFor()
+ const grants=admin.locator('[data-demo-permission] input')
+ assert.ok(await grants.count()>40)
+ assert.equal(await admin.locator('[data-demo-permission] input:not(:checked)').count(),0)
+ assert.equal(await admin.locator('[data-demo-permission] input:not(:disabled)').count(),0)
+ await admin.goto(url+'/#/rules')
+ await admin.getByRole('button',{name:'+ Register reference',exact:true}).waitFor()
+ await admin.goto(url+'/#/returns')
+ await admin.getByRole('button',{name:'+ Configure period',exact:true}).waitFor()
+ await admin.goto(url+'/#/committees')
+ await admin.getByRole('heading',{name:'Audit Committees',exact:true}).waitFor()
  await senior.goto(url+'/#/department/d_hfw/study')
  await senior.getByRole('button',{name:'+ New process study',exact:true}).click()
  await senior.getByLabel('Process name',{exact:true}).fill('Revoked role study must not persist')

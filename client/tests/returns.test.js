@@ -37,3 +37,15 @@ test('F01 monthly committee review remains separate from return acceptance',()=>
  const next=departmentReturnCommand(ret,cmd,w,chair,now);assert.equal(next.status,'Submitted');assert.deepEqual(next.snapshot,ret.snapshot);assert.equal(next.committeeReviews[0].returnVersion,1)
  assert.throws(()=>departmentReturnCommand(next,{...cmd,revision:3},w,chair,now),/current named/)
 })
+
+
+test('administrator can configure and manage returns statewide without self acceptance',()=>{
+ const admin={id:'admin',name:'Administrator',role:'admin',status:'Active'},other={...admin,id:'admin2'}
+ const p=periodCommand(null,{...returnPeriod(2026,'Quarterly',4),revision:0,dueDate:'2027-04-10',reference:'GO',reason:'Approved'},rows,admin,now)
+ const w={...rows,returnPeriods:[p]}
+ const draft=departmentReturnCommand(null,{action:'save',id:'admin-return',periodId:p.id,departmentId:'d',revision:0,nil:true,reason:'Nil'},w,admin,now)
+ const submitted=departmentReturnCommand(draft,{action:'submit',revision:1,reason:'Submit'},w,admin,now)
+ const approval={action:'accept',revision:2,reason:'Review',reference:'GO'}
+ assert.throws(()=>departmentReturnCommand(submitted,approval,w,admin,now),/Independent/)
+ assert.equal(departmentReturnCommand(submitted,approval,w,other,now).reviewerId,other.id)
+})
