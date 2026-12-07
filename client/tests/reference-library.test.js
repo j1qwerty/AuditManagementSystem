@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {referenceCommand,referenceVisible,linkReference,referenceApplicable,linkedReferences} from '../src/lib/referenceRules.js'
+import {referenceCommand,referenceVisible,referenceAuthority,referenceScopes,linkReference,referenceApplicable,linkedReferences} from '../src/lib/referenceRules.js'
 import {projectReportInputs} from '../src/lib/reportProjection.js'
 const now=Date.parse('2026-12-05T10:00:00Z'),actions=['reference.manage','reference.review']
 const user=(id,scopeId='d')=>({id,name:id,role:'cao',status:'Active',appointmentMode:'Reviewed',activeAppointmentId:id+'a',appointments:[{id:id+'a',userId:id,roleKey:'cao',side:'audit',scopeKind:'department',scopeId,sourceOrderRef:'GO',startDate:'2026-01-01',status:'Active',actions}]})
@@ -48,4 +48,17 @@ test('IMP-15 historical source applicability and multiple exact clause reference
  assert.equal(linkedReferences(same).length,2)
  const projected=projectReportInputs({auditId:'a',departmentId:'d'},{...rows,findings:[{...linked,id:'f',auditId:'a',departmentId:'d'}]})
  assert.equal(projected.findings[0].ruleReferenceSnapshots[1].clause,'Rule 14')
+})
+
+test('rule create scopes and deletion require current scoped author and revision',()=>{
+ assert.deepEqual(referenceScopes(author,rows,now).map(s=>s.departmentId),['d'])
+ assert.equal(referenceAuthority(author,'reference.manage',{departmentId:null},rows,now),false)
+ const draft={id:'r',revision:1,departmentId:'d',status:'Unverified',authorId:author.id,history:[]}
+ const cmd={action:'remove',revision:1,reason:'Duplicate draft'}
+ assert.equal(referenceCommand(draft,cmd,rows,author,now),null)
+ assert.throws(()=>referenceCommand(draft,cmd,rows,reviewer,now),/scoped author/)
+ assert.throws(()=>referenceCommand(draft,cmd,rows,outsider,now),/scoped author/)
+ assert.throws(()=>referenceCommand(draft,{...cmd,revision:0},rows,author,now),/revision/)
+ assert.throws(()=>referenceCommand({...draft,status:'Current'},cmd,rows,author,now),/editable draft/)
+ assert.throws(()=>referenceCommand(draft,cmd,{...rows,ruleReferences:[{parentId:'r'}]},author,now),/predecessor/)
 })

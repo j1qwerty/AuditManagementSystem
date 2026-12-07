@@ -5,6 +5,13 @@ const list=v=>Array.isArray(v)?v:[]
 const clean=v=>String(v??'').trim()
 const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v
 const authority=(u,action,record,rows,now)=>u?.appointmentMode==='Reviewed'&&!!selectedAppointment(u,now)&&canAction(u,action,rows.rolePermissions,now)&&(record.departmentId?canAccess(u,action,record,rows,now):selectedAppointment(u,now).scopeKind==='state'&&selectedAppointment(u,now).scopeId==='UP')
+// Keep the list of allowed create/edit scopes identical to the transactional rule.
+export function referenceAuthority(user,action,record,rows,now=Date.now()){
+ return !!(user?.status==='Active'&&authority(user,action,record,rows,now))
+}
+export function referenceScopes(user,rows,now=Date.now()){
+ return [{departmentId:null,label:'Statewide'},...list(rows.departments).filter(d=>d.status!=='Inactive').map(d=>({departmentId:d.id,label:d.name}))].filter(s=>referenceAuthority(user,'reference.manage',s,rows,now))
+}
 export function referenceVisible(rule,u,rows,now=Date.now()){
  if(!u||u.status!=='Active')return false
  if(rule.status==='Unverified'||rule.status==='Submitted'||rule.status==='Returned')return rule.authorId===u.id||authority(u,'reference.review',rule,rows,now)
@@ -31,6 +38,11 @@ export function referenceCommand(old,cmd,rows,actor,now=Date.now()){
   return {...old,id:cmd.id,familyId,parentId:parent?.id||null,version:old?.version||(parent?.version||0)+1,revision:(old?.revision||0)+1,departmentId,number,title,titleHi,issuer,kind:cmd.kind,auditType:cmd.auditType,orderDate:cmd.orderDate,effectiveFrom:cmd.effectiveFrom,effectiveTo:cmd.effectiveTo||'',sourceUrl,sourceFile,summary:clean(cmd.summary),category:clean(cmd.category),status:'Unverified',authorId:actor.id,history}
  }
  if(!old)throw Error('Reference unavailable.')
+ if(cmd.action==='remove'){
+  if(!referenceAuthority(actor,'reference.manage',old,rows,now)||old.authorId!==actor.id||!['Unverified','Returned'].includes(old.status))throw Error('Only the current scoped author may remove an editable draft.')
+  if(list(rows.ruleReferences).some(r=>r.parentId===old.id))throw Error('A referenced predecessor cannot be removed.')
+  return null
+ }
  if(cmd.action==='submit'&&authority(actor,'reference.manage',old,rows,now)&&old.authorId===actor.id&&['Unverified','Returned'].includes(old.status)){
   if(!old.sourceUrl&&!old.sourceFile)throw Error('Record the original external source or local source file before review.')
   return {...old,status:'Submitted',revision:old.revision+1,history}
