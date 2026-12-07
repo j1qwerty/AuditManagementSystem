@@ -1,3 +1,4 @@
+import {hasWorkflowAuthority} from '../lib/permissions.js'
 import WordRecordButton from './WordRecordButton.jsx'
 import {disposalWord} from '../lib/supportingDocuments.js'
 import {useState} from 'react'
@@ -8,7 +9,7 @@ export default function ParaDisposition({id}){
  const f=data.findings.find(x=>x.id===id),[reason,setReason]=useState(''),[reference,setReference]=useState(''),[choice,setChoice]=useState(''),[busy,setBusy]=useState(false)
  if(!f||!f.issuedAt||f.lifecycleVersion!==1)return null
  const p=data.paraDispositionOptions?.find(x=>x.id===id),choices=p?.choices||[],selected=choices.find(c=>c.meetingId+':'+c.minutesVersion===choice)
- const reviewed=currentUser.appointmentMode==='Reviewed'&&currentUser.role!=='coordinator'
+ const reviewed=hasWorkflowAuthority(currentUser)&&currentUser.role!=='coordinator'
  const send=async(action,extra={})=>{
   setBusy(true)
   try{await guardedRecord('findings',id,['audits','departments','reports','committees','committeeMeetings'],(old,rows,write,actor)=>dispositionCommand(old,{action,revision:f.revision||0,reason,reference,...extra},rows,actor),{logAction:'Official para '+action,logDetail:f.officialNumber,logRemarks:reason});setReason('');setReference('');setChoice('');toast('Official para action recorded.')}catch(e){toast(e.message,'error')}finally{setBusy(false)}
