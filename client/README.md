@@ -12,9 +12,9 @@ Built with **React + Vite**. Clean, minimal pastel UI. No chart libraries, no UI
 
 | Branch / version | Status |
 | --- | --- |
-| [`gap`](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Current updated application code; release baseline for `V-0.2.1`. |
-| `V-0.2.1` | Release snapshot of the current `gap` branch, including the research report (planning only). |
-| `V-0.3` | Planned development branch, to be created later from this baseline. It will implement the role, jurisdiction and audit-workflow improvements in [UP_INTERNAL_AUDIT_RESEARCH.md](https://github.com/j1qwerty/AuditManagementSystem/blob/gap/UP_INTERNAL_AUDIT_RESEARCH.md) after requirements decisions. A separate release will follow implementation and verification. |
+| [`gap`](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Previous application branch; release baseline for `V-0.2.1`. |
+| `V-0.2.1` | Release snapshot of the previous `gap` branch, including the research report (planning only). |
+| `V-0.3` | Current implementation branch and [release](https://github.com/j1qwerty/AuditManagementSystem/releases/tag/V-0.3). Core frontend research backlog implemented; see [verification checklist](../V0.3_VERIFICATION_CHECKLIST.md) for remaining acceptance and production boundaries. |
 
 The `V-0.3` backlog is not implemented in `V-0.2.1`. This is a frontend-only, browser-local prototype, not a production-certified government system.
 
@@ -22,7 +22,7 @@ The `V-0.3` backlog is not implemented in `V-0.2.1`. This is a frontend-only, br
 
 ```bash
 # 1. install dependencies
-npm install
+npm ci
 
 # 2. start the dev server
 npm run dev

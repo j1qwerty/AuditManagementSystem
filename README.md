@@ -6,9 +6,9 @@ A React and Vite frontend prototype for audit planning, execution, evidence, fin
 
 | Branch / version | Status |
 | --- | --- |
-| [`gap`](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Current updated application code; release baseline for `V-0.2.1`. |
-| `V-0.2.1` | Release snapshot of the current `gap` branch, including the research report (planning only). |
-| [`V-0.3`](https://github.com/j1qwerty/AuditManagementSystem/tree/V-0.3) | Active implementation branch for the UP research backlog. See [verification checklist](V0.3_VERIFICATION_CHECKLIST.md) for actual CI status and remaining acceptance criteria. Not a final release. |
+| [`gap`](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Previous application branch; release baseline for `V-0.2.1`. |
+| `V-0.2.1` | Release snapshot of the previous `gap` branch, including the research report (planning only). |
+| [`V-0.3`](https://github.com/j1qwerty/AuditManagementSystem/tree/V-0.3) | Current application branch; release `V-0.3` covers the implemented core UP research backlog and UI improvements. See [verification checklist](V0.3_VERIFICATION_CHECKLIST.md) for CI status and remaining acceptance criteria. |
 
 The `V-0.3` backlog is not implemented in `V-0.2.1`. This is a frontend-only, browser-local prototype, not a production-certified government system.
 
@@ -21,7 +21,7 @@ npm ci
 npm run dev
 ```
 
-For a fixed release snapshot, check out the `V-0.2.1` tag instead of the moving branch.
+For a fixed release snapshot, download [V-0.3](https://github.com/j1qwerty/AuditManagementSystem/releases/tag/V-0.3) or check out `refs/tags/V-0.3` explicitly (the branch has the same name).
 
 ## Documentation
 
