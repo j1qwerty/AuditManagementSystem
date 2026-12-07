@@ -19,7 +19,7 @@ try{
   for(const [id,code,title,departmentId,unitId] of [['scope-a','SCOPE-H','Scope Hardoi Alpha',dept.id,'scope-hardoi'],['scope-b','SCOPE-L','Scope Lucknow Beta',dept.id,'scope-lucknow'],['scope-c','SCOPE-X','Scope Other Department',other.id,'scope-other']])await idb.put('audits',{...base,id,code,title,departmentId,unitId,team:[],leadAuditorId:null,leadAuditorName:null,checklist:[],evidence:[],workpapers:[],comments:[]})
   const users=await idb.getAll('users')
   for(const [role,scopeId] of [['senior','up-hardoi'],['junior','up-lucknow']]){
-   const user=users.find(u=>u.role===role&&u.status==='Active'),id='scope-appointment-'+role
+   const user=users.find(u=>u.role===role&&u.status==='Active'&&!u.demo),id='scope-appointment-'+role
    await idb.put('users',{...user,appointmentMode:'Reviewed',activeAppointmentId:id,appointmentRevision:1,appointments:[{id,userId:user.id,roleKey:role,side:'audit',status:'Active',startDate:'2020-01-01',sourceOrderRef:'TEST-A03',scopeKind:'district',scopeId,departmentId:dept.id,actions:['audit.execute']}]})
   }
  })
