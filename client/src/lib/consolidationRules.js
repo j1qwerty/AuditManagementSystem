@@ -1,9 +1,9 @@
-import {canAction} from './permissions.js'
+import {canAction,hasStateAuthority,isAdministrator} from './permissions.js'
 import {canAccess} from './scopeRules.js'
 import {selectedAppointment,indiaDay} from './appointmentRules.js'
 const list=v=>Array.isArray(v)?v:[]
 const clean=v=>String(v??'').trim()
-export const stateAuthority=(actor,action,rows,now=Date.now())=>actor?.appointmentMode==='Reviewed'&&selectedAppointment(actor,now)?.scopeKind==='state'&&selectedAppointment(actor,now)?.scopeId==='UP'&&canAction(actor,action,rows.rolePermissions,now)
+export const stateAuthority=(actor,action,rows,now=Date.now())=>hasStateAuthority(actor,now)&&canAction(actor,action,rows.rolePermissions,now)
 const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v
 export function consolidateReturns(rows,period){
  const expected=list(rows.departments).filter(d=>d.status!=='Inactive').map(d=>({id:d.id,name:d.name}))
@@ -22,7 +22,7 @@ export function consolidateReturns(rows,period){
 export function consolidationCommand(old,cmd,rows,actor,now=Date.now()){
  const period=list(rows.returnPeriods).find(p=>p.id===(old?.periodId||cmd.periodId)),action=cmd.action,at=new Date(now).toISOString()
  const permission=action==='forward'||action==='sendGovernment'?'returns.state.forward':'returns.consolidate'
- if(!period||!stateAuthority(actor,permission,rows,now)||actor.role!=='director'||(old?.revision||0)!==cmd.revision||!clean(cmd.reason)||!clean(cmd.reference))throw Error('Current statewide reviewed Director authority, period, revision, reason and reference required.')
+ if(!period||!stateAuthority(actor,permission,rows,now)||(actor.role!=='director'&&!isAdministrator(actor,now))||(old?.revision||0)!==cmd.revision||!clean(cmd.reason)||!clean(cmd.reference))throw Error('Current statewide reviewed Director authority, period, revision, reason and reference required.')
  const history=[...list(old?.history),{action,at,by:actor.id,reason:clean(cmd.reason),reference:clean(cmd.reference)}]
  if(action==='save'){
   if(old&&(old.status!=='Draft'||old.ownerId!==actor.id))throw Error('Only the author may edit a draft consolidation.')

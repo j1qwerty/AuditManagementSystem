@@ -1,10 +1,11 @@
+import {hasWorkflowAuthority} from './permissions.js'
 import {canAccess} from './scopeRules.js'
 import {recoveryTotals} from './recoveryRules.js'
 import {selectedAppointment} from './appointmentRules.js'
 const list=v=>Array.isArray(v)?v:[]
 const clean=v=>String(v??'').trim()
 const terminal=f=>['Closed','Resolved','Disposed'].includes(f.status)
-const allowed=(actor,action,f,rows,now)=>actor?.appointmentMode==='Reviewed'&&actor.role!=='coordinator'&&!!selectedAppointment(actor,now)&&canAccess(actor,action,f,rows,now)
+const allowed=(actor,action,f,rows,now)=>hasWorkflowAuthority(actor,now)&&actor.role!=='coordinator'&&canAccess(actor,action,f,rows,now)
 export function dispositionReadiness(f,rows){
  const report=list(rows.reports).find(r=>r.id===f.issuedReportId&&r.version===f.issuedReportVersion&&r.status==='Final'&&r.officialInspection&&r.auditId===f.auditId&&r.departmentId===f.departmentId)
  if(f.lifecycleVersion!==1||!f.issuedAt||!['II(A)','II(B)'].includes(f.part)||!report?.snapshot?.inputs?.findings?.some(p=>p.id===f.id&&p.officialNumber===f.officialNumber&&p.part===f.part))return 'Latest issued official para required.'

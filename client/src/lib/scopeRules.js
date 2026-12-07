@@ -6,7 +6,7 @@ import {committeeProjection} from './committeeRules.js'
 import {projectAudience,publicUser} from './audienceRules.js'
 import {noticeVisible,noticeProjection,eligibleNoticeRecipients} from './noticeRules.js'
 import {documentAccess} from './documentRules.js'
-import {canAction,activeRole} from './permissions.js'
+import {canAction,activeRole,hasStateAuthority} from './permissions.js'
 import {resolveActor,selectedAppointment} from './appointmentRules.js'
 import {officeIdentity} from './officeDirectory.js'
 export function messageParticipant(userId,m){return m.from===userId||(m.to||[]).includes(userId)}
@@ -119,7 +119,7 @@ function reviewedWorkspace(data,user,messages,documents,notices){
 export function visibleWorkspace(data,user){
  if(!user)return {...data,committees:[],committeeMeetings:[],committeeCandidates:[],users:list(data.users).map(publicUser)}
  const actor=resolveActor(user)
- data={...data,returnConsolidations:actor.appointment?.scopeKind==='state'&&actor.appointment?.scopeId==='UP'?list(data.returnConsolidations).filter(x=>x.status!=='Draft'||x.ownerId===actor.id):[],returnDirectives:list(data.returnDirectives).filter(x=>actor.appointment?.scopeKind==='state'&&actor.appointment?.scopeId==='UP'||x.ownerId===actor.id&&actor.appointment?.id===x.ownerAppointmentId&&canAccess(actor,'view',x,data)),departmentReturns:list(data.departmentReturns).filter(x=>actor.role!=='coordinator'&&actor.role!=='junior'&&(actor.role==='admin'||canAccess(actor,'view',x,data))&&(x.status!=='Draft'&&x.status!=='Returned'||x.ownerId===actor.id||actor.role==='admin')),...referralProjection(data,actor),paraDispositionOptions:dispositionProjection(data,actor),officialRecipientOptions:list(data.findings).filter(f=>f.lifecycleVersion===1&&canAccess(actor,'view',f,data)&&actor.role!=='coordinator').map(f=>({id:f.id,recipients:officialRecipients(f,data)})),...committeeProjection(data,actor)}
+ data={...data,returnConsolidations:hasStateAuthority(actor)?list(data.returnConsolidations).filter(x=>actor.role==='admin'||x.status!=='Draft'||x.ownerId===actor.id):[],returnDirectives:list(data.returnDirectives).filter(x=>hasStateAuthority(actor)||x.ownerId===actor.id&&actor.appointment?.id===x.ownerAppointmentId&&canAccess(actor,'view',x,data)),departmentReturns:list(data.departmentReturns).filter(x=>actor.role!=='coordinator'&&actor.role!=='junior'&&(actor.role==='admin'||canAccess(actor,'view',x,data))&&(x.status!=='Draft'&&x.status!=='Returned'||x.ownerId===actor.id||actor.role==='admin')),...referralProjection(data,actor),paraDispositionOptions:dispositionProjection(data,actor),officialRecipientOptions:list(data.findings).filter(f=>f.lifecycleVersion===1&&canAccess(actor,'view',f,data)&&actor.role!=='coordinator').map(f=>({id:f.id,recipients:officialRecipients(f,data)})),...committeeProjection(data,actor)}
  const messages=rowsOwn(data.messages,m=>messageParticipant(actor.id,m))
  const documents=rowsOwn(data.documents,d=>documentAccess(actor,d))
  const notices=rowsOwn(data.notices,n=>noticeVisible(actor,n)).map(n=>noticeProjection(n,actor))

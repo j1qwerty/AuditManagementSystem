@@ -1,6 +1,6 @@
 import {currentCommitteeMember} from './committeeRules.js'
 import {canAccess} from './scopeRules.js'
-import {canAction} from './permissions.js'
+import {canAction,hasWorkflowAuthority,hasStateAuthority,isAdministrator} from './permissions.js'
 import {selectedAppointment,indiaDay} from './appointmentRules.js'
 import {objectionRegister} from './dispositionRules.js'
 import {recoveryTotals} from './recoveryRules.js'
@@ -16,9 +16,9 @@ export function returnPeriod(fy,kind,number){
  const step=kind==='Monthly'?1:3,start=3+(n-1)*step
  return {id:'return-period:'+y+':'+kind+':'+n,fiscalYear:y+'-'+String(y+1).slice(-2),fy:y,kind,number:n,from:fmt(y,start,1),to:fmt(y,start+step,0)}
 }
-const reviewed=(actor,action,rows,now)=>actor?.appointmentMode==='Reviewed'&&!!selectedAppointment(actor,now)&&canAction(actor,action,rows.rolePermissions,now)
+const reviewed=(actor,action,rows,now)=>hasWorkflowAuthority(actor,now)&&canAction(actor,action,rows.rolePermissions,now)
 export function periodCommand(old,cmd,rows,actor,now=Date.now()){
- if(!reviewed(actor,'returns.period.manage',rows,now)||selectedAppointment(actor,now)?.scopeKind!=='state')throw Error('Statewide reviewed period authority required.')
+ if(!reviewed(actor,'returns.period.manage',rows,now)||!hasStateAuthority(actor,now))throw Error('Statewide reviewed period authority required.')
  const p=returnPeriod(cmd.fy,cmd.kind,cmd.number)
  if(cmd.id!==p.id||(old?.revision||0)!==cmd.revision||!date(cmd.dueDate)||cmd.dueDate<p.to||!clean(cmd.reference)||!clean(cmd.reason))throw Error('Document approved due date, order and reason with latest revision.')
  return {...p,dueDate:cmd.dueDate,reference:clean(cmd.reference),reason:clean(cmd.reason),revision:(old?.revision||0)+1,history:[...list(old?.history),{by:actor.id,at:new Date(now).toISOString(),dueDate:cmd.dueDate,reference:clean(cmd.reference),reason:clean(cmd.reason)}]}
@@ -97,7 +97,7 @@ export function departmentReturnCommand(old,cmd,rows,actor,now=Date.now()){
   return {...old,status:'Submitted',revision:old.revision+1,submittedAt:at,late:indiaDay(now)>p.dueDate,snapshot,history:[...old.history,event]}
  }
  if(review){
-  if(old.status!=='Submitted'||actor.id===old.ownerId||actor.role!=='director'||!clean(cmd.reference))throw Error('Independent Director decision and official reference required.')
+  if(old.status!=='Submitted'||actor.id===old.ownerId||(actor.role!=='director'&&!isAdministrator(actor,now))||!clean(cmd.reference))throw Error('Independent Director decision and official reference required.')
   return {...old,status:action==='accept'?'Accepted':'Returned',revision:old.revision+1,reviewerId:actor.id,reviewedAt:at,decisionReference:clean(cmd.reference),history:[...old.history,{...event,reference:clean(cmd.reference)}]}
  }
  throw Error('Unsupported return action.')
