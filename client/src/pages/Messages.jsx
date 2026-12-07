@@ -3,7 +3,7 @@
 // panel is the chat. New conversations pick people via search + filters.
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { useData } from '../context/DataContext'
-import { PageHead, Tabs, Avatar, AvatarStack, Empty, Modal, UserPicker, Badge } from '../components/ui'
+import { PageHead, Tabs, Avatar, AvatarStack, Empty, Modal, UserPicker, Badge, StatCard } from '../components/ui'
 import { fmtRelative, fmtDateTime, uid, groupBy } from '../lib/utils'
 import { ROLES } from '../lib/permissions'
 import { requireAction } from '../lib/planningRules'
@@ -108,11 +108,17 @@ export default function Messages() {
         actions={can('message.send') ? <button className="btn btn-primary" onClick={() => setNewOpen(true)}>+ New Message</button> : null}
       />
 
+      <div className="grid grid-3 mb-3">
+        <StatCard label="Unread conversations" value={conversations.filter(c => c.unread).length} strip="#ff3381" foot="need your attention" onClick={() => setTab('all')} />
+        <StatCard label="Direct conversations" value={conversations.filter(c => !c.isGroup).length} strip="#0488fb" foot="one-to-one threads" onClick={() => setTab('direct')} />
+        <StatCard label="Group conversations" value={conversations.filter(c => c.isGroup).length} strip="#8b53ac" foot="shared team threads" onClick={() => setTab('group')} />
+      </div>
+
       <div className="chat-layout">
         {/* ---------------- conversation list ---------------- */}
         <div className="convo-list">
-          <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
-            <input className="input" placeholder="Search conversations…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div style={{ padding: '12px', borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
+            <label className="field mb-0"><span>Find a conversation</span><input className="input" aria-label="Search conversations" placeholder="Name, subject or message text" value={q} onChange={(e) => setQ(e.target.value)} /></label>
           </div>
           <Tabs
             tabs={[
@@ -123,7 +129,7 @@ export default function Messages() {
             active={tab} onChange={setTab}
           />
           <div className="scroll-y" style={{ flex: 1 }}>
-            {filtered.length === 0 && <Empty icon="✉" title="No conversations" sub="Start a new message to begin." />}
+            {filtered.length === 0 && <Empty icon="✉" title={q ? 'No matching conversations' : 'No conversations'} sub={q ? 'Try another name, subject or message phrase.' : 'Start a new message to begin.'} />}
             {filtered.map((c) => (
               <div key={c.id} className={`convo-item ${active && active.id === c.id ? 'active' : ''}`} onClick={() => selectThread(c.id)}>
                 {c.isGroup ? (
