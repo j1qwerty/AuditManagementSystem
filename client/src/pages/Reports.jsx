@@ -13,7 +13,8 @@ import {
   Badge, DataTable, PageHead, Modal, Tabs, StatCard, ConfirmDialog, InfoTip, Empty, SectionTitle, IconActionMenu, MenuButton, PrintButton
 } from '../components/ui'
 import { uid, fmtDate, fmtDateTime } from '../lib/utils'
-import { printDocument, exportWord } from '../lib/exporters'
+import { printDocument } from '../lib/exporters'
+import { downloadReportDocx } from '../lib/auditDocx.js'
 import { downloadReportWorkbook } from '../lib/reportWorkbook.js'
 import { buildReportBody } from '../lib/reportBody'
 import {reportViewHistory} from '../lib/reportProjection.js'
@@ -90,7 +91,7 @@ export default function Reports() {
   const reportBody = (r) => buildReportBody(r, data, currentUser)
 
   const exportPdf = (r) => printDocument(r.title, reportBody(r))
-  const exportDoc = (r) => exportWord(r.title.replace(/[^\w -]/g, ''), r.title, reportBody(r))
+  const exportDoc = (r) => {try{downloadReportDocx(r.title,reportBody(r))}catch(error){toast(error.message,'error')}}
 
   const exportExcel = r => {try{downloadReportWorkbook(r,data,currentUser)}catch(error){toast(error.message,'error')}}
   const saveRevision=async()=>{if(revisionBusy)return;setRevisionBusy(true);try{const updated=await guardedRecord('reports',revision.id,['users','rolePermissions'],(old,rows)=>{const actor=requireAction(rows,currentUser.id,'report.create');if(!old)throw new Error('Report not found.');assertScope(actor,old,rows);assertAuditParent(rows,old);const revised=reviseReport(old,revision,actor);if(old.officialInspection){revised.inspection=inspectionContent(revision.inspection,rows.audits.find(a=>a.id===old.auditId));revised.responseDays=Number(revision.responseDays)}return {...revised,revision:(old.revision||0)+1}},{logAction:'Revised report draft',logDetail:revision.title});setRevision(null);setViewReport(updated);toast('Draft revised')}catch(e){toast(e.message,'error')}finally{setRevisionBusy(false)}}
@@ -142,7 +143,7 @@ export default function Reports() {
                       title={`Download “${r.title}” — choose format`}
                       items={[
                         { label: 'PDF (print / save)', icon: <DocumentTextIcon size={15} />, onClick: () => exportPdf(r) },
-                        { label: 'Word (.doc)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(r) },
+                        { label: 'Word (.docx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(r) },
                         { label: 'Excel (.xlsx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportExcel(r) }
                       ]}
                     />
@@ -242,7 +243,7 @@ export default function Reports() {
                 drop="up"
                 items={[
                   { label: 'PDF (print / save)', icon: <DocumentTextIcon size={15} />, onClick: () => exportPdf(viewReport) },
-                  { label: 'Word (.doc)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(viewReport) },
+                  { label: 'Word (.docx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportDoc(viewReport) },
                   { label: 'Excel (.xlsx)', icon: <DocumentTextIcon size={15} />, onClick: () => exportExcel(viewReport) }
                 ]}
               />
