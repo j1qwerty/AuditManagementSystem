@@ -4,6 +4,7 @@ import OfficialFollowup from '../components/OfficialFollowup.jsx'
 import ParaDisposition from '../components/ParaDisposition.jsx'
 import ParaReply from '../components/ParaReply.jsx'
 import {closureCommand} from '../lib/closureRules.js'
+import AuditPaperwork from '../components/AuditPaperwork.jsx'
 import ParaClassification from '../components/ParaClassification.jsx'
 import {draftParaFields,assertParaEdit,managedPara} from '../lib/officialParaRules.js'
 import EvidenceShares,{SharedEvidence} from '../components/EvidenceShares.jsx'
@@ -87,7 +88,7 @@ export default function AuditDetail({ id }) {
   // central mutation helper - patches the audit, appends a timeline event,
   // logs to the activity trail.
   const mutate = async (patch, event, action, extraNotify, fileOps, permission) => {
-    return guardedRecord('audits',audit.id,['reports','recordRequests','findings',...(fileOps?['files','documents','correspondence','ruleReferences']:[])],(latest,rows,write,actor)=>{
+    return guardedRecord('audits',audit.id,['reports','recordRequests','findings',...(permission==='audit.finalise'?['observations']:[]),...(fileOps?['files','documents','correspondence','ruleReferences']:[])],(latest,rows,write,actor)=>{
       if(!latest)throw Error('Audit no longer exists.')
       if(permission)assertAccess(actor,permission,latest,rows)
       const changes=typeof patch==='function'?patch(latest,rows,actor):patch
@@ -130,6 +131,7 @@ export default function AuditDetail({ id }) {
     { key: 'observations', label: 'Observations', count: auditObservations.length },
     { key: 'workpapers', label: 'Work Papers', count: (audit.workpapers || []).length },
     { key: 'review', label: 'Review' },
+    { key: 'reports', label: 'Reports' },
     { key: 'discussion', label: 'Discussion', count: (audit.comments || []).length }
   ].filter(t=>allowedTabs.includes(t.key))
 
@@ -143,6 +145,7 @@ export default function AuditDetail({ id }) {
           <>
             <Badge kind={audit.status}>{audit.status}</Badge>
             <Badge kind={audit.priority}>Priority: {audit.priority}</Badge>
+            {audit.status==='Closed'&&allowedTabs.includes('reports')&&<button className="btn btn-primary" onClick={()=>setTab('reports')}>Generate audit documents</button>}
           </>
         }
       />
@@ -195,6 +198,7 @@ export default function AuditDetail({ id }) {
           users={data.users} save={save} sendEmail={sendEmail} commitCommunication={commitCommunication} coordinatorId={coordinatorId}
         />
       )}
+      {tab==='reports'&&allowedTabs.includes('reports')&&<AuditPaperwork audit={audit}/>}
       {tab === 'discussion' && (
         <DiscussionTab
           audit={audit} mutate={mutate} currentUser={currentUser} canPost={can('audit.execute') || can('audit.approve')}

@@ -7,7 +7,7 @@ import {evidenceFileIds} from './evidenceFiles.js'
 import {fileIds,documentAccess} from './documentRules.js'
 export function isAuditee(user){return resolveActor(user)?.role==='coordinator'}
 export function auditSections(user){
- return isAuditee(user)?['overview','requests','findings','observations']:['overview','requests','checklist','evidence','findings','observations','workpapers','review','discussion']
+ return isAuditee(user)?['overview','requests','findings','observations']:['overview','requests','checklist','evidence','findings','observations','workpapers','review','reports','discussion']
 }
 export function publishedPara(row,user){
  if(!isAuditee(user))return true
