@@ -106,3 +106,10 @@ export function acknowledgeNotice(n,actor,now=Date.now()){
  if((n.acknowledgedBy||[]).some(x=>x.userId===actor.id))return n
  return {...n,acknowledgedBy:[...(n.acknowledgedBy||[]),{userId:actor.id,appointmentId:selectedAppointment(actor,now)?.id||null,at:new Date(now).toISOString()}]}
 }
+
+// All tabs operate on the already-authorized notice projection. Scheduled notices
+// sort by creation time, not by their future planned delivery time.
+export function sortNoticesNewest(notices){
+ const time=n=>{const value=Date.parse(n.sentAt||n.createdAt||'');return Number.isFinite(value)?value:0}
+ return [...notices].sort((a,b)=>time(b)-time(a)||String(a.id).localeCompare(String(b.id)))
+}

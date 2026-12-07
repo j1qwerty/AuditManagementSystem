@@ -30,3 +30,11 @@ test('statewide selection requires distinct grant',()=>{
  const state={...d,appointments:[{...d.appointments[0],scopeKind:'state',scopeId:'UP',actions:actions.filter(x=>x!=='notice.statewide')}]}
  assert.equal(eligibleNoticeRecipients(state,{...rows,users:[state,a,b]},now).length,0)
 })
+
+
+test('All notices sorts newest first without mutating the scoped projection',async()=>{
+ const {sortNoticesNewest}=await import('../src/lib/noticeRules.js')
+ const rows=[{id:'old',createdAt:'2026-12-01'},{id:'sent',createdAt:'2026-11-01',sentAt:'2026-12-04'},{id:'scheduled',createdAt:'2026-12-03',scheduledAt:'2027-01-01'}]
+ assert.deepEqual(sortNoticesNewest(rows).map(n=>n.id),['sent','scheduled','old'])
+ assert.equal(rows[0].id,'old')
+})

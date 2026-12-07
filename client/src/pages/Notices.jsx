@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {useData} from '../context/DataContext'
 import {PageHead,Modal,UserPicker,Tabs,Empty} from '../components/ui'
-import {canBroadcast,noticeAuthority,NOTICE_PRIORITIES} from '../lib/noticeRules'
+import {canBroadcast,noticeAuthority,NOTICE_PRIORITIES,sortNoticesNewest} from '../lib/noticeRules'
 import {navigate} from '../lib/router'
 import {uid,fmtDateTime} from '../lib/utils'
 import {ROLES} from '../lib/permissions'
@@ -9,7 +9,7 @@ import {BellIcon} from '@solar-icons/react/linear/bell'
 
 export default function Notices({noticeId}){
   const {data,currentUser,usersNamed,noticeMutation,toast}=useData()
-  const [tab,setTab]=useState('received'),[q,setQ]=useState(''),[priority,setPriority]=useState('all'),[compose,setCompose]=useState(false),[cancel,setCancel]=useState(null),[busy,setBusy]=useState(false)
+  const [tab,setTab]=useState('all'),[q,setQ]=useState(''),[priority,setPriority]=useState('all'),[compose,setCompose]=useState(false),[cancel,setCancel]=useState(null),[busy,setBusy]=useState(false)
   const allowed=canBroadcast(currentUser,data.rolePermissions), canSchedule=noticeAuthority(currentUser,'schedule',data),canCancel=noticeAuthority(currentUser,'cancel',data)
   const eligible=data.noticeRecipientOptions||[]
   const notices=data.notices||[]
@@ -22,9 +22,9 @@ export default function Notices({noticeId}){
       noticeMutation(selected.id,'read').catch(e=>toast(e.message,'error'))
     }
   },[selected?.id,selected?.status,currentUser.id,noticeMutation])
-  const lists={received,sent:managed.filter(n=>n.status==='Sent'),scheduled:managed.filter(n=>n.status==='Scheduled'),cancelled:managed.filter(n=>n.status==='Cancelled')}
-  const effectiveTab=allowed||tab==='received'?tab:'received'
-  const rows=(lists[effectiveTab]||[]).filter(n=>(priority==='all'||n.priority===priority)&&(!q.trim()||[n.title,n.body,n.senderName].some(t=>String(t||'').toLowerCase().includes(q.trim().toLowerCase())))).sort((a,b)=>Date.parse(b.sentAt||b.createdAt)-Date.parse(a.sentAt||a.createdAt))
+  const lists={all:notices,received,sent:managed.filter(n=>n.status==='Sent'),scheduled:managed.filter(n=>n.status==='Scheduled'),cancelled:managed.filter(n=>n.status==='Cancelled')}
+  const effectiveTab=allowed||['all','received'].includes(tab)?tab:'all'
+  const rows=sortNoticesNewest((lists[effectiveTab]||[]).filter(n=>(priority==='all'||n.priority===priority)&&(!q.trim()||[n.title,n.body,n.senderName].some(t=>String(t||'').toLowerCase().includes(q.trim().toLowerCase())))))
   const closeDetail=()=>navigate('/notices')
   const cancelAction=async()=>{
     setBusy(true)
@@ -33,16 +33,18 @@ export default function Notices({noticeId}){
   }
   return <div>
     <PageHead title="Notices" sub="Official announcements and broadcast messages" actions={allowed&&<button className="btn btn-primary" onClick={()=>setCompose(true)}><BellIcon size={16}/> New notice</button>}/>
-    <Tabs tabs={[{key:'received',label:'Received',count:unread},...(allowed?[{key:'sent',label:'Sent',count:lists.sent.length},{key:'scheduled',label:'Scheduled',count:lists.scheduled.length},{key:'cancelled',label:'Cancelled',count:lists.cancelled.length}]:[])]} active={effectiveTab} onChange={setTab}/>
+    <Tabs tabs={[{key:'all',label:'All notices',count:lists.all.length},{key:'received',label:'Received',count:unread},...(allowed?[{key:'sent',label:'Sent',count:lists.sent.length},{key:'scheduled',label:'Scheduled',count:lists.scheduled.length},{key:'cancelled',label:'Cancelled',count:lists.cancelled.length}]:[])]} active={effectiveTab} onChange={setTab}/>
     <div className="flex wrap mb-3" style={{gap:8}}><input className="input" style={{maxWidth:320}} aria-label="Search notices" placeholder="Search notices…" value={q} onChange={e=>setQ(e.target.value)}/><select className="select" style={{width:'auto'}} aria-label="Priority" value={priority} onChange={e=>setPriority(e.target.value)}><option value="all">All priorities</option>{NOTICE_PRIORITIES.map(p=><option key={p}>{p}</option>)}</select></div>
     {!rows.length&&<Empty title="No notices" sub="Notices in this section will appear here."/>}
     <div className="flex-col" style={{gap:12}}>{rows.map(n=>{
-      const unreadNotice=effectiveTab==='received'&&!(n.readBy||[]).includes(currentUser.id)
+      const isRecipient=n.status==='Sent'&&n.recipientIds.includes(currentUser.id)
+      const isManaged=managed.some(item=>item.id===n.id)
+      const unreadNotice=isRecipient&&!(n.readBy||[]).includes(currentUser.id)
       return <article key={n.id} className={'card card-pad notice-card '+(n.priority==='Urgent'?'urgent':'')}>
         <div className="flex-between wrap" style={{gap:8}}><div className="flex wrap" style={{gap:8}}><span className={'badge '+(n.priority==='Urgent'?'red':'amber')}>{n.priority}</span>{unreadNotice&&<span className="badge purple">Unread</span>}<span className="muted small">{n.status==='Sent'?fmtDateTime(n.sentAt):n.scheduledAt?fmtDateTime(n.scheduledAt):fmtDateTime(n.createdAt)}</span></div><span className="muted small">{n.status}</span></div>
         <h3 style={{margin:'10px 0 4px'}}>{n.title}</h3><div className="muted small">{n.senderName} · {ROLES[n.senderRole]?.label||n.senderRole}</div>
-        <p className="notice-text notice-preview">{n.body}</p>{n.acknowledgmentRequired&&<div className="small muted">{(n.acknowledgedBy||[]).some(x=>x.userId===currentUser.id)?'Acknowledged':effectiveTab==='received'?'Acknowledgment required':(n.acknowledgedBy||[]).length+' acknowledged'}</div>}
-        <div className="flex-between wrap" style={{gap:8}}><span className="muted small">{effectiveTab!=='received'&&n.recipientIds.length+' recipients'+(n.status==='Sent'?' · '+(n.readBy||[]).length+' opened':'')}</span><div className="flex wrap"><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/notices/'+n.id)}>Read more</button>{n.status==='Scheduled'&&canCancel&&<button className="btn btn-ghost btn-sm" onClick={()=>setCancel(n)}>Cancel schedule</button>}{n.status==='Scheduled'&&canSchedule&&n.senderId===currentUser.id&&<button className="btn btn-secondary btn-sm" onClick={()=>setCompose({initial:n})}>Edit schedule</button>}</div></div>
+        <p className="notice-text notice-preview">{n.body}</p>{n.acknowledgmentRequired&&<div className="small muted">{(n.acknowledgedBy||[]).some(x=>x.userId===currentUser.id)?'Acknowledged':isRecipient?'Acknowledgment required':(n.acknowledgedBy||[]).length+' acknowledged'}</div>}
+        <div className="flex-between wrap" style={{gap:8}}><span className="muted small">{isManaged&&n.recipientIds.length+' recipients'+(n.status==='Sent'?' · '+(n.readBy||[]).length+' opened':'')}</span><div className="flex wrap"><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/notices/'+n.id)}>Read more</button>{n.status==='Scheduled'&&canCancel&&<button className="btn btn-ghost btn-sm" onClick={()=>setCancel(n)}>Cancel schedule</button>}{n.status==='Scheduled'&&canSchedule&&n.senderId===currentUser.id&&<button className="btn btn-secondary btn-sm" onClick={()=>setCompose({initial:n})}>Edit schedule</button>}</div></div>
       </article>
     })}</div>
     {noticeId&&<Modal open onClose={closeDetail} title={selected?.title||'Notice unavailable'} sub={selected?selected.senderName+' · '+(ROLES[selected.senderRole]?.label||selected.senderRole):'This notice is not available to your account.'} size="lg" footer={<button className="btn btn-secondary" onClick={closeDetail}>Close</button>}>
