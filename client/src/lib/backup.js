@@ -84,9 +84,9 @@ const ARRAY_FIELDS = {
   retentionRecords:['history'],ruleReferences:['history'],correspondence:['history','attachments'],returnPeriods:['history'],departmentReturns:['history'],returnConsolidations:['history'],returnDirectives:['history'],
   committees:['members'],committeeMeetings:['invited','conflicts','agendaVersions','minutesVersions','attendance','decisions'],
   recordRequests:['items','recipientIds','history'],
-  audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory'],
+  audits:['team','checklist','evidence','workpapers','comments','timeline','reviewHistory','meetingNotes'],
   departments:['units','systemStudies'],documents:['versions','sharedWith','tags'],
-  findings:['responses','recoveries','dispositionHistory','authorityHistory','reopenHistory','referrals','reminderPolicyHistory'],observations:['history','departmentResponses'],templates:['sections'],
+  findings:['responses','recoveries','dispositionHistory','authorityHistory','reopenHistory','referrals','reminderPolicyHistory','correctiveActions','replyVersions','ruleReferenceSnapshots'],observations:['history','departmentResponses'],templates:['sections'],
   teams:['memberIds'],messages:['to','readBy'],notifications:['readBy'],notices:['recipientIds','readBy'],rolePermissions:['actions']
 }
 const REQUIRED_STRINGS = {
@@ -149,7 +149,16 @@ export function parseWorkspaceBackup(input, storeNames) {
     for(const m of rows.committeeMeetings||[])if(!(rows.committees||[]).some(c=>c.id===m.committeeId))throw Error('Missing meeting constitution: '+m.id)
     for(const ret of rows.departmentReturns||[])if(ret.previousAcceptedId&&!(rows.departmentReturns||[]).some(x=>x.id===ret.previousAcceptedId&&x.departmentId===ret.departmentId&&x.periodId===ret.periodId))throw Error('Missing previous accepted return: '+ret.id)
     for(const c of rows.returnConsolidations||[])if(c.previousId&&!(rows.returnConsolidations||[]).some(x=>x.id===c.previousId&&x.periodId===c.periodId))throw Error('Missing previous consolidation: '+c.id)
-    for(const f of rows.findings||[])if(f.ruleReferenceSnapshot?.id&&!(rows.ruleReferences||[]).some(x=>x.id===f.ruleReferenceSnapshot.id&&x.version===f.ruleReferenceSnapshot.version))throw Error('Missing linked rule revision: '+f.id)
+    for(const f of rows.findings||[]){
+      const links=[...(f.ruleReferenceSnapshot?.id?[f.ruleReferenceSnapshot]:[]),...(f.ruleReferenceSnapshots||[])]
+      for(const ref of links)if(!isRecord(ref)||!ref.id||!(rows.ruleReferences||[]).some(x=>x.id===ref.id&&x.version===ref.version))throw Error('Missing linked rule revision: '+f.id)
+      const ids=new Set();for(const t of f.correctiveActions||[]){requireId(t,'Corrective action');if(ids.has(t.id)||!['Open','Verified'].includes(t.state)||!t.title||!t.owner||!t.dueDate||!Array.isArray(t.history))throw Error('Invalid corrective action: '+f.id);ids.add(t.id)}
+    }
+    for(const a of rows.audits||[]){
+      const ids=new Set();for(const n of a.meetingNotes||[]){requireId(n,'Audit meeting');if(ids.has(n.id)||!['Entry','Exit'].includes(n.type)||!n.date||!n.reference||!n.attendees||!n.discussion)throw Error('Invalid audit meeting: '+a.id);ids.add(n.id)}
+      for(const e of a.evidence||[])if(e.paraIds!==undefined){if(!Array.isArray(e.paraIds)||new Set(e.paraIds).size!==e.paraIds.length||e.paraIds.some(id=>!(rows.findings||[]).some(f=>f.id===id&&f.auditId===a.id&&f.departmentId===a.departmentId)))throw Error('Invalid linked evidence para: '+a.id)}
+      const s=a.closureSnapshot;if(s!==undefined&&s!==null){if(!isRecord(s)||s.version!==1||a.status!=='Closed'||s.audit?.id!==a.id||s.audit?.departmentId!==a.departmentId||s.audit?.closedAt!==a.closedAt||s.report?.id!==a.issuedReportId||s.report?.version!==a.issuedReportVersion||!Array.isArray(s.findings)||!s.capturedAt)throw Error('Invalid closure snapshot: '+a.id)}
+    }
     // New explicit office links must refer to a real unit in the selected department.
     // Old backups with only officeName remain valid and are never auto-linked.
     for (const user of rows.users||[]) if(user.officeId && !(rows.departments||[]).some(d=>d.id===user.departmentId&&(d.units||[]).some(u=>u.id===user.officeId))) throw new Error('Missing referenced office for '+user.id)

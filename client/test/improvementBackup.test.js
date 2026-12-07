@@ -1,0 +1,10 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {buildWorkspaceBackup,parseWorkspaceBackup} from '../src/lib/backup.js'
+const names=['files','audits','findings','ruleReferences'],a={id:'a',code:'A1',title:'Audit',departmentId:'d',status:'Closed',closedAt:'2026-01-05',issuedReportId:'r',issuedReportVersion:1,meetingNotes:[{id:'n',type:'Entry',date:'2026-01-01',reference:'M1',attendees:'Officers',discussion:'Records'}],evidence:[{id:'e',paraIds:['f'],pageReference:'p1'}]},f={id:'f',auditId:'a',departmentId:'d',title:'Finding',ruleReferenceSnapshots:[{id:'go',version:1}],correctiveActions:[{id:'t',title:'Task',owner:'Officer',dueDate:'2026-02-01',state:'Open',history:[]}]}
+const fixture=()=>({files:[],audits:[{...structuredClone(a),closureSnapshot:{version:1,capturedAt:a.closedAt,audit:{id:a.id,departmentId:a.departmentId,closedAt:a.closedAt},report:{id:'r',version:1},findings:[]}}],findings:[structuredClone(f)],ruleReferences:[{id:'go',version:1}]})
+test('backup round-trip preserves meeting notes, corrective tasks, multiple references and closure data; rejects broken new links',async()=>{
+ const data=fixture(),backup=await buildWorkspaceBackup(data,'test');assert.deepEqual(parseWorkspaceBackup(backup,names).rows,data)
+ for(const [mutate,error] of [[s=>s.audits[0].evidence[0].paraIds=['other'],/linked evidence/],[s=>s.findings[0].ruleReferenceSnapshots[0].version=2,/rule revision/],[s=>s.audits[0].closureSnapshot.report.version=2,/closure snapshot/],[s=>s.findings[0].correctiveActions[0].state='Invented',/corrective action/],[s=>s.audits[0].meetingNotes.push(s.audits[0].meetingNotes[0]),/audit meeting/]]){const invalid=structuredClone(backup);mutate(invalid.stores);assert.throws(()=>parseWorkspaceBackup(invalid,names),error)}
+ const legacy=fixture();delete legacy.audits[0].closureSnapshot;delete legacy.audits[0].meetingNotes;delete legacy.audits[0].evidence[0].paraIds;delete legacy.findings[0].correctiveActions;delete legacy.findings[0].ruleReferenceSnapshots;assert.deepEqual(parseWorkspaceBackup(await buildWorkspaceBackup(legacy,'test'),names).rows,legacy)
+})
