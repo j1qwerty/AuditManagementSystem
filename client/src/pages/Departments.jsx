@@ -16,13 +16,17 @@ import { requireAction, references, departmentFields } from '../lib/planningRule
 export default function Departments() {
   const { data, guardedRecord, currentUser, toast, can } = useData()
   const [statusF, setStatusF] = useState('all')
+  const [typeF, setTypeF] = useState('all')
   const [showOffices,setShowOffices]=useState(false)
   const [editing, setEditing] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
 
   const rows = useMemo(
-    () => data.departments.filter((d) => statusF === 'all' || (d.status || 'Active') === statusF),
-    [data.departments, statusF]
+    () => data.departments.filter((d) =>
+      (statusF === 'all' || (d.status || 'Active') === statusF) &&
+      (typeF === 'all' || (d.organizationType || 'Unclassified') === typeF)
+    ),
+    [data.departments, statusF, typeF]
   )
 
   const stats = (d) => {
@@ -57,13 +61,14 @@ export default function Departments() {
         actions={<><button className="btn btn-secondary" onClick={()=>setShowOffices(v=>!v)}>{showOffices?'Department list':'Office directory'}</button>{can('department.manage')&&!showOffices&&<button className="btn btn-primary" onClick={() => setEditing({ new: true })}>+ Add Department</button>}</>}
       />
 
-      {showOffices?<OfficeDirectory departments={data.departments}/>:<>
       <div className="grid grid-4 mb-3">
         <StatCard label="All Departments" value={data.departments.length} strip="#8b53ac" onClick={() => setStatusF('all')} foot="in the audit universe" />
         <StatCard label="Active" value={data.departments.filter((d) => (d.status || 'Active') === 'Active').length} strip="#0f9d6e" onClick={() => setStatusF('Active')} foot="auditable" />
         <StatCard label="Inactive" value={data.departments.filter((d) => d.status === 'Inactive').length} strip="#8d7f9a" onClick={() => setStatusF('Inactive')} foot="deactivated" />
         <StatCard label="With Open Findings" value={data.departments.filter((d) => data.findings.some((f) => f.departmentId === d.id && !['Resolved', 'Closed'].includes(f.status))).length} strip="#ff3381" foot="unresolved findings" />
       </div>
+
+      {showOffices ? <OfficeDirectory departments={data.departments}/> : <>
 
       <DataTable
         rows={rows}
@@ -98,7 +103,8 @@ export default function Departments() {
         searchKeys={['name', 'code', 'headName', 'headDesignation']}
         searchPlaceholder="Search departments…"
         filters={[
-          { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }] }
+          { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }] },
+          { value: typeF, onChange: setTypeF, options: [{ value: 'all', label: 'All department types' }, ...ORGANIZATION_TYPES.map(type => ({ value: type, label: type }))] }
         ]}
         rowClick={(d) => navigate(`/department/${d.id}`)}
         csvName="departments"
