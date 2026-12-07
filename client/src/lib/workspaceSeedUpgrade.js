@@ -54,7 +54,7 @@ export function planWorkspaceSeedUpgrade(rows,password,now=Date.now()){
    if(!isOldDirectory&&!wasPlaceholder)return unit
    return {...unit,...(wasPlaceholder||isOldDirectory&&[prior.name+' - '+unit.district,prior.name+' - '+unit.division,'District Treasury, '+unit.district].includes(unit.name)?{name:replacement.name}:{}),...(isOldDirectory?{head:replacement.head}:{}),...(!unit.departmentId?{departmentId:prior.id}:{})}
   })
-  if(directory.departments.some(d=>d.id===prior.id))next.units.push(...freshUnits.filter(u=>!oldUnits.some(o=>o.id===u.id)))
+  if(directory.departments.some(d=>d.id===prior.id))next.units.push(...freshUnits.filter(u=>!oldUnits.some(o=>o.id===u.id||(o.districtId===u.districtId&&o.name?.toLowerCase()===u.name.toLowerCase()))))
   if(JSON.stringify(next)!==JSON.stringify(prior))patches.set(prior.id,next)
  }
  const mergedDepts=rows.departments.map(d=>patches.get(d.id)||d)
@@ -72,6 +72,10 @@ export function planWorkspaceSeedUpgrade(rows,password,now=Date.now()){
   if(prior.id.startsWith('u_up_demo_')&&prior.name.endsWith(' (Demo)'))next.name=prior.name.slice(0,-7)
   const office=allDepts.find(d=>d.id===prior.departmentId)?.units?.find(u=>u.id===prior.officeId)
   if(office&&(prior.officeName===oldOfficeNames[office.id]||prior.officeName==='District Treasury, '+prior.district||prior.officeName==='District Administration - '+prior.district))next.officeName=office.name
+  if(prior.id.startsWith('u_up_demo_')&&prior.name.endsWith(' (Demo)')&&!prior.officeId&&prior.departmentId===fresh.departmentId&&prior.district===fresh.district){
+   const linked=allDepts.find(d=>d.id===fresh.departmentId)?.units?.find(u=>u.id===fresh.officeId)
+   if(linked&&(!prior.officeName||/^(Departmental audit posting|Illustrative divisional posting|District Treasury|District Administration|Headquarters \/ departmental office)/.test(prior.officeName))){next.officeId=linked.id;next.officeName=linked.name}
+  }
   if(JSON.stringify(next)!==JSON.stringify(prior))userPatches.push(next)
  }
  plan.users.push(...userPatches,...directoryPlan.users)
@@ -80,6 +84,8 @@ export function planWorkspaceSeedUpgrade(rows,password,now=Date.now()){
  for(const [store,records] of Object.entries(additions))plan[store].push(...records)
  const finalRows={...interim,users:[...interim.users,...additions.users],departments:[...allDepts,...additions.departments]}
  const noticeData=buildWorkspaceNotices(finalRows,now)
- for(const key of ['notices','notifications'])plan[key].push(...noticeData[key].filter(n=>!(rows[key]||[]).some(o=>o.id===n.id)))
+ plan.notices.push(...noticeData.notices.filter(n=>!(rows.notices||[]).some(o=>o.id===n.id)))
+ const addedNoticeIds=new Set(plan.notices.map(n=>n.id))
+ plan.notifications.push(...noticeData.notifications.filter(n=>addedNoticeIds.has(n.entityId)||addedNoticeIds.has(n.noticeId)||[...addedNoticeIds].some(id=>n.id.startsWith(id+'-'))).filter(n=>!(rows.notifications||[]).some(o=>o.id===n.id)))
  return plan
 }
