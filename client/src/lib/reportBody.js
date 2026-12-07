@@ -6,9 +6,42 @@ export function safeAccent(value) {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : '#8b53ac'
 }
 
+// Official inspection reports always contain the para sections, even if a
+// generic template omits Findings & Analysis. Use the existing frozen
+// projection, not current workspace findings or unapproved legal conclusions.
+function inspectionBody(r,data,viewer){
+ const a=data.audits.find(x=>x.id===r.auditId)||{},d=data.departments.find(x=>x.id===r.departmentId)
+ const s=r.status==='Approved'&&r.approvedInspection?r.approvedInspection.content:r.inspection||{}
+ const frozen=r.status==='Final'&&r.snapshot?.version===1
+ const val=x=>x===null||x===undefined||x===''?'Not recorded':String(x)
+ const e=x=>escapeHtml(val(x)),p=(label,x)=>'<p><b>'+escapeHtml(label)+'.</b> '+e(x).replace(/\r\n?|\n/g,'<br/>')+'</p>'
+ const findings=data.findings.filter(f=>f.auditId===r.auditId)
+ const para=f=>'<h3>'+e(f.officialNumber||f.paraReference||'Unnumbered para')+' · '+e(f.title)+'</h3>'+
+  p('Applicable rule / criteria',f.ruleReference)+p('Facts, condition, cause and effect as recorded',f.description)+
+  p('Amount involved (INR)',Number.isFinite(f.amountInvolved)?new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}).format(f.amountInvolved):null)+
+  p('Recommendation / required action',f.recommendation)+p('Recorded departmental comments',(f.responses||[]).filter(x=>x.role==='coordinator'||x.audience==='auditee').map(x=>x.text).filter(Boolean).join('\n'))
+ const part=(id,label)=>'<h2>'+escapeHtml(label)+'</h2>'+ (findings.filter(f=>f.part===id).map(para).join('')||'<p>No paras recorded in this part.</p>')
+ let html='<h1>'+e(r.title)+'</h1>'+p('Report version and status','v'+(r.version||1)+' · '+r.status)
+ if(r.status==='Final')html+=p('Record status',frozen?'Issued snapshot; exported copy is editable and is not digitally signed.':'Historical final report; original issued snapshot unavailable. This is a reconstruction.')
+ else html+=p('Record status','Draft / review copy. Not an issued report.')
+ if(r.digitalSignature)html+=p('Signature','Detached record signature attached; certificate trust not verified. The exported file is not digitally signed.')
+ html+='<h2>Part I – General information</h2>'+tableHTML(['Particular','Recorded value'],[
+ ['Audit reference',a.code],['Audited office',a.unitName||s.officeDDO],['Department',d?.name],['Audited period',s.period||a.fiscalYear],['Audit authority',s.authority],['Audit type',a.type],['Fieldwork dates',[a.startDate,a.endDate].filter(Boolean).map(fmtDate).join(' to ')],['Scope',s.scope||a.scope],['Methodology',s.methodology],['Limitations',s.limitations],['Office / DDO reference',s.officeDDO]
+ ])+p('Introduction and objectives',a.objectives)+p('Previous audit objections / compliance',s.previousObjections)
+ if(r.summary)html+='<h2>Executive summary</h2>'+p('Recorded summary',r.summary)
+ html+=part('II(A)','Part II(A) – Serious objections')+part('II(B)','Part II(B) – General objections')
+ const other=findings.filter(f=>!['II(A)','II(B)'].includes(f.part))
+ if(other.length)html+='<h2>Other / unclassified findings</h2><p>These are not classified official paras.</p>'+other.map(para).join('')
+ html+='<h2>Annexures and references</h2>'+p('Recorded annexures',s.annexures)
+ if(r.corrigendumOf)html+=p('Original report reference',r.corrigendumOf)
+ html+='<h2>Approval and issue</h2>'+tableHTML(['Particular','Recorded value'],[['Approved by',r.approvedBy],['Approved date',r.approvedAt?fmtDate(r.approvedAt):''],['Issued by',r.issuedBy],['Issued date',r.issuedAt?fmtDate(r.issuedAt):''],['Dispatch reference',r.dispatch?.number],['Response due',r.dispatch?.responseDue]])
+ return html+'<p>Authorized officer / designation: ____________________</p>'
+}
+
 export function buildReportBody(r, data, currentUser) {
     const snapshot = r.status==='Final' && r.snapshot?.version===1 ? r.snapshot : null
     data=reportViewInputs(r,data,currentUser)
+    if(r.officialInspection)return inspectionBody(r,data,currentUser)
     const renderedAt=snapshot?.renderedAt || new Date().toISOString()
     const attribution=snapshot?r.issuedBy:currentUser.name
     const deptName = id => data.departments.find(d => d.id === id)?.name || '—'

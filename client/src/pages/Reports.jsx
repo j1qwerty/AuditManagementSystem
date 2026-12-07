@@ -324,7 +324,7 @@ export default function Reports() {
 }
 
 
-function InspectionFields({f,set}){return <div className="form-grid">{inspectionFields.map(k=><div className="field span-all" key={k}><label>{k==='officeDDO'?'Office / DDO':k[0].toUpperCase()+k.slice(1)}</label><textarea className="textarea" rows={2} value={f.inspection?.[k]||''} onChange={e=>set('inspection',{...(f.inspection||{}),[k]:e.target.value})}/></div>)}<div className="field"><label>Approved response period (days)</label><input className="input" type="number" min="1" max="365" value={f.responseDays||''} onChange={e=>set('responseDays',e.target.value)}/></div></div>}
+function InspectionFields({f,set}){return <div className="form-grid">{inspectionFields.map(k=><div className="field span-all" key={k}><label>{k==='officeDDO'?'Office / DDO':k==='previousObjections'?'Previous audit objections / compliance (optional)':k[0].toUpperCase()+k.slice(1)}</label><textarea className="textarea" rows={2} value={f.inspection?.[k]||''} onChange={e=>set('inspection',{...(f.inspection||{}),[k]:e.target.value})}/></div>)}<div className="field"><label>Approved response period (days)</label><input className="input" type="number" min="1" max="365" value={f.responseDays||''} onChange={e=>set('responseDays',e.target.value)}/></div></div>}
 function GenerateModal({ data, onClose, onSave,original }) {
   const [f, setF] = useState(() => ({
     auditId: original?.auditId||(data.audits[0] || {}).id || '',

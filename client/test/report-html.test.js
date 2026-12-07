@@ -48,3 +48,13 @@ test('I09: Word and print document titles are literal text', async () => {
     URL.createObjectURL=originalCreate;URL.revokeObjectURL=originalRevoke;globalThis.setTimeout=originalTimeout
   }
 })
+
+test('IMP-07: official inspection uses frozen Part I and para narratives, without invented financial findings',()=>{
+ const data={audits:[{id:'a',departmentId:'d',code:'AUD-A',unitName:'Office',objectives:'Audit objectives'}],departments:[{id:'d',name:'Department'}],templates:[{id:'t',sections:[]}],findings:[{id:'f',auditId:'a',departmentId:'d',part:'II(A)',officialNumber:'A-1',title:'Frozen finding',description:'Voucher <missing>',ruleReference:'Rule 12',amountInvolved:500,recommendation:'Furnish voucher'},{id:'b',auditId:'a',departmentId:'d',part:'II(B)',officialNumber:'B-1',title:'Second para',description:'Register unavailable'},{id:'x',auditId:'other',departmentId:'d',title:'OTHER AUDIT'}],observations:[]}
+ const r={id:'r',officialInspection:true,auditId:'a',departmentId:'d',templateId:'t',title:'Inspection',status:'Final',version:1,issuedAt:'2026-01-01',inspection:{authority:'Order 1',period:'FY',officeDDO:'DDO',methodology:'Sampling',scope:'Vouchers',limitations:'None',annexures:'Annexure 1',previousObjections:'Prior reply awaited'},snapshot:{version:1,scopeVersion:2,inputs:JSON.parse(JSON.stringify(data))}}
+ data.findings[0].title='CHANGED LIVE'
+ const html=buildReportBody(r,data,{role:'coordinator',name:'Officer'})
+ for(const t of ['Part I','Part II(A)','Part II(B)','Frozen finding','Voucher &lt;missing&gt;','Rule 12','500.00','Furnish voucher','Prior reply awaited','Annexure 1','Issued snapshot'])assert.ok(html.includes(t),t)
+ assert.doesNotMatch(html,/CHANGED LIVE|OTHER AUDIT|<missing>|₹500 loss/)
+ assert.match(html,/Amount involved \(INR\).*Not recorded/)
+})

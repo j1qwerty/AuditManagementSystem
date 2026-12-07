@@ -2,7 +2,7 @@ import {assertOfficialNumbers,partOf} from './officialParaRules.js'
 import {officeRecipient} from './requestRules.js'
 import {projectReportInputs} from './reportProjection.js'
 const clean=v=>String(v??'').trim()
-export const inspectionFields=['authority','period','officeDDO','methodology','scope','limitations','annexures']
+export const inspectionFields=['authority','period','officeDDO','methodology','scope','limitations','annexures','previousObjections']
 export function inspectionContent(form,audit){
  const fields=Object.fromEntries(inspectionFields.map(k=>[k,clean(form?.[k])]))
  if(inspectionFields.slice(0,6).some(k=>!fields[k]))throw Error('Complete actual audit authority, period, office/DDO, methodology, scope and limitations (or state none).')
