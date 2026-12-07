@@ -79,3 +79,8 @@ The complete starter workspace is initialized automatically, including the origi
 ### V-0.3 UI refresh
 
 The [verification checklist](V0.3_VERIFICATION_CHECKLIST.md#v-03-ui-refresh-and-demonstration-navigation) records the current navigation, role-gated rule registration, report revisions and template changes, office registers, returns and message/activity improvements. The existing demonstration Word documents retain their original wording; route URLs remain stable. Check the latest branch Actions results before client acceptance.
+
+
+### Administrator access
+
+Active System Administrators have all registered application permissions, including new actions added in future versions. The admin permission list is read-only, and existing workspaces do not need reseeding. Administrators can manage rule sources, departmental and state returns, official para follow-up and disposition, and inspect correspondence and committee proceedings across the workspace. Workflow state, independent reviewer requirements and actual named official appointments for office dispatch/receipt and committee duties remain enforced. Administrator access is a prototype management privilege, not a statutory appointment.
