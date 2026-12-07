@@ -966,3 +966,11 @@ table.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .report-stage-step.done{background:#0f9d6e14;color:var(--text);border-color:#0f9d6e55}
 .report-preview-frame{width:100%;height:440px;border:1px solid var(--border);border-radius:8px;background:white;margin-top:12px}
 @media(max-width:650px){.report-stage{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Periodic returns: concise registry, expandable source records */
+.return-mini-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.return-mini{border-radius:9px;background:var(--surface-2);border:1px solid var(--border);padding:10px 12px;min-width:0}
+.return-mini span{display:block;color:var(--text-3);font-size:11px;margin-bottom:4px}
+.return-mini b{font-size:15px;overflow-wrap:anywhere}
+.return-snapshot .table-wrap{margin-bottom:14px}
+@media(max-width:700px){.return-mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
