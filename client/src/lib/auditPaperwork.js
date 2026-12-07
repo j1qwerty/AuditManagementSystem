@@ -1,5 +1,6 @@
 // Audit-specific, internal paperwork. Frozen closure data is independent of
 // issue snapshots; subsequent para follow-up never changes a closure snapshot.
+import {independentComplianceCases} from './complianceCases.js'
 import {officeRecipient} from './requestRules.js'
 import {canAccess} from './scopeRules.js'
 import {resolveActor} from './appointmentRules.js'
@@ -13,6 +14,7 @@ const official=f=>f.lifecycleVersion===1&&!!f.issuedAt&&['II(A)','II(B)'].includ
 const terminal=f=>['Disposed','Closed','Resolved'].includes(f.status)
 function findingData(f){
  return {...pick(f,['id','title','description','category','severity','part','officialNumber','paraReference','lifecycleVersion','issuedAt','issuedReportId','issuedReportVersion','status','paraState','dueDate','recommendation','ruleReference','ruleReferenceSnapshot','ruleReferenceSnapshots','amountInvolved','complianceStatus','disposedAt']),
+  correctiveActions:list(f.correctiveActions).map(t=>pick(t,['id','title','owner','dueDate','state','verifiedReplyVersion','verificationNote','verifiedAt'])),
   recovery:f.lifecycleVersion===1?recoveryTotals(f):null,
   recoveryLedger:list(f.recoveryLedger).map(x=>pick(x,['id','kind','state','amountPaise','reference','head','date','submittedAt','verifiedAt','reverses','at'])),
   replies:list(f.replyVersions).filter(x=>x.submittedAt&&x.state!=='Draft').map(x=>pick(x,['version','state','text','nil','reason','reference','owner','actionDue','submittedAt','approvalReference','verifiedAt','reviewReason'])),
@@ -30,7 +32,7 @@ export function captureAuditPaperwork(a,rows,at,report){
   workpapers:list(a.workpapers).map(w=>pick(w,['ref','title','status'])),
   requests:list(rows.recordRequests).filter(r=>matching(a,r)).map(r=>({...pick(r,['id','authority','period','deadline','status','issuedAt']),items:list(r.items).map(i=>pick(i,['name','status']))})),
   findings:list(rows.findings).filter(f=>matching(a,f)).map(findingData),
-  independentCases:list(rows.observations).filter(o=>matching(a,o)&&!o.findingId).map(o=>pick(o,['title','requirement','source','externalReference','status','complianceStatus','dueDate'])),
+  independentCases:independentComplianceCases(rows.observations,rows.findings).filter(o=>matching(a,o)).map(o=>pick(o,['title','requirement','source','externalReference','status','complianceStatus','dueDate'])),
   report:r?{...pick(r,['id','title','version','issuedAt','issuedBy','approvedAt','approvedBy','summary','inspection']),dispatch:pick(r.dispatch,['number','date','responseDue'])}:null
  })
 }
@@ -115,6 +117,7 @@ export function auditPaperworkBlocks(kind,s,lang='en'){
    }
   }
   if(all.some(f=>!official(f)))out.push(section('Other / historical findings','अन्य / ऐतिहासिक निष्कर्ष'),table([l('Finding','निष्कर्ष'),l('Status','स्थिति'),l('Description','विवरण')],all.filter(f=>!official(f)).map(f=>[f.title,f.status,f.description])))
+  if(paras.some(f=>list(f.correctiveActions).length))out.push(section('Corrective actions','सुधारात्मक कार्रवाई'),table([l('Para','प्रस्तर'),l('Action','कार्रवाई'),l('Responsible officer','उत्तरदायी अधिकारी'),l('Due','देय तिथि'),l('Status','स्थिति')],paras.flatMap(f=>list(f.correctiveActions).map(t=>[f.officialNumber,t.title,t.owner,t.dueDate,t.state]))))
   if(list(s.independentCases).length)out.push(section('Independent compliance cases','स्वतंत्र अनुपालन प्रकरण'),table([l('Case','प्रकरण'),l('Source','स्रोत'),l('Status','स्थिति')],s.independentCases.map(o=>[o.title,o.source,o.status])))
   out.push(section('Review, issue and closure','समीक्षा, निर्गमन एवं समापन'),fields([[l('Approved by','अनुमोदनकर्ता'),r?.approvedBy],[l('Approved date','अनुमोदन तिथि'),date(r?.approvedAt)],[l('Issued by','निर्गमनकर्ता'),r?.issuedBy],[l('Issue date','निर्गमन तिथि'),date(r?.issuedAt)],[l('Dispatch reference','प्रेषण संदर्भ'),r?.dispatch?.number],[l('Closed by','समापनकर्ता'),a.closedByName],[l('Closure reason','समापन का कारण'),a.closureReason]]),p(l('Audit closure does not establish settlement of outstanding objections.','लेखा परीक्षा समापन से लंबित आपत्तियों का निस्तारण स्वतः सिद्ध नहीं होता।')))
  }
@@ -122,7 +125,7 @@ export function auditPaperworkBlocks(kind,s,lang='en'){
  if(['atr','atr-blank'].includes(kind)){
   out.push(section('Para-wise response','प्रस्तरवार अनुपालन'),table([l('Para','प्रस्तर'),l('Objection / action required','आपत्ति / अपेक्षित कार्रवाई'),l('Action taken / reference','कृत कार्रवाई / संदर्भ'),l('Owner / date','उत्तरदायी / तिथि'),l('Verification','सत्यापन')],paras.map(f=>{
    const reply=kind==='atr'?list(f.replies).at(-1):null
-   return [f.part+' '+(f.officialNumber||''),[f.title,f.recommendation].filter(Boolean).join('\n'),reply?[reply.text,reply.reference,reply.nil?reply.reason:''].filter(Boolean).join('\n'):'',reply?[reply.owner,reply.actionDue].filter(Boolean).join('\n'):'',reply?[reply.state,reply.reviewReason].filter(Boolean).join('\n'):'']
+   return [f.part+' '+(f.officialNumber||''),[f.title,f.recommendation,...list(f.correctiveActions).map(t=>[t.title,t.owner,t.dueDate].filter(Boolean).join(' · '))].filter(Boolean).join('\n'),reply?[reply.text,reply.reference,reply.nil?reply.reason:''].filter(Boolean).join('\n'):'',reply?[reply.owner,reply.actionDue].filter(Boolean).join('\n'):'',reply?[reply.state,reply.reviewReason].filter(Boolean).join('\n'):'']
   })))
  }
  if(kind==='recovery'){

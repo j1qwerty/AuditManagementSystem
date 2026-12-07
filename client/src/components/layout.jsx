@@ -1,5 +1,6 @@
 // App shell: sidebar (role-filtered navigation), topbar with global search,
 // notifications (color-coded, click-through) and user menu.
+import {complianceCases} from '../lib/complianceCases.js'
 import { useMemo, useState, useCallback, useEffect } from 'react'
 import { Link, navigate, useRoute, useNavHistory, goBack, routeTitle } from '../lib/router'
 import { useAuth } from '../context/AuthContext'
@@ -108,7 +109,7 @@ export function AppLayout({ children }) {
   const counts = useMemo(() => {
     const openFindings = data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length
     const activeAudits = data.audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).length
-    const overdue = data.observations.filter((o) => o.status !== 'Resolved' && new Date(o.dueDate) < new Date()).length
+    const overdue = complianceCases(data.observations,data.findings).filter((o) => o.status !== 'Resolved' && new Date(o.dueDate) < new Date()).length
     return { openFindings, activeAudits, overdue, unreadMsg: unreadThreads.size }
   }, [data, unreadThreads])
 

@@ -1,3 +1,4 @@
+import {complianceCases,independentComplianceCases} from '../lib/complianceCases.js'
 import {taskInbox} from '../lib/taskInbox.js'
 import OfficialMetrics from '../components/OfficialMetrics.jsx'
 import { canRoute, canModule } from '../lib/permissions'
@@ -18,6 +19,7 @@ export default function Dashboard() {
   const role = currentUser.role
   const pendingWork = useMemo(() => taskInbox(data,currentUser), [data,currentUser])
 
+  const cases=useMemo(()=>complianceCases(data.observations,data.findings),[data.observations,data.findings])
   const isAuditTeam = ['admin', 'director', 'cao', 'senior', 'junior'].includes(role)
   const isCoordinator = role === 'coordinator'
 
@@ -26,15 +28,15 @@ export default function Dashboard() {
     const active = data.audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status))
     const openFindings = data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status))
     const critical = openFindings.filter((f) => f.severity === 'Critical').length
-    const overdueObs = data.observations.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0)
-    const resolvedObs = data.observations.filter((o) => o.status === 'Resolved')
+    const overdueObs = cases.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0)
+    const resolvedObs = cases.filter((o) => o.status === 'Resolved')
     const verifiedObs=resolvedObs.filter(o=>o.complianceStatus==='Compliant')
-    const complianceRate = data.observations.length ? Math.round((verifiedObs.length / data.observations.length) * 100) : 0
+    const complianceRate = cases.length ? Math.round((verifiedObs.length / cases.length) * 100) : 0
     const pendingReview = data.audits.filter((a) => a.status === 'Under Review')
     const reportsInReview = data.reports.filter((r) => ['In Review', 'Approved'].includes(r.status))
     const flagged = detectAnomalies(data.transactions).filter((f) => f.score >= 20 && (f.txn.anomalyReview?.status || 'Pending review') === 'Pending review')
     return { active, openFindings, critical, overdueObs, resolvedObs, verifiedObs, complianceRate, pendingReview, reportsInReview, flagged }
-  }, [data])
+  }, [data,cases])
 
   // ---------------- my scope ----------------
   const myAudits = useMemo(() => {
@@ -89,7 +91,7 @@ export default function Dashboard() {
   // deadlines ----------------------------------------------------------------
   const deadlines = useMemo(() => {
     const items = []
-    data.observations.filter((o) => o.status !== 'Resolved').forEach((o) =>
+    independentComplianceCases(data.observations,data.findings).filter((o) => o.status !== 'Resolved').forEach((o) =>
       items.push({ kind: 'Observation', title: o.title, due: o.dueDate, to: '/compliance', late: daysFromNow(o.dueDate) < 0 })
     )
     data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).forEach((f) =>
@@ -137,10 +139,10 @@ export default function Dashboard() {
           foot={`${m.critical} critical severity`}
           onClick={() => navigate('/findings')} />
         <StatCard label="Overdue Compliance" value={m.overdueObs.length} icon={{ glyph: '⏰', color: '#c21f38', soft: '#ffe9ed' }} strip="#e0364f"
-          foot={`${data.observations.filter((o) => o.status !== 'Resolved').length - m.overdueObs.length} on track`}
+          foot={`${cases.filter((o) => o.status !== 'Resolved').length - m.overdueObs.length} on track`}
           onClick={canModule(currentUser, 'compliance') ? () => navigate('/compliance') : undefined} />
-        <StatCard label="Verified Compliance" value={data.observations.length?`${m.complianceRate}%`:"N/A"} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
-          foot={`${m.verifiedObs.length} of ${data.observations.length} verified compliant`}
+        <StatCard label="Verified Compliance" value={cases.length?`${m.complianceRate}%`:"N/A"} icon={{ glyph: '✓', color: '#0b7f58', soft: '#e7f6ef' }} strip="#0f9d6e"
+          foot={`${m.verifiedObs.length} of ${cases.length} verified compliant and settled`}
           onClick={canModule(currentUser, 'compliance') ? () => navigate('/compliance') : undefined} />
         <StatCard label="Flagged Payments" value={m.flagged.length} icon={{ glyph: '⚠', color: '#b45f06', soft: '#fdf3e3' }} strip="#d97706"
           foot="Awaiting anomaly review"

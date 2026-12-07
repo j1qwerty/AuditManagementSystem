@@ -1,3 +1,4 @@
+import {linkedOfficialFinding} from './complianceCases.js'
 import {canAccess} from './scopeRules.js'
 import {officeRecipient} from './requestRules.js'
 const clean=v=>String(v??'').trim()
@@ -37,7 +38,7 @@ export function replyCommand(f,cmd,rows,actor,now=new Date().toISOString()){
  throw Error('Unsupported response command.')
 }
 export function linkedParaProjection(o,findings){
- const f=findings.find(f=>f.id===o.findingId&&f.lifecycleVersion===1)
+ const f=linkedOfficialFinding(o,findings)
  if(!f)return o
- return {...o,status:f.status==='Disposed'?'Resolved':'Open',complianceStatus:f.complianceStatus||'Pending',dueDate:f.dueDate,canonicalParaId:f.id,paraState:f.paraState}
+ return {...o,originalObservationStatus:o.originalObservationStatus||o.status,originalObservationDueDate:o.originalObservationDueDate||o.dueDate,status:f.status==='Disposed'?'Resolved':'Open',complianceStatus:f.complianceStatus||'Pending',dueDate:f.dueDate,canonicalParaId:f.id,paraState:f.paraState}
 }

@@ -34,6 +34,7 @@ export function taskInbox(data,actor,now=Date.now()){
   if(actor.role!=='coordinator'&&can('finding.close',f)){
    if(last?.state==='Submitted'&&![last.by,last.submittedBy].includes(actor.id))add('Verify para reply',f,'finding.close',link,f.officialNumber+' · '+f.title,f.dueDate)
    if(f.extensionRequest?.state==='Pending')add('Decide extension',f,'finding.close',link,f.title,f.dueDate)
+   if(last?.verifiedAt&&last.verifiedBy&&last.submittedBy&&['Compliant','Partially Compliant'].includes(last.state)&&![last.by,last.submittedBy].includes(last.verifiedBy)&&![last.by,last.submittedBy].includes(actor.id))for(const t of list(f.correctiveActions).filter(t=>t.state==='Open'))add('Verify corrective action',{...t,id:f.id+':'+t.id,severity:f.severity},'finding.close',link,f.officialNumber+' · '+t.title,t.dueDate)
    if(list(f.recoveryLedger).some(x=>x.state==='Pending'&&x.submittedBy!==actor.id))add('Verify recovery receipt',f,'finding.close',link,f.title,f.dueDate)
   }
  }

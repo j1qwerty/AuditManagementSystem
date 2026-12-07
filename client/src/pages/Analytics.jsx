@@ -1,3 +1,4 @@
+import {independentComplianceCases} from '../lib/complianceCases.js'
 import OfficialMetrics from '../components/OfficialMetrics.jsx'
 import { verifiedComplianceHistory } from '../lib/tenderRules.js'
 import { requireAction } from '../lib/planningRules.js'
@@ -40,7 +41,7 @@ export default function Analytics() {
     return months
   }, [data.findings])
 
-  const complianceMonthly=useMemo(()=>verifiedComplianceHistory(data.observations),[data.observations])
+  const complianceMonthly=useMemo(()=>verifiedComplianceHistory(independentComplianceCases(data.observations,data.findings)),[data.observations,data.findings])
   const complianceProjection=useMemo(()=>{
     const history=complianceMonthly.filter(m=>m.value!==null)
     const rates=history.map(m=>m.value)
@@ -53,7 +54,7 @@ export default function Analytics() {
   const deptRisk = useMemo(
     () =>
       data.departments
-        .map((d) => ({ d, ...computeDepartmentRisk(d, { findings: data.findings, observations: data.observations, audits: data.audits }) }))
+        .map((d) => ({ d, ...computeDepartmentRisk(d, { findings: data.findings, observations: independentComplianceCases(data.observations,data.findings), audits: data.audits }) }))
         .sort((a, b) => b.score - a.score),
     [data]
   )
@@ -172,7 +173,7 @@ export default function Analytics() {
               </div>
             </div>
             <div className="card">
-              <div className="card-head"><h3>Verified Compliance & Projection <InfoTip text="Cumulative verified compliant observations divided by observations raised through each month. Projection is a simple heuristic, not an audit assurance or prediction guarantee." /></h3></div>
+              <div className="card-head"><h3>Verified Compliance & Projection <InfoTip text="Cumulative verified compliant independent cases divided by independent cases raised through each month. Official para metrics are separate. Projection is a simple heuristic, not an audit assurance or prediction guarantee." /></h3></div>
               <div className="card-pad">
                 <LineChart data={complianceProjection} valueLabel="%" height={190} />
               </div>
@@ -189,7 +190,7 @@ export default function Analytics() {
                 <HBarChart
                   data={deptRisk.slice(0, 8).map((r) => ({
                     label: r.d.code, value: r.score, color: '#0488fb',
-                    rows: [['Risk score', r.score], ['Open findings', data.findings.filter((f) => f.departmentId === r.d.id && !['Resolved', 'Closed','Disposed'].includes(f.status)).length], ['Resolved obs.', data.observations.filter((o) => o.departmentId === r.d.id && o.status === 'Resolved').length]]
+                    rows: [['Risk score', r.score], ['Open findings', data.findings.filter((f) => f.departmentId === r.d.id && !['Resolved', 'Closed','Disposed'].includes(f.status)).length], ['Resolved obs.', independentComplianceCases(data.observations,data.findings).filter((o) => o.departmentId === r.d.id && o.status === 'Resolved').length]]
                   }))}
                   formatValue={(v) => v}
                   onItemClick={(d) => navigate(`/department/${(deptRisk.find((r) => r.d.code === d.label) || {}).d.id}`)}

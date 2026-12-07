@@ -1,3 +1,4 @@
+import {complianceCases} from '../lib/complianceCases.js'
 import { ComplianceResponsePanel, ResolutionForm } from '../components/ParaFollowup'
 import { resolveCompliance } from '../lib/paraRules.js'
 // Compliance Tracking - observation follow-up with reminders, escalations
@@ -40,8 +41,10 @@ export default function Compliance() {
   const caoIds = data.users.filter((u) => u.role === 'cao').map((u) => u.id)
   const directorIds = data.users.filter((u) => u.role === 'director').map((u) => u.id)
 
+  const cases=useMemo(()=>complianceCases(data.observations,data.findings),[data.observations,data.findings])
+  const openCase=o=>o.canonicalParaId?navigate('/findings?finding='+encodeURIComponent(o.canonicalParaId)):setView(o)
   const rows = useMemo(() => {
-    let list = data.observations
+    let list = cases
     if (activeTab === 'open') list = list.filter((o) => !['Resolved'].includes(o.status))
     if (activeTab === 'escalated') list = list.filter((o) => o.status === 'Escalated')
     if (activeTab === 'resolved') list = list.filter((o) => o.status === 'Resolved')
@@ -49,16 +52,16 @@ export default function Compliance() {
       .filter((o) => deptF === 'all' || o.departmentId === deptF)
       .filter((o) => statusF === 'all' || o.complianceStatus === statusF)
       .filter((o) => !overdueOnly || (o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0))
-  }, [data.observations, activeTab, deptF, statusF, overdueOnly])
+  }, [cases, activeTab, deptF, statusF, overdueOnly])
 
   const stats = useMemo(() => {
-    const total = data.observations.length
-    const resolved = data.observations.filter((o) => o.status === 'Resolved').length
-    const verified = data.observations.filter(o=>o.complianceStatus==='Compliant'&&o.status==='Resolved').length
-    const overdue = data.observations.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0).length
-    const escalated = data.observations.filter((o) => o.status === 'Escalated').length
+    const total = cases.length
+    const resolved = cases.filter((o) => o.status === 'Resolved').length
+    const verified = cases.filter(o=>o.complianceStatus==='Compliant'&&o.status==='Resolved').length
+    const overdue = cases.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0).length
+    const escalated = cases.filter((o) => o.status === 'Escalated').length
     return { total, resolved, overdue, escalated, rate: total ? Math.round((verified / total) * 100) : 0, verified }
-  }, [data.observations])
+  }, [cases])
 
   // communication log - every reminder / escalation the user may see (not just
   // observations), so manual reminders sent from findings or audits appear here
@@ -88,7 +91,7 @@ export default function Compliance() {
 
   const tabs = hasCompliance
     ? [
-        { key: 'open', label: 'Open', count: data.observations.filter((o) => o.status !== 'Resolved').length },
+        { key: 'open', label: 'Open', count: cases.filter((o) => o.status !== 'Resolved').length },
         { key: 'escalated', label: 'Escalated', count: stats.escalated },
         { key: 'resolved', label: 'Resolved', count: stats.resolved },
         { key: 'all', label: 'All', count: stats.total },
@@ -103,18 +106,18 @@ export default function Compliance() {
       <PageHead
         title={hasCompliance ? "Compliance & Follow-up" : "Communication Log"}
         sub={hasCompliance
-          ? 'Time-bound follow-up on audit observations — reminders, escalation and resolution with recorded remarks'
+          ? 'Issued objections and independent compliance cases, without duplicate official follow-up'
           : 'Reminders and escalations that concern you or your audits'}
         actions={<PrintButton label="Print" title="Print this view (or save as PDF)" />}
       />
 
       {hasCompliance && (
         <div className="grid grid-5 mb-3">
-          <StatCard label="Total Observations" value={stats.total} strip="#8b53ac" onClick={() => { setTab('all'); setOverdueOnly(false) }} foot="raised across all audits" />
+          <StatCard label="Follow-up Cases" value={stats.total} strip="#8b53ac" onClick={() => { setTab('all'); setOverdueOnly(false) }} foot="official and independent" />
           <StatCard label="Open" value={stats.total - stats.resolved} strip="#d97706" onClick={() => { setTab('open'); setOverdueOnly(false) }} foot="awaiting compliance" />
           <StatCard label="Overdue" value={stats.overdue} strip="#e0364f" onClick={() => { setTab('open'); setOverdueOnly(true) }} foot="past due date" />
           <StatCard label="Escalated" value={stats.escalated} strip="#cc004e" onClick={() => { setTab('escalated'); setOverdueOnly(false) }} foot="at department / board level" />
-          <StatCard label="Verified Compliance" value={`${stats.rate}%`} strip="#0f9d6e" foot={`${stats.verified} verified compliant`} />
+          <StatCard label="Verified Compliance" value={`${stats.rate}%`} strip="#0f9d6e" foot={`${stats.verified} verified compliant and settled`} />
         </div>
       )}
 
@@ -129,7 +132,7 @@ export default function Compliance() {
           emptySub="Reminders and escalations that concern you or your audits appear here."
           onRowClick={hasCompliance ? (l) => {
             const o = data.observations.find((x) => x.id === l.contextId)
-            if (o) setView(o)
+            if (o) openCase(o)
           } : undefined}
         />
       ) : (
@@ -137,7 +140,7 @@ export default function Compliance() {
           rows={rows}
           columns={[
             {
-              key: 'title', label: 'Observation', sortable: true,
+              key: 'title', label: 'Objection / case', sortable: true,
               render: (o) => (
                 <div style={{ maxWidth: 300 }}>
                   <div className="cell-strong ellipsis" title={o.title}>{o.title}</div>
@@ -145,6 +148,7 @@ export default function Compliance() {
                 </div>
               )
             },
+            { key: 'caseKind', label: 'Type', sortable: true },
             { key: 'departmentId', label: 'Department', sortable: true, sort: (o) => deptName(o.departmentId), render: (o) => <span className="small">{deptName(o.departmentId)}</span> },
             { key: 'complianceStatus', label: 'Compliance', sortable: true, render: (o) => <Badge kind={o.complianceStatus}>{o.complianceStatus}</Badge> },
             { key: 'status', label: 'Tracking', sortable: true, render: (o) => <Badge kind={o.status}>{o.status}</Badge> },
@@ -162,7 +166,7 @@ export default function Compliance() {
             {
               key: '__actions', label: '', render: (o) => (
                 <div className="row-actions">
-                  <button className="btn-icon" title="View details" onClick={() => setView(o)}>👁</button>
+                  <button className="btn-icon" title="View details" onClick={() => openCase(o)}>👁</button>
                   {can('reminders.send') && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindO(o)}>🔔</button>}
                   {can('observation.escalate') && !o.canonicalParaId && o.status !== 'Resolved' && (
                     <button className="btn-icon danger" title="Escalate" onClick={() => { setEscalateO(o); setEscLevel(Math.min(4, (o.escalationLevel || 0) + 1)); setAltDept('') }}>↑</button>
@@ -173,15 +177,15 @@ export default function Compliance() {
             }
           ]}
           searchKeys={['title', 'requirement','source','externalReference', 'complianceStatus', 'status', (o) => deptName(o.departmentId)]}
-          searchPlaceholder="Search observations…"
+          searchPlaceholder="Search follow-up cases…"
           filters={[
             { value: deptF, onChange: setDeptF, options: [{ value: 'all', label: 'All departments' }, ...data.departments.map((d) => ({ value: d.id, label: d.name }))] },
             { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All compliance statuses' }, ...['Compliant', 'Partially Compliant', 'Non-Compliant', 'Pending'].map((s) => ({ value: s, label: s }))] }
           ]}
-          rowClick={(o) => setView(o)}
+          rowClick={openCase}
           csvName="compliance-observations"
-          emptyTitle="No observations here"
-          emptySub="Observations raised on audits appear here for follow-up."
+          emptyTitle="No follow-up cases here"
+          emptySub="Issued paras and independent cases appear here for follow-up."
         />
       )}
 
