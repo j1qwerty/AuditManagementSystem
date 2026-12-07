@@ -13,6 +13,7 @@ import {EVIDENCE_CLASSES,sha256Blob,manualLocation,provenanceFields,assertEviden
 import {managedFieldwork,fieldLead,fieldMember,canPrepare,canEditTask,canReviewTask,taskMetadata,checklistDecision,workpaperFields,assertManagedPatch,qualityEvidenceException} from '../lib/fieldworkRules.js'
 import RecordRequests from '../components/RecordRequests.jsx'
 import AssignmentOrder from '../components/AssignmentOrder.jsx'
+import {workspaceGroups,workspaceLeaf} from '../lib/auditWorkspace.js'
 import {auditSections,isAuditee} from '../lib/audienceRules.js'
 import {assertAuditParent,assertSameRevision} from '../lib/commandRules.js'
 import { DownloadIcon } from '@solar-icons/react/linear/download'
@@ -61,7 +62,7 @@ export default function AuditDetail({ id }) {
   const { data, save, updateRecord, guardedRecord, remove, saveFile, logActivity, notify, can, currentUser, sendEmail, commitCommunication, toast, readFile } = useData()
   const audit = data.audits.find((a) => a.id === id)
   const [requestedTab, setRequestedTab] = useTabMemory('overview')
-  const allowedTabs=auditSections(currentUser), tab=allowedTabs.includes(requestedTab)?requestedTab:'overview'
+  const allowedTabs=auditSections(currentUser), tab=workspaceLeaf(requestedTab,allowedTabs)
   const setTab=key=>{if(allowedTabs.includes(key))setRequestedTab(key)}
   const [previewFile, setPreviewFile] = useState(null)
   const [confirm, setConfirm] = useState(null)
@@ -128,12 +129,16 @@ export default function AuditDetail({ id }) {
     { key: 'checklist', label: 'Checklist', count: (audit.checklist || []).length },
     { key: 'evidence', label: 'Evidence', count: (audit.evidence || []).length },
     { key: 'findings', label: 'Findings', count: auditFindings.length },
-    { key: 'observations', label: 'Observations', count: auditObservations.length },
+    { key: 'observations', label: 'Corrective Actions', count: auditObservations.length },
     { key: 'workpapers', label: 'Work Papers', count: (audit.workpapers || []).length },
     { key: 'review', label: 'Review' },
     { key: 'reports', label: 'Reports' },
     { key: 'discussion', label: 'Discussion', count: (audit.comments || []).length }
   ].filter(t=>allowedTabs.includes(t.key))
+
+  const groups=workspaceGroups(allowedTabs),activeGroup=groups.find(g=>g.leaves.includes(tab))
+  const groupTabs=groups.map(({key,label})=>({key,label}))
+  const secondaryTabs=tabs.filter(t=>activeGroup?.leaves.includes(t.key))
 
   return (
     <div>
@@ -150,9 +155,10 @@ export default function AuditDetail({ id }) {
         }
       />
 
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <Tabs tabs={groupTabs} active={activeGroup?.key} onChange={key=>{const group=groups.find(g=>g.key===key);if(group)setTab(group.leaves.includes(tab)?tab:group.leaves[0])}} />
+      {secondaryTabs.length>1&&<div aria-label="Workspace sections"><Tabs tabs={secondaryTabs} active={tab} onChange={setTab}/></div>}
 
-      {tab==='overview'&&isAuditee(currentUser)&&<div className="card card-pad"><h3>Office audit summary</h3><KV rows={[["Audit status",audit.status],["Period",audit.auditPeriod],["Office",audit.unitName||'Department-wide'],["Start",fmtDate(audit.startDate)],["End",fmtDate(audit.endDate)]]}/><p className="muted small">Internal audit preparation and working records are not shared. Use Findings and Observations to respond to released records.</p></div>}
+      {tab==='overview'&&isAuditee(currentUser)&&<div className="card card-pad"><h3>Office audit summary</h3><KV rows={[["Audit status",audit.status],["Period",audit.auditPeriod],["Office",audit.unitName||'Department-wide'],["Start",fmtDate(audit.startDate)],["End",fmtDate(audit.endDate)]]}/><p className="muted small">Internal audit preparation and working records are not shared. Use Findings & Objections to respond to released records and view corrective actions.</p></div>}
       {tab==='overview'&&!isAuditee(currentUser)&&<AssignmentOrder audit={audit}/>}
       {tab === 'overview' && !isAuditee(currentUser) && <Overview audit={audit} progress={progress} dept={dept} data={data} onGoto={setTab} canManage={!audit.annualPlanId&&!audit.assignmentOrder&&fieldworkEditable(audit)&&can('audit.edit')} mutate={mutate} toast={toast} currentUser={currentUser} />}
       {tab==='requests'&&<><RecordRequests audit={audit}/>{isAuditee(currentUser)&&<SharedEvidence audit={audit}/>}</>}
@@ -274,7 +280,7 @@ function Overview({ audit, progress, dept, data, onGoto, canManage, mutate, toas
             <div className="muted tiny mt-1">{openFindings.filter((f) => f.severity === 'Critical').length} critical — open tab →</div>
           </div>
           <div className="card card-pad card-hover" onClick={() => onGoto('observations')}>
-            <div className="muted small bold">OBSERVATIONS</div>
+            <div className="muted small bold">CORRECTIVE ACTIONS</div>
             <div className="bold" style={{ fontSize: 22 }}>{openObs.length}</div>
             <div className="muted tiny mt-1">{openObs.filter((o) => daysFromNow(o.dueDate) < 0).length} overdue — open tab →</div>
           </div>
