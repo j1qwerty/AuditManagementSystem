@@ -17,6 +17,7 @@ import { printDocument } from '../lib/exporters'
 import { downloadReportDocx } from '../lib/auditDocx.js'
 import { downloadReportWorkbook } from '../lib/reportWorkbook.js'
 import { buildReportBody } from '../lib/reportBody'
+import {REPORT_SECTIONS,SECTION_PRESETS,validateTemplateSections} from '../lib/reportTemplates.js'
 import {reportViewHistory} from '../lib/reportProjection.js'
 import { transitionReport, reviseReport, reportDraftBlocker, reportTransitions } from '../lib/reportWorkflow.js'
 import { DocumentTextIcon } from '@solar-icons/react/linear/document-text'
@@ -80,7 +81,8 @@ export default function Reports() {
       if(actor.appointmentMode==='Reviewed'&&actor.appointment?.scopeKind!=='state')throw Error('Template changes require statewide authority.')
       if(exists)assertSameRevision(old,editTemplate,['revision','name','sections','accent','footer','showCover','showTOC','audience','signatureMode','signatureAuthority','signerFingerprint'])
       else if(old)throw Error('Template ID already exists.')
-      if(!String(form.name||'').trim()||!Array.isArray(form.sections)||!form.sections.length)throw Error('Enter a name and at least one section.')
+      if(!String(form.name||'').trim())throw Error('Enter a template name.')
+      validateTemplateSections(form.sections,old?.sections||[])
       if(form.signatureMode==='required'&&!form.signatureAuthority?.trim())throw Error('Record the policy authority for required signatures.')
       if(form.signerFingerprint&&!/^[a-fA-F0-9]{64}$/.test(form.signerFingerprint.trim()))throw Error('Use a SHA-256 certificate fingerprint (64 hex characters).')
       return {...old,id,name:form.name,description:form.description,type:form.type,audience:form.audience==='auditee'?'auditee':'internal',signatureMode:form.signatureMode==='required'?'required':'optional',signatureAuthority:form.signatureAuthority||'',signerFingerprint:String(form.signerFingerprint||'').trim().toLowerCase(),sections:form.sections,accent:form.accent,footer:form.footer,showCover:form.showCover,showTOC:form.showTOC,revision:(old?.revision||0)+1}
@@ -410,14 +412,14 @@ function TemplatePreviewModal({ template, onClose, onEdit }) {
       <p className="muted small" style={{ marginTop: 0 }}>{template.description}</p>
       <SectionTitle>Sections ({template.sections.length})</SectionTitle>
       <ol className="small" style={{ margin: '8px 0 14px', paddingLeft: 20, lineHeight: 1.6 }}>
-        {template.sections.map((s, i) => <li key={i}>{s}</li>)}
+        {template.sections.map((s, i) => <li key={i}>{s}{!REPORT_SECTIONS.includes(s)&&<span className="muted small"> (legacy section)</span>}</li>)}
       </ol>
       <div className="flex wrap" style={{ gap: 6 }}>
         <span className="tag">{template.showCover ? 'Cover page' : 'No cover'}</span>
         <span className="tag">{template.showTOC ? 'With contents' : 'No contents'}</span>
         <span className="tag">Accent {template.accent || '#8b53ac'}</span>
       </div>
-      {template.footer && <p className="muted tiny mt-2"><b>Footer:</b> {template.footer}</p>}
+      <p className="small muted mt-2">Audience: {template.audience==='auditee'?'Audited office':'Internal audit'} · Signature policy: {template.signatureMode==='required'?'Required before closure':'Optional'}</p>{template.footer && <p className="muted tiny mt-2"><b>Footer:</b> {template.footer}</p>}
     </Modal>
   )
 }
@@ -447,7 +449,7 @@ function TemplateModal({ template, onClose, onSave }) {
   }
   return (
     <Modal
-      open onClose={onClose} title={isNew ? 'New Report Template' : `Edit Template — ${template.name}`} size="md"
+      open onClose={onClose} title={isNew ? 'New Report Template' : `Edit Template — ${template.name}`} size="lg"
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
@@ -480,11 +482,11 @@ function TemplateModal({ template, onClose, onSave }) {
           <textarea className="textarea" value={f.description} onChange={(e) => set('description', e.target.value)} />
         </div>
         <div className="field span-all">
-          <label>Sections ({f.sections.length})</label>
+          <label>Sections ({f.sections.length})</label><div className="flex-between wrap mb-2"><span className="muted small">Choose sections with real report content and arrange them in order.</span><button type="button" className="btn btn-secondary btn-sm" onClick={()=>set('sections',[...SECTION_PRESETS[f.type]])}>Use {f.type} preset</button></div>
           <div className="flex-col" style={{ gap: 6 }}>
             {f.sections.map((s, i) => (
               <div key={i} className="flex-between" style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px' }}>
-                <span className="small"><span className="muted">{i + 1}.</span> {s}</span>
+                <span className="small"><span className="muted">{i + 1}.</span> {s}{!REPORT_SECTIONS.includes(s)&&<span className="cell-sub">Legacy section without renderer</span>}</span>
                 <span className="flex" style={{ gap: 3 }}>
                   <button className="btn-icon" style={{ width: 24, height: 24 }} title="Move up" onClick={() => move(i, -1)}>↑</button>
                   <button className="btn-icon" style={{ width: 24, height: 24 }} title="Move down" onClick={() => move(i, 1)}>↓</button>
@@ -494,8 +496,8 @@ function TemplateModal({ template, onClose, onSave }) {
             ))}
           </div>
           <div className="flex mt-1" style={{ gap: 8 }}>
-            <input className="input" style={{ flex: 1 }} value={newSection} onChange={(e) => setNewSection(e.target.value)} placeholder="New section name…" />
-            <button className="btn btn-secondary" disabled={!newSection.trim()} onClick={() => { set('sections', [...f.sections, newSection.trim()]); setNewSection('') }}>+ Add</button>
+            <select className="select" aria-label="Report section" style={{flex:1}} value={newSection} onChange={e=>setNewSection(e.target.value)}><option value="">Choose a report section</option>{REPORT_SECTIONS.filter(s=>!f.sections.includes(s)).map(s=><option key={s}>{s}</option>)}</select>
+            <button className="btn btn-secondary" disabled={!newSection||f.sections.includes(newSection)} onClick={() => { set('sections', [...f.sections, newSection]); setNewSection('') }}>+ Add</button>
           </div>
         </div>
         <div className="field">

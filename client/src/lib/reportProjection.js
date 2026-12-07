@@ -1,7 +1,7 @@
 // One audit, one template and one department. Never freeze the workspace.
 const list=v=>Array.isArray(v)?v:[]
 const pick=(r,keys)=>Object.fromEntries(keys.filter(k=>r?.[k]!==undefined).map(k=>[k,r[k]]))
-const publicSections=new Set(['Header & Audit Reference','Introduction & Background','Objectives & Scope','Findings & Analysis','Department Responses','Recommendations','Compliance Summary','Observation-wise Status','Ageing Analysis'])
+const publicSections=new Set(['Header & Audit Reference','Header','Key Findings Summary','Introduction & Background','Objectives & Scope','Findings & Analysis','Department Responses','Recommendations','Compliance Summary','Observation-wise Status','Ageing Analysis'])
 export const reportAudience=(report,template)=>report.audience==='auditee'||(!report.audience&&template?.audience==='auditee')?'auditee':'internal'
 export function projectReportInputs(report,source,{auditee=false}={}){
  const audit=list(source.audits).find(a=>a.id===report.auditId&&(!report.departmentId||!a.departmentId||a.departmentId===report.departmentId))

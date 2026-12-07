@@ -58,3 +58,10 @@ test('IMP-07: official inspection uses frozen Part I and para narratives, withou
  assert.doesNotMatch(html,/CHANGED LIVE|OTHER AUDIT|<missing>|₹500 loss/)
  assert.match(html,/Amount involved \(INR\).*Not recorded/)
 })
+
+test('seeded summary and header sections render actual audit context',()=>{
+ const data={audits:[{id:'a',departmentId:'d',code:'AUD-1',title:'Sample audit',riskScore:72}],departments:[{id:'d',name:'Department'}],templates:[{id:'t',sections:['Header','Key Findings Summary','Risk Rating']}],findings:[{id:'f',auditId:'a',departmentId:'d',title:'Recorded finding',severity:'High',amountInvolved:500}],observations:[]}
+ const html=buildReportBody({auditId:'a',departmentId:'d',templateId:'t',title:'Summary',status:'Draft',version:1},data,{name:'Officer'})
+ for(const value of ['Sample audit','Recorded finding','High','72','500'])assert.ok(html.includes(value),value)
+ assert.doesNotMatch(html,/Legacy section/)
+})
