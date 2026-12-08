@@ -18,7 +18,7 @@ test('V-0.3 scenario document covers all declared routes and has valid sequentia
     assert.match(b,/Expected:/)
     assert.match(b,/Sources:/)
   }
-  assert.equal(count,88)
+  assert.equal(count,116)
   const appendix=source.split('## Appendix |')[1]
   for(const m of read('../src/App.jsx').toString('utf8').matchAll(/\bpath:\s*'([^']+)'/g))assert.ok(appendix.includes(m[1]),'Missing route '+m[1])
   assert.deepEqual(Buffer.from(generateScenarios(source)),read('../../Audit_Management_System_Test_Scenarios_V0.3.docx'))

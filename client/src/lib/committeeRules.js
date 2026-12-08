@@ -1,5 +1,5 @@
 import { appointmentActive, indiaDay, resolveActor, selectedAppointment } from './appointmentRules.js'
-import { canAction } from './permissions.js'
+import { canAction,isAdministrator } from './permissions.js'
 
 export const COMMITTEE_KINDS = {'serious':'Department serious (II(A))','ordinary':'Department ordinary (II(B))','state':'State oversight'}
 export const CADENCES = ['Monthly','Quarterly','As approved']
@@ -32,7 +32,7 @@ export function committeeProjection(rows,user,now=Date.now()){
  const committees=list(rows.committees).filter(c=>committeeVisible(c,user,rows,now))
  const ids=new Set(committees.map(c=>c.id))
  const committeeCandidates=committees.flatMap(c=>currentCommitteeMember(c,user,rows,now)?.seat==='secretary'?list(rows.findings).filter(f=>eligibleCommitteePara(c,f)).map(f=>({committeeId:c.id,id:f.id,officialNumber:f.officialNumber,title:f.title,part:f.part,auditId:f.auditId})):[])
- const committeeMeetings=list(rows.committeeMeetings).filter(m=>ids.has(m.committeeId)).map(m=>{const c=committees.find(c=>c.id===m.committeeId),member=currentCommitteeMember(c,user,rows,now);const {agendaVersions,minutesVersions,decisions,attendance,correctionReason,offlineReference,...metadata}=m;if(!member)return metadata;const own=member.seat==='secretary';return {...metadata,agendaVersions:own?list(agendaVersions):list(agendaVersions).filter(a=>a.publishedAt),minutesVersions:own||member.seat==='chair'?list(minutesVersions):list(minutesVersions).filter(v=>v.confirmedAt),attendance:list(attendance),decisions:own?list(decisions):[],correctionReason:own?correctionReason:undefined,offlineReference:own?offlineReference:undefined}})
+ const committeeMeetings=list(rows.committeeMeetings).filter(m=>ids.has(m.committeeId)).map(m=>{const c=committees.find(c=>c.id===m.committeeId),member=currentCommitteeMember(c,user,rows,now);const {agendaVersions,minutesVersions,decisions,attendance,correctionReason,offlineReference,...metadata}=m;if(isAdministrator(user,now))return m;if(!member)return metadata;const own=member.seat==='secretary';return {...metadata,agendaVersions:own?list(agendaVersions):list(agendaVersions).filter(a=>a.publishedAt),minutesVersions:own||member.seat==='chair'?list(minutesVersions):list(minutesVersions).filter(v=>v.confirmedAt),attendance:list(attendance),decisions:own?list(decisions):[],correctionReason:own?correctionReason:undefined,offlineReference:own?offlineReference:undefined}})
  return {committees,committeeMeetings,committeeCandidates}
 }
 export function constituteCommittee(form,rows,actor,now=Date.now()){

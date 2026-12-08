@@ -385,7 +385,9 @@ export function DataTable({
   csvName,               // enable CSV export with this filename
   compact,
   fixed,                 // table-layout: fixed (column width hints are respected)
-  minWidth               // px - keeps columns readable on narrow screens (scrolls instead)
+  minWidth,              // px - keeps columns readable on narrow screens (scrolls instead)
+  onReset                // optional () => void - resets parent-controlled filters;
+                         // the built-in reset also clears search + sorting
 }) {
   const [query, setQuery] = useState('')
   const [sortKey, setSortKey] = useState(null)
@@ -456,6 +458,21 @@ export function DataTable({
             </select>
           ))}
           <div style={{ flex: 1 }} />
+          {(searchKeys || filters.length > 0) && (
+            <span className="table-count-pill" aria-live="polite">
+              {sorted.length} result{sorted.length === 1 ? '' : 's'}
+            </span>
+          )}
+          {(query || sortKey || onReset) && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              title="Clear search, sorting and filters"
+              onClick={() => { setQuery(''); setSortKey(null); setSortDir('asc'); onReset && onReset() }}
+            >
+              ↺ Reset
+            </button>
+          )}
           {toolbarExtra}
           {csvName && (
             <ExportMenu

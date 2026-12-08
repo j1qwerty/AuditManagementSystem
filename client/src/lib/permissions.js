@@ -9,7 +9,7 @@ export const ROLES = {
   admin: {
     key: 'admin',
     label: 'System Administrator',
-    description: 'System configuration, user management, monitoring, integrations and security administration.',
+    description: 'Full application access and every registered permission. Official workflow decisions still require valid records and independent actors.',
     color: '#70428a'
   },
   director: {
@@ -81,8 +81,8 @@ export const MODULES = {
 // editor. Defaults are seeded into the rolePermissions store and can then be
 // edited by the administrator.
 export const ACTIONS = {
-  'reference.manage':{label:'Register and submit official rule references',roles:[]},
-  'reference.review':{label:'Independently verify rule sources',roles:[]},
+  'reference.manage':{label:'Register and submit official rule references',roles:['cao']},
+  'reference.review':{label:'Independently verify rule sources',roles:['director','cao']},
   'correspondence.issue':{label:'Dispatch official office correspondence',roles:[]},
   'correspondence.receive':{label:'Receive official office correspondence',roles:[]},
   'notice.compose':{label:'Compose official notices',roles:[]},
@@ -155,7 +155,7 @@ export function defaultRolePermissions() {
   return Object.keys(ROLES).map((role) => ({
     id: `perm_${role}`,
     role,
-    actions: Object.entries(ACTIONS).filter(([, def]) => def.roles.includes(role)).map(([k]) => k)
+    actions: effectiveActions(role)
   }))
 }
 
@@ -167,7 +167,7 @@ export function activeRole(user,asOf=Date.now()) {
 export function canModule(user, moduleKey) {
   const actor=resolveActor(user)
   if(actor?.status==='Active' && actor.role==='unassigned')return ['profile','guide','notices'].includes(moduleKey)
-  return activeRole(actor) && Object.hasOwn(MODULES, moduleKey) && MODULES[moduleKey].includes(actor.role)
+  return activeRole(actor) && Object.hasOwn(MODULES, moduleKey) && (actor.role==='admin'||MODULES[moduleKey].includes(actor.role))
 }
 
 // One route policy for the router, sidebar and search. Compliance keeps its
@@ -195,7 +195,7 @@ export function canRoute(user, path) {
 export function effectiveActions(role, records = []) {
   if (!Object.hasOwn(ROLES, role)) return []
   const defaults = Object.keys(ACTIONS).filter(key => ACTIONS[key].roles.includes(role))
-  if (role === 'admin') return defaults
+  if (role === 'admin') return Object.keys(ACTIONS)
   const custom = records.find(record => record.role === role)
   if (!custom) return defaults
   return Array.isArray(custom.actions)
@@ -206,9 +206,15 @@ export function effectiveActions(role, records = []) {
 export function canAction(user, action, records = [],asOf=Date.now()) {
   const actor=resolveActor(user,asOf)
   if(!activeRole(actor,asOf)||!Object.hasOwn(ACTIONS, action)||!effectiveActions(actor.role, records).includes(action))return false
+  if(actor.role==='admin')return true
   if(actor.appointmentMode==='Reviewed')return !!selectedAppointment(actor,asOf)?.actions.includes(action)&&!['user.manage','settings.manage'].includes(action)
   return true
 }
+
+// Admin has every action; named official acts can still require a real appointment.
+export const isAdministrator=(user,asOf=Date.now())=>{const actor=resolveActor(user,asOf);return actor?.status==='Active'&&actor.role==='admin'}
+export const hasWorkflowAuthority=(user,asOf=Date.now())=>isAdministrator(user,asOf)||!!(user?.appointmentMode==='Reviewed'&&selectedAppointment(user,asOf))
+export const hasStateAuthority=(user,asOf=Date.now())=>isAdministrator(user,asOf)||(hasWorkflowAuthority(user,asOf)&&selectedAppointment(user,asOf)?.scopeKind==='state'&&selectedAppointment(user,asOf)?.scopeId==='UP')
 
 // Static fallback used before the editable permission store has loaded.
 export function canDefault(user, action) {

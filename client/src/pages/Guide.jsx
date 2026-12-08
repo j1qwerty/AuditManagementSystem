@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react'
 import WorkflowDemo, { DemoButton } from '../components/WorkflowDemo'
 import { DEMOS, DEMO_ORDER } from '../lib/demoSteps'
+import { useUiFlags } from '../lib/uiFlags'
 import { PageHead, Tabs, MenuButton } from '../components/ui'
 import { navigate, useTabMemory } from '../lib/router'
 import { exportWord } from '../lib/exporters'
@@ -141,6 +142,9 @@ export default function Guide() {
   const [demoIds, setDemoIds] = useState(null)
   const [flowQuery, setFlowQuery] = useState('')
   const [flowRole, setFlowRole] = useState('all')
+  // Interactive demos can be hidden per browser from Settings → Developer.
+  const { demoWorkflows } = useUiFlags()
+  const demoOn = demoWorkflows !== false
 
   // workflows matching the current search + role filter (the download-all
   // buttons export exactly this list, so a filter doubles as "export selection")
@@ -209,7 +213,7 @@ export default function Guide() {
                 {ROLE_ORDER.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}
               </select>
               <div style={{ flex: 1 }} />
-              <DemoButton all onClick={() => setDemoIds(DEMO_ORDER)} />
+              {demoOn ? <DemoButton all onClick={() => setDemoIds(DEMO_ORDER)} /> : <span className="muted small">Interactive demos are hidden — enable them in Settings → Developer.</span>}
               <span className="muted small">
                 {visibleFlows.length} of {FLOWS.length} workflow{FLOWS.length === 1 ? '' : 's'}
               </span>
@@ -251,7 +255,7 @@ export default function Guide() {
                   ))}
                 </div>
                 <div className="flex mt-2" style={{ gap: 6 }}>
-                  {DEMOS[f.id] && <DemoButton workflowId={f.id} onClick={() => setDemoIds([f.id])} />}
+                  {DEMOS[f.id] && demoOn && <DemoButton workflowId={f.id} onClick={() => setDemoIds([f.id])} />}
                   <button className="btn btn-secondary btn-sm" onClick={() => { setOpenFlow(f); window.scrollTo(0, 0) }}>
                     Open workflow document →
                   </button>
@@ -271,7 +275,7 @@ export default function Guide() {
       )}
 
       {tab === 'flows' && openFlow && (
-        <WorkflowDocument flow={openFlow} onBack={() => setOpenFlow(null)} onDemo={DEMOS[openFlow.id] ? () => setDemoIds([openFlow.id]) : null} />
+        <WorkflowDocument flow={openFlow} onBack={() => setOpenFlow(null)} onDemo={DEMOS[openFlow.id] && demoOn ? () => setDemoIds([openFlow.id]) : null} />
       )}
 
       {demoIds && <WorkflowDemo ids={demoIds} flows={FLOWS} onClose={() => setDemoIds(null)} />}

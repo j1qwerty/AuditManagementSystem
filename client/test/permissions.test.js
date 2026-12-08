@@ -43,3 +43,12 @@ test('UP-A01: permission edits validate administrator, action IDs, and stale gra
  assert.throws(()=>validatePermissionEdit(rows,'admin','senior',['fake'],expected),/Unknown/)
  assert.throws(()=>validatePermissionEdit({...rows,rolePermissions:[{role:'senior',actions:[]}]},'admin','senior',['report.create'],expected),/another tab/)
 })
+
+
+test('administrator has every current action, even with an outdated permission record',()=>{
+ const keys=Object.keys(ACTIONS)
+ assert.deepEqual(effectiveActions('admin',[{role:'admin',actions:[]}]),keys)
+ for(const key of keys){assert.equal(canAction(admin,key,[{role:'admin',actions:[]}]),true,key);assert.equal(canAction({...admin,status:'Inactive'},key),false,key)}
+ assert.equal(canAction(admin,'unknown.permission'),false)
+ assert.equal(canAction(senior,'reference.manage'),false)
+})

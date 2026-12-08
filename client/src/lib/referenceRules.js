@@ -1,10 +1,10 @@
-import {canAction} from './permissions.js'
+import {canAction,isAdministrator,hasWorkflowAuthority,hasStateAuthority} from './permissions.js'
 import {canAccess} from './scopeRules.js'
 import {selectedAppointment,indiaDay} from './appointmentRules.js'
 const list=v=>Array.isArray(v)?v:[]
 const clean=v=>String(v??'').trim()
 const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v
-const authority=(u,action,record,rows,now)=>u?.appointmentMode==='Reviewed'&&!!selectedAppointment(u,now)&&canAction(u,action,rows.rolePermissions,now)&&(record.departmentId?canAccess(u,action,record,rows,now):selectedAppointment(u,now).scopeKind==='state'&&selectedAppointment(u,now).scopeId==='UP')
+const authority=(u,action,record,rows,now)=>hasWorkflowAuthority(u,now)&&canAction(u,action,rows.rolePermissions,now)&&(record.departmentId?canAccess(u,action,record,rows,now):hasStateAuthority(u,now))
 // Keep the list of allowed create/edit scopes identical to the transactional rule.
 export function referenceAuthority(user,action,record,rows,now=Date.now()){
  return !!(user?.status==='Active'&&authority(user,action,record,rows,now))
@@ -14,6 +14,7 @@ export function referenceScopes(user,rows,now=Date.now()){
 }
 export function referenceVisible(rule,u,rows,now=Date.now()){
  if(!u||u.status!=='Active')return false
+ if(isAdministrator(u,now))return true
  if(rule.status==='Unverified'||rule.status==='Submitted'||rule.status==='Returned')return rule.authorId===u.id||authority(u,'reference.review',rule,rows,now)
  if(!rule.departmentId)return true
  // A reviewed departmental rule is applicable to every authorized office/audit in that department.

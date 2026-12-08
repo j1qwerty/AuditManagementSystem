@@ -1,3 +1,4 @@
+import {hasWorkflowAuthority} from './permissions.js'
 import {resolveActor,indiaDay,selectedAppointment} from './appointmentRules.js'
 import {canAccess} from './scopeRules.js'
 import {officeRecipient} from './requestRules.js'
@@ -19,10 +20,10 @@ export function officialRecipients(f,rows,now=Date.now()){
  })
 }
 export function policyCommand(f,cmd,rows,actor,now=Date.now()){
- if(!outstandingOfficial(f)||actor?.appointmentMode!=='Reviewed'||!selectedAppointment(actor,now)||!canAccess(actor,'reminders.policy',f,rows,now)||cmd.revision!==(f.communicationRevision||0))throw Error('Current scoped policy authority, outstanding issued para and latest policy revision required.')
+ if(!outstandingOfficial(f)||!hasWorkflowAuthority(actor,now)||!canAccess(actor,'reminders.policy',f,rows,now)||cmd.revision!==(f.communicationRevision||0))throw Error('Current scoped policy authority, outstanding issued para and latest policy revision required.')
  const p=cmd.policy||{},integer=v=>clean(v)!==''&&Number.isInteger(Number(v))&&Number(v)>=0&&Number(v)<=365,ref=clean(p.orderRef)
  if(!ref||!date(p.effectiveFrom)||!integer(p.graceDays)||!integer(p.repeatDays)||Number(p.repeatDays)<1||!integer(p.escalateDays)||Number(p.escalateDays)<Number(p.graceDays)||!clean(p.reason))throw Error('Document order, effective date, grace, repeat, escalation thresholds and reason.')
- const next={orderRef:ref,effectiveFrom:p.effectiveFrom,graceDays:Number(p.graceDays),repeatDays:Number(p.repeatDays),escalateDays:Number(p.escalateDays),enabled:!!p.enabled,reason:clean(p.reason),by:actor.id,appointmentId:actor.appointment?.id||selectedAppointment(actor,now).id,at:new Date(now).toISOString(),version:(f.reminderPolicy?.version||0)+1}
+ const next={orderRef:ref,effectiveFrom:p.effectiveFrom,graceDays:Number(p.graceDays),repeatDays:Number(p.repeatDays),escalateDays:Number(p.escalateDays),enabled:!!p.enabled,reason:clean(p.reason),by:actor.id,appointmentId:actor.appointment?.id||selectedAppointment(actor,now)?.id||null,at:new Date(now).toISOString(),version:(f.reminderPolicy?.version||0)+1}
  return {...f,communicationRevision:(f.communicationRevision||0)+1,reminderPolicy:next,reminderPolicyHistory:[...list(f.reminderPolicyHistory),next]}
 }
 export function officialAutoEligibility(f,now){
@@ -37,7 +38,7 @@ export function prepareOfficialDispatch(f,rows,options,now,notificationAllowed){
  const action=kind==='Escalation'?'observation.escalate':'reminders.send'
  if(!outstandingOfficial(f)){if(automatic)return null;throw Error('Only an outstanding issued para can be followed up.')}
  if(!['Reminder','Escalation'].includes(kind))throw Error('Unsupported follow-up.')
- if(!automatic&&(!actor||actor.appointmentMode!=='Reviewed'||!canAccess(actor,action,f,rows,now)||!clean(options.remark)))throw Error('Current reviewed appointment, scoped action and remarks required.')
+ if(!automatic&&(!actor||!hasWorkflowAuthority(actor,now)||!canAccess(actor,action,f,rows,now)||!clean(options.remark)))throw Error('Current reviewed appointment, scoped action and remarks required.')
  if(options.altDeptId)throw Error('Cross-department requests require a separately approved referral; no para data can be broadcast to another department.')
  if(automatic&&!officialAutoEligibility(f,now).includes(kind))return null
  const p=f.reminderPolicy,day=indiaDay(now),overdue=Math.floor((Date.parse(day)-Date.parse(f.dueDate))/DAY)
@@ -71,7 +72,7 @@ export function referralDirectory(f,rows,now=Date.now()){
 }
 export function referralCommand(f,cmd,rows,actor,now=Date.now()){
  const action=cmd.action==='request'?'reminders.referral.request':'reminders.referral.approve'
- if(!outstandingOfficial(f)||actor?.appointmentMode!=='Reviewed'||!selectedAppointment(actor,now)||!canAccess(actor,action,f,rows,now)||cmd.revision!==(f.communicationRevision||0)||!clean(cmd.reason)||!clean(cmd.reference))throw Error('Scoped reviewed referral authority, current revision and documented reason/reference required.')
+ if(!outstandingOfficial(f)||!hasWorkflowAuthority(actor,now)||!canAccess(actor,action,f,rows,now)||cmd.revision!==(f.communicationRevision||0)||!clean(cmd.reason)||!clean(cmd.reference))throw Error('Scoped reviewed referral authority, current revision and documented reason/reference required.')
  const all=list(f.referrals),at=new Date(now).toISOString(),next={...f,communicationRevision:(f.communicationRevision||0)+1}
  if(cmd.action==='request'){
   const target=referralDirectory(f,rows,now).find(t=>t.userId===cmd.targetUserId&&t.unitId===cmd.targetUnitId&&t.appointmentId===cmd.targetAppointmentId)
@@ -87,9 +88,9 @@ export function referralCommand(f,cmd,rows,actor,now=Date.now()){
  return {next:{...next,referrals:all.map(x=>x.id===item.id?item:x)},notice}
 }
 export function referralProjection(rows,actor,now=Date.now()){
- if(!actor||actor.status!=='Active'||actor.appointmentMode!=='Reviewed'||!selectedAppointment(actor,now))return {referralOptions:[],incomingReferrals:[]}
+ if(!actor||actor.status!=='Active'||!hasWorkflowAuthority(actor,now))return {referralOptions:[],incomingReferrals:[]}
  const findings=list(rows.findings)
  const referralOptions=findings.filter(f=>outstandingOfficial(f)&&canAccess(actor,'reminders.referral.request',f,rows,now)).map(f=>({id:f.id,targets:referralDirectory(f,rows,now)}))
- const incomingReferrals=findings.flatMap(f=>list(f.referrals).filter(x=>x.state==='Approved'&&x.target.userId===actor.id&&x.target.appointmentId===selectedAppointment(actor,now).id&&officeRecipient(actor,{departmentId:x.target.departmentId,unitId:x.target.unitId},rows)).map(x=>({id:x.id,requestText:x.requestText,reference:x.reference,decisionReference:x.decisionReference,approvedAt:x.decidedAt,departmentName:x.target.departmentName,unitName:x.target.unitName})))
+ const incomingReferrals=findings.flatMap(f=>list(f.referrals).filter(x=>x.state==='Approved'&&x.target.userId===actor.id&&x.target.appointmentId===selectedAppointment(actor,now)?.id&&officeRecipient(actor,{departmentId:x.target.departmentId,unitId:x.target.unitId},rows)).map(x=>({id:x.id,requestText:x.requestText,reference:x.reference,decisionReference:x.decisionReference,approvedAt:x.decidedAt,departmentName:x.target.departmentName,unitName:x.target.unitName})))
  return {referralOptions,incomingReferrals}
 }

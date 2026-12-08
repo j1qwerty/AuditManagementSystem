@@ -58,24 +58,27 @@ export function generateGuide(PAGES,FLOWS,GUIDE_ROLES){
 
 export function generateScenarios(source){
  const {para,link,table,docx}=wordKit(true);
+ const cleanMd=s=>String(s??'').replace(/\*\*(.+?)\*\*/g,'$1').replace(/`([^`]+)`/g,'$1');
  const sections=source.trim().split(/\n(?=## )/);
  const scenarioSections=sections.filter(s=>/^## S\d+ \|/.test(s));
  const ids=scenarioSections.map(s=>s.match(/^## (S\d+)/)[1]);
  if(ids.length!==25||ids.some((id,i)=>id!=='S'+String(i+1).padStart(2,'0')))throw Error('Expected 25 sequential scenarios.');
- const cells=line=>line.trim().slice(1,-1).split(' | ').map(c=>c.trim());
+ const cells=line=>line.trim().slice(1,-1).split(' | ').map(c=>cleanMd(c.trim()));
  const parseBlock=(section,widths)=>{
   const lines=section.split('\n'),out=[];let rows=[];
   const flush=()=>{if(rows.length){if(rows.some(r=>r.length!==widths.length))throw Error('Malformed table in '+lines[0]);out.push(table(rows,widths));rows=[]}};
-  for(const line of lines.slice(1)){if(!line.trim())continue;if(line.startsWith('| ')){const values=cells(line);if(values.every(c=>/^:?-{3,}:?$/.test(c)))continue;rows.push(values);continue}flush();out.push(para(line,line.startsWith('Sources:')?'Small':'Normal'))}
+  for(const line of lines.slice(1)){if(!line.trim())continue;if(line.startsWith('| ')){const values=cells(line);if(values.every(c=>/^:?-{3,}:?$/.test(c)))continue;rows.push(values);continue}flush();if(line.startsWith('### ')){out.push(para(cleanMd(line.slice(4)),'Heading2'));continue}out.push(para(cleanMd(line),line.startsWith('Sources:')?'Small':'Normal'))}
   flush();return out;
  };
  const setup=sections.find(s=>s.startsWith('## Demonstration setup'));
+ const journey=sections.find(s=>s.startsWith('## End-to-end user journey'));
  const contract=sections.find(s=>s.startsWith('## Local application contract'));
  const final=sections.find(s=>s.startsWith('## Final UAT'));
  const appendix=sections.find(s=>s.startsWith('## Appendix'));
  const intro=sections[0].split('\n');
- const body=[para('Audit Management System','Title'),para('Test scenarios and client demonstration | V-0.3','Subtitle'),para(intro[1],'Small'),para(intro[2]),para('Demonstration setup and role map','Heading1'),...parseBlock(setup,[5600,9700])];
- body.push(para('Contents and application contract','Heading1',{page:true}),para(contract.split('\n').slice(1).join(' ')));
+ const body=[para('Audit Management System','Title'),para('Test scenarios and client demonstration | V-0.3','Subtitle'),para(intro[1],'Small'),para(cleanMd(intro[2])),para('Demonstration setup and role map','Heading1'),...parseBlock(setup,[5600,9700])];
+ if(journey)body.push(para('End-to-end user journey and action map','Heading1',{page:true}),...parseBlock(journey,[2200,2700,6200,4200]));
+ body.push(para('Contents and application contract','Heading1',{page:true}),para(cleanMd(contract.split('\n').slice(1).join(' '))));
  const titles=scenarioSections.map(s=>s.split('\n')[0].slice(3));
  const contents=[['Scenario','Scenario']];for(let i=0;i<13;i++)contents.push([titles[i]||'',titles[i+13]||'']);
  body.push(table(contents,[7650,7650]),para('Use the numbered sections in Word navigation. Final sections: UAT coverage and local route/store index.','Small'));

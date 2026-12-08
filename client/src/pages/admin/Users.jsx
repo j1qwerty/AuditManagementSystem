@@ -175,7 +175,7 @@ export default function Users() {
           <div className="card">
             <div className="card-head">
               <h3>Roles</h3>
-              <span className="hint">select a role to edit its permissions</span>
+              <span className="hint">Select a role to view or edit its permissions</span>
             </div>
             <div className="card-pad grid grid-3">
               {ROLE_ORDER.map((r) => (
@@ -204,6 +204,7 @@ export default function Users() {
               </span>
             </div>
             <div className="card-pad">
+              {permTab==='admin'&&<div className="callout mb-3"><b>Full access</b><p className="small mb-0">All current and future action permissions are granted automatically. Administrator permissions cannot be revoked. Independent review, valid record state and named official duties still apply.</p></div>}
               {ACTION_GROUPS.map((g) => (
                 <div key={g.group} className="mb-3">
                   <SectionTitle>{g.group}</SectionTitle>

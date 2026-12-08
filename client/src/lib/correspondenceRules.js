@@ -1,5 +1,5 @@
 import {selectedAppointment,resolveActor} from './appointmentRules.js'
-import {canAction} from './permissions.js'
+import {canAction,isAdministrator} from './permissions.js'
 import {canAccess} from './scopeRules.js'
 const list=v=>Array.isArray(v)?v:[]
 const clean=v=>String(v??'').trim()
@@ -20,7 +20,7 @@ export function correspondenceOptions(rows,actor,now=Date.now()){
 }
 const same=(a,b)=>!!a&&!!b&&a.userId===b.userId&&a.appointmentId===b.appointmentId&&a.departmentId===b.departmentId&&a.unitId===b.unitId
 export function correspondenceVisible(letter,actor,rows,now=Date.now()){
- return !!actor&&!!letter&&(same(letter.sender,officeParty(actor,rows,'correspondence.issue',now))||letter.status!=='Draft'&&same(letter.recipient,officeParty(actor,rows,'correspondence.receive',now)))
+ return !!actor&&!!letter&&(isAdministrator(actor,now)||same(letter.sender,officeParty(actor,rows,'correspondence.issue',now))||letter.status!=='Draft'&&same(letter.recipient,officeParty(actor,rows,'correspondence.receive',now)))
 }
 export function correspondenceCommand(old,cmd,rows,actor,now=Date.now()){
  const at=new Date(now).toISOString(),reason=clean(cmd.reason)

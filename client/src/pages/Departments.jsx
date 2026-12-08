@@ -22,20 +22,26 @@ export default function Departments() {
   const [showOffices,setShowOffices]=useState(false)
   const [findingF,setFindingF]=useState('all')
   const [districtF,setDistrictF]=useState('all')
+  const [cityF,setCityF]=useState('all')
+  const [activityF,setActivityF]=useState('all')
   const offices=useMemo(()=>officeRows(data.departments),[data.departments])
   const districtOptions=[...new Map(offices.filter(o=>o.districtId).map(o=>[o.districtId,o.district])).entries()].sort((a,b)=>a[1].localeCompare(b[1]))
   const openIds=useMemo(()=>new Set(data.findings.filter(f=>!['Resolved','Closed','Disposed'].includes(f.status)).map(f=>f.departmentId)),[data.findings])
   const [editing, setEditing] = useState(null)
   const [confirmDel, setConfirmDel] = useState(null)
 
+  const cityOptions=[...new Set(data.departments.map(d=>d.city).filter(Boolean))].sort((a,b)=>a.localeCompare(b))
+  const activeAuditIds=useMemo(()=>new Set(data.audits.filter(a=>['In Progress','Under Review'].includes(a.status)).map(a=>a.departmentId)),[data.audits])
   const rows = useMemo(
     () => data.departments.filter((d) =>
       (statusF === 'all' || (d.status || 'Active') === statusF) &&
       (typeF === 'all' || (d.organizationType || 'Unclassified') === typeF) &&
       (findingF==='all'||(findingF==='open'?openIds.has(d.id):!openIds.has(d.id))) &&
-      (districtF==='all'||offices.some(o=>o.departmentId===d.id&&o.districtId===districtF))
+      (districtF==='all'||offices.some(o=>o.departmentId===d.id&&o.districtId===districtF)) &&
+      (cityF==='all'||(d.city||'')===cityF) &&
+      (activityF==='all'||(activityF==='active'?activeAuditIds.has(d.id):!activeAuditIds.has(d.id)))
     ),
-    [data.departments, statusF, typeF, findingF, districtF, openIds, offices]
+    [data.departments, statusF, typeF, findingF, districtF, cityF, activityF, openIds, offices, activeAuditIds]
   )
 
   const stats = (d) => {
@@ -71,10 +77,10 @@ export default function Departments() {
       />
 
       <div className="grid grid-4 mb-3">
-        <StatCard label="All Departments" value={data.departments.length} strip="#8b53ac" onClick={() => {setShowOffices(false);setStatusF('all');setTypeF('all');setFindingF('all');setDistrictF('all')}} foot="in the audit universe" />
-        <StatCard label="Active" value={data.departments.filter((d) => (d.status || 'Active') === 'Active').length} strip="#0f9d6e" onClick={() => {setShowOffices(false);setStatusF('Active');setTypeF('all');setFindingF('all');setDistrictF('all')}} foot="auditable" />
-        <StatCard label="Inactive" value={data.departments.filter((d) => d.status === 'Inactive').length} strip="#8d7f9a" onClick={() => {setShowOffices(false);setStatusF('Inactive');setTypeF('all');setFindingF('all');setDistrictF('all')}} foot="deactivated" />
-        <StatCard label="With Open Findings" value={data.departments.filter((d) => data.findings.some((f) => f.departmentId === d.id && !['Resolved', 'Closed','Disposed'].includes(f.status))).length} strip="#ff3381" foot="unresolved findings" onClick={()=>{setShowOffices(false);setStatusF('all');setTypeF('all');setDistrictF('all');setFindingF('open')}} />
+        <StatCard label="All Departments" icon={{glyph:'☰',color:'#70428a'}} value={data.departments.length} strip="#8b53ac" onClick={() => {setShowOffices(false);setStatusF('all');setTypeF('all');setFindingF('all');setDistrictF('all');setCityF('all');setActivityF('all')}} foot="in the audit universe" />
+        <StatCard label="Active" icon={{glyph:'✓',color:'#0b7f58'}} value={data.departments.filter((d) => (d.status || 'Active') === 'Active').length} strip="#0f9d6e" onClick={() => {setShowOffices(false);setStatusF('Active');setTypeF('all');setFindingF('all');setDistrictF('all');setCityF('all');setActivityF('all')}} foot="auditable" />
+        <StatCard label="Inactive" icon={{glyph:'✕',color:'#8d7f9a'}} value={data.departments.filter((d) => d.status === 'Inactive').length} strip="#8d7f9a" onClick={() => {setShowOffices(false);setStatusF('Inactive');setTypeF('all');setFindingF('all');setDistrictF('all');setCityF('all');setActivityF('all')}} foot="deactivated" />
+        <StatCard label="With Open Findings" icon={{glyph:'!',color:'#cc004e'}} value={data.departments.filter((d) => data.findings.some((f) => f.departmentId === d.id && !['Resolved', 'Closed','Disposed'].includes(f.status))).length} strip="#ff3381" foot="unresolved findings" onClick={()=>{setShowOffices(false);setStatusF('all');setTypeF('all');setDistrictF('all');setCityF('all');setActivityF('all');setFindingF('open')}} />
       </div>
 
       <Tabs tabs={[{key:'departments',label:'Department list'},{key:'offices',label:'Office directory'}]} active={showOffices?'offices':'departments'} onChange={key=>setShowOffices(key==='offices')}/>
@@ -116,9 +122,11 @@ export default function Departments() {
           { value: statusF, onChange: setStatusF, options: [{ value: 'all', label: 'All statuses' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }] },
           { label:'Department type',value: typeF, onChange: setTypeF, options: [{ value: 'all', label: 'All department types' }, ...[...new Set([...ORGANIZATION_TYPES,'Unclassified'])].map(type => ({ value: type, label: type }))] },
           {label:'District with registered offices',value:districtF,onChange:setDistrictF,options:[{value:'all',label:'All districts'},...districtOptions.map(([value,label])=>({value,label}))]},
-          {label:'Finding position',value:findingF,onChange:setFindingF,options:[{value:'all',label:'All finding positions'},{value:'open',label:'With open findings'},{value:'none',label:'No open findings'}]}
+          {label:'Headquarters city',value:cityF,onChange:setCityF,options:[{value:'all',label:'All cities'},...cityOptions.map(value=>({value,label:value}))]},
+          {label:'Finding position',value:findingF,onChange:setFindingF,options:[{value:'all',label:'All finding positions'},{value:'open',label:'With open findings'},{value:'none',label:'No open findings'}]},
+          {label:'Audit activity',value:activityF,onChange:setActivityF,options:[{value:'all',label:'All departments'},{value:'active',label:'With active audits'},{value:'none',label:'No active audits'}]}
         ]}
-        toolbarExtra={<button className="btn btn-secondary btn-sm" onClick={()=>{setStatusF('all');setTypeF('all');setDistrictF('all');setFindingF('all')}}>Reset filters</button>}
+        toolbarExtra={<button className="btn btn-secondary btn-sm" onClick={()=>{setStatusF('all');setTypeF('all');setDistrictF('all');setCityF('all');setFindingF('all');setActivityF('all')}}>Reset filters</button>}
         rowClick={(d) => navigate(`/department/${d.id}`)}
         csvName="departments"
         emptyTitle="No departments"
@@ -258,10 +266,10 @@ export function DepartmentDetail({ id }) {
       />
 
       <div className="grid grid-4 mb-3">
-        <StatCard label="Audits" value={audits.length} strip="#8b53ac" foot={`${audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).length} active`} onClick={() => navigate('/audits')} />
-        <StatCard label="Open Findings" value={findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} strip="#ff3381" foot={`${findings.length} total`} onClick={() => navigate('/findings')} />
-        <StatCard label="Open Observations" value={obs.filter((o) => o.status !== 'Resolved').length} strip="#d97706" foot={`${obs.filter((o) => o.status === 'Resolved').length} resolved`} onClick={() => navigate('/compliance')} />
-        <StatCard label="Documents" value={docs.length} strip="#0488fb" foot="in the repository" onClick={() => navigate('/documents')} />
+        <StatCard label="Audits" icon={{glyph:'☰',color:'#70428a'}} value={audits.length} strip="#8b53ac" foot={`${audits.filter((a) => ['In Progress', 'Under Review'].includes(a.status)).length} active`} onClick={() => navigate('/audits')} />
+        <StatCard label="Open Findings" icon={{glyph:'!',color:'#cc004e'}} value={findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} strip="#ff3381" foot={`${findings.length} total`} onClick={() => navigate('/findings')} />
+        <StatCard label="Open Observations" icon={{glyph:'⏰',color:'#b45f06'}} value={obs.filter((o) => o.status !== 'Resolved').length} strip="#d97706" foot={`${obs.filter((o) => o.status === 'Resolved').length} resolved`} onClick={() => navigate('/compliance')} />
+        <StatCard label="Documents" icon={{glyph:'▤',color:'#036dc9'}} value={docs.length} strip="#0488fb" foot="in the repository" onClick={() => navigate('/documents')} />
       </div>
 
       <div className="grid" style={{ gridTemplateColumns: '1.5fr 1fr', gap: 16 }}>

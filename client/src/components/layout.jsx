@@ -1,7 +1,7 @@
 // App shell: sidebar (role-filtered navigation), topbar with global search,
 // notifications (color-coded, click-through) and user menu.
 import {complianceCases} from '../lib/complianceCases.js'
-import { useMemo, useState, useCallback, useEffect } from 'react'
+import { useMemo, useState, useCallback, useEffect, useRef } from 'react'
 import { Link, navigate, useRoute, useNavHistory, goBack, routeTitle } from '../lib/router'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
@@ -37,7 +37,7 @@ const NAV = [
       { key: 'planning', label: 'Audit Planning', Icon: CalendarDateIcon, to: '/planning' },
       { key: 'audits', label: 'Audits', Icon: ClipboardListIcon, to: '/audits' },
       { key: 'findings', label: 'Findings', Icon: DangerTriangleIcon, to: '/findings' },
-      { key: 'compliance', label: 'Compliances', Icon: ShieldCheckIcon, to: '/compliance' }
+      { key: 'compliance', label: 'Compliance', Icon: ShieldCheckIcon, to: '/compliance' }
     ]
   },
   {
@@ -76,6 +76,11 @@ const NAV = [
 ]
 
 
+const NAV_COLLAPSED_KEY = config.storagePrefix + '_nav_collapsed'
+function readCollapsed() {
+  try { return JSON.parse(localStorage.getItem(NAV_COLLAPSED_KEY) || '{}') || {} } catch { return {} }
+}
+
 export function AppLayout({ children }) {
   const { currentUser, data, unreadCount, unreadThreads, markNotificationRead, markAllNotificationsRead, toasts } = useData()
   const { logout } = useAuth()
@@ -84,8 +89,37 @@ export function AppLayout({ children }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [searchFocus, setSearchFocus] = useState(false)
+  const [navCollapsed, setNavCollapsed] = useState(readCollapsed)
+  const searchInput = useRef(null)
   const [online,setOnline]=useState(navigator.onLine)
   useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)}},[])
+
+  const toggleGroup = (label) => {
+    setNavCollapsed((prev) => {
+      const next = { ...prev, [label]: !prev[label] }
+      try { localStorage.setItem(NAV_COLLAPSED_KEY, JSON.stringify(next)) } catch { /* session-only */ }
+      return next
+    })
+  }
+
+  // Ctrl/Cmd-K jumps to the global search; Escape clears it again.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        const tag = (document.activeElement || {}).tagName
+        if (tag === 'INPUT' && document.activeElement !== searchInput.current) return
+        e.preventDefault()
+        searchInput.current?.focus()
+        setSearchFocus(true)
+      }
+      if (e.key === 'Escape' && document.activeElement === searchInput.current) {
+        setSearch('')
+        searchInput.current?.blur()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const notifRef = useClickOutside(() => setNotifOpen(false))
   const userRef = useClickOutside(() => setUserMenuOpen(false))
@@ -159,10 +193,22 @@ export function AppLayout({ children }) {
           {NAV.map((g, gi) => {
             const items = g.items.filter(it => canRoute(currentUser, it.to))
             if (!items.length) return null
+            const collapsed = !!navCollapsed[g.group]
             return (
-              <div key={gi}>
-                {g.group && <div className="nav-group-label">{g.group}</div>}
-                {items.map((it) => {
+              <div key={gi} className={collapsed ? 'nav-group is-collapsed' : 'nav-group'}>
+                {g.group && (
+                  <button
+                    type="button"
+                    className="nav-group-toggle"
+                    aria-expanded={!collapsed}
+                    aria-label={(collapsed ? 'Expand ' : 'Collapse ') + g.group}
+                    onClick={() => toggleGroup(g.group)}
+                  >
+                    <span className="nav-group-label">{g.group}</span>
+                    <svg className="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.5L5 6l2.5-2.5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  </button>
+                )}
+                {!collapsed && items.map((it) => {
                   const isActive = activeModule === it.to || (it.to === '/findings' && activeModule === '/objections') || (it.to === '/audits' && path.startsWith('/audit/')) || (it.to === '/departments' && path.startsWith('/department/'))
                   const count = it.key === 'audits' ? counts.activeAudits : it.key === 'findings' ? counts.openFindings : it.key === 'compliance' ? (canModule(currentUser, 'compliance') ? counts.overdue : null) : it.key === 'messages' ? counts.unreadMsg : null
                   const Icon = it.Icon
@@ -199,15 +245,18 @@ export function AppLayout({ children }) {
           <span className="crumb">{crumb}</span>
           <div className="topbar-spacer" />
 
-          <div className="dropdown-wrap" ref={searchRef} style={{ position: 'relative' }}>
+          <div className="dropdown-wrap global-search" ref={searchRef} style={{ position: 'relative' }}>
             <input
+              ref={searchInput}
               className="input"
               style={{ width: 250 }}
               placeholder="Search audits, departments, findings…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onFocus={() => setSearchFocus(true)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && searchResults[0]) { navigate(searchResults[0].to); setSearch(''); setSearchFocus(false) } }}
             />
+            <span className="kbd-hint" aria-hidden="true">{/Mac|iP(hone|ad|od)/.test(navigator.userAgent) ? '⌘ K' : 'Ctrl K'}</span>
             {searchFocus && searchResults.length > 0 && (
               <div className="dropdown" style={{ left: 0, right: 'auto', minWidth: 340 }}>
                 <div className="dropdown-head">Results</div>

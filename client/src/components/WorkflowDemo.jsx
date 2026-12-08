@@ -11,6 +11,17 @@ export function DemoButton({ onClick, all = false, workflowId }) {
   </button>
 }
 
+// Speed presets for the demo control bar. The value stays a live ref so a
+// running demo picks up changes immediately; the state copy is only for the
+// active-pill display.
+const SPEEDS = [
+  { value: 0.5, label: '0.5×' },
+  { value: 1, label: '1×' },
+  { value: 1.5, label: '1.5×' },
+  { value: 2, label: '2×' },
+  { value: 4, label: '4×' }
+]
+
 export default function WorkflowDemo({ ids, flows, onClose }) {
   const [key] = useState(() => 'demo-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)))
   const [progress,setProgress] = useState({index:0,total:0,message:'Preparing a separate sample workspace…'})
@@ -19,11 +30,15 @@ export default function WorkflowDemo({ ids, flows, onClose }) {
   const control = useRef({paused:false,cancelled:false})
   const frame = useRef(null)
   const started = useRef(false)
+  // Automated runs (?demoTest=1) lock a fast speed and hide the manual controls.
+  const autoSpeed = new URLSearchParams(window.location.search).get('demoTest') === '1' ? .02 : null
+  const speedRef = useRef(autoSpeed ?? 1)
+  const [speed,setSpeed] = useState(autoSpeed ?? 1)
   const url = new URL(window.location.href)
   url.searchParams.set('workflowDemo',key)
   url.hash='/login'
-  const speed = new URLSearchParams(window.location.search).get('demoTest') === '1' ? .02 : 1
   const close = () => { control.current.cancelled=true; onClose() }
+  const changeSpeed = (v) => { speedRef.current = v; setSpeed(v) }
   useEffect(() => {
     control.current.cancelled=false
     const old=document.body.style.overflow
@@ -52,7 +67,7 @@ export default function WorkflowDemo({ ids, flows, onClose }) {
       for(const id of ids) {
         const flow=flows.find(f=>f.id===id)
         const steps=DEMOS[id]().map(s=>({...s,flow:flow.title}))
-        await runDemo({frame:frame.current,steps,update:setProgress,control:control.current,speed})
+        await runDemo({frame:frame.current,steps,update:setProgress,control:control.current,speed:()=>speedRef.current})
         setCompleted(v=>[...v,id])
       }
       setStatus('complete')
@@ -64,18 +79,31 @@ export default function WorkflowDemo({ ids, flows, onClose }) {
     control.current.paused=!control.current.paused
     setStatus(control.current.paused?'paused':'running')
   }
+  const pct = progress.total ? Math.round((progress.index / progress.total) * 100) : 0
   return createPortal(<div role="dialog" aria-label="Workflow demonstration" data-demo-status={status} style={{position:'fixed',inset:0,zIndex:10000,display:'flex',flexDirection:'column',background:'var(--surface, white)'}}>
-    <div style={{padding:'12px 18px',background:'var(--surface, white)',borderBottom:'1px solid var(--border)',display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}}>
-      <div style={{flex:'1 1 320px'}}>
-        <strong>{progress.flow || 'Workflow demonstration'} · {completed.length}/{ids.length} workflows finished</strong>
-        <div className="small" role="status" aria-live="polite" data-demo-message>{status==='complete'?'All selected workflows completed.':progress.message}</div>
-        <div className="muted small">Sample workspace only. Your existing data is not changed. {progress.index}/{progress.total} steps in this workflow.</div>
-        <progress max={progress.total||1} value={progress.index} style={{width:'100%',height:8}}/>
-      </div>
-      {(status==='running'||status==='paused') && <button className="btn btn-secondary" onClick={pause}>{status==='paused'?'Resume':'Pause'}</button>}
-      <button className="btn btn-secondary" onClick={close}>{status==='running'||status==='paused'?'Stop demo':'Close demo'}</button>
-    </div>
     <iframe ref={frame} src={url.href} onLoad={start} title="Isolated workflow demo workspace" style={{width:'100%',flex:1,border:0,pointerEvents:'none'}}/>
+    <div className="demo-control-bar" data-demo-bar>
+      <div className="demo-bar-progress">
+        <div className="demo-bar-title">
+          <strong>{progress.flow || 'Workflow demonstration'} · {completed.length}/{ids.length} workflows finished</strong>
+          <div className="small" role="status" aria-live="polite" data-demo-message>{status==='complete'?'All selected workflows completed.':status==='error'?'Demo stopped with an error.':progress.message}</div>
+        </div>
+        <div className="demo-bar-meta muted small">Sample workspace only. Your existing data is not changed. {progress.index}/{progress.total} steps in this workflow.</div>
+        <progress className="demo-progress" max={progress.total||1} value={progress.index} style={{width:'100%',height:8}} data-demo-progress={pct}/>
+      </div>
+      {autoSpeed==null && (
+        <div className="demo-bar-speed" role="group" aria-label="Demo speed">
+          <span className="demo-speed-cap">Speed</span>
+          {SPEEDS.map((s) => (
+            <button key={s.value} type="button" className={'demo-speed-btn' + (speed === s.value ? ' active' : '')} aria-pressed={speed === s.value} title={s.value === 1 ? 'Normal pace' : `${s.value} times normal pace`} onClick={() => changeSpeed(s.value)}>{s.label}</button>
+          ))}
+        </div>
+      )}
+      <div className="demo-bar-actions">
+        {(status==='running'||status==='paused') && <button className="btn btn-secondary" onClick={pause}>{status==='paused'?'Resume':'Pause'}</button>}
+        <button className="btn btn-secondary" onClick={close}>{status==='running'||status==='paused'?'Stop demo':'Close demo'}</button>
+      </div>
+    </div>
     <div hidden data-demo-completed={completed.join(',')} data-demo-expected={DEMO_ORDER.length}/>
   </div>,document.body)
 }

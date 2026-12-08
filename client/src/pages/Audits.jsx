@@ -119,7 +119,7 @@ export default function Audits() {
           { value: deptF, onChange: setDeptF, options: [{ value: 'all', label: 'All departments' }, ...data.departments.map((d) => ({ value: d.id, label: d.name }))] },
           {label:'Financial year',value:fyF,onChange:setFyF,options:[{value:'all',label:'All financial years'},...[...new Set(data.audits.map(a=>a.fiscalYear).filter(Boolean))].sort().reverse().map(value=>({value,label:value}))]}
         ]}
-        toolbarExtra={<button className="btn btn-secondary btn-sm" onClick={()=>selectStatus('all')}>Reset filters</button>}
+        onReset={() => selectStatus('all')}
         actions={a=><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/audit/'+a.id)}>View</button>}
         rowClick={(a) => navigate(`/audit/${a.id}`)}
         csvName="audits"

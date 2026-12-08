@@ -62,3 +62,17 @@ test('rule create scopes and deletion require current scoped author and revision
  assert.throws(()=>referenceCommand({...draft,status:'Current'},cmd,rows,author,now),/editable draft/)
  assert.throws(()=>referenceCommand(draft,cmd,{...rows,ruleReferences:[{parentId:'r'}]},author,now),/predecessor/)
 })
+
+
+test('administrator can register and review statewide rules without an officer appointment; no self approval',()=>{
+ const admin={id:'admin',name:'Administrator',role:'admin',status:'Active'}, second={...admin,id:'admin2'}
+ assert.deepEqual(referenceScopes(admin,rows,now).map(s=>s.departmentId),[null,'d','other'])
+ const draft=referenceCommand(null,{action:'save',revision:0,id:'r-admin',departmentId:null,number:'GO-ADMIN',title:'Test statewide rule',issuer:'Synthetic',kind:'Rule',auditType:'Any',orderDate:'2026-01-01',effectiveFrom:'2026-01-01',sourceUrl:'https://example.test/rule',reason:'Test'},rows,admin,now)
+ assert.equal(draft.authorId,admin.id)
+ const submitted=referenceCommand(draft,{action:'submit',revision:1,reason:'Submit'},rows,admin,now)
+ const approval={action:'approve',revision:2,reason:'Review',reviewReference:'REF'}
+ assert.throws(()=>referenceCommand(submitted,approval,rows,admin,now),/Independent/)
+ assert.equal(referenceCommand(submitted,approval,rows,second,now).reviewerId,second.id)
+ assert.equal(referenceVisible(draft,second,rows,now),true)
+ assert.equal(referenceAuthority({...admin,status:'Inactive'},'reference.manage',draft,rows,now),false)
+})

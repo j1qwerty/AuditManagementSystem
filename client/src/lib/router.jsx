@@ -175,7 +175,7 @@ const ROUTE_TITLES = {
   "/audits": "Audits",
   "/findings": "Findings",
   "/objections": "Audit Objection Register",
-  "/compliance": "Compliances",
+  "/compliance": "Compliance",
   "/rules": "Rules & Government Orders",
   "/inbox": "My Tasks",
   "/returns": "Periodic Returns",

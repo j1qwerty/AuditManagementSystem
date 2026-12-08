@@ -1,3 +1,4 @@
+import {hasStateAuthority} from '../lib/permissions.js'
 import {useState} from 'react'
 import {useData} from '../context/DataContext'
 import {consolidateReturns,consolidationCommand,directiveCommand} from '../lib/consolidationRules.js'
@@ -7,7 +8,7 @@ const stores=['returnPeriods','departmentReturns','returnConsolidations','return
 function Summary({s}){if(!s)return null;return <><div className="grid grid-4 mb-3"><StatCard label="Accepted coverage" value={s.accepted+'/'+s.expected} strip="#0f9d6e"/><StatCard label="Received" value={s.received} strip="#0488fb"/><StatCard label="Missing" value={s.missing} strip="#ff3381"/><StatCard label="Returned" value={s.returned} strip="#d97706"/></div><p className="small muted">{s.duplicates} duplicate versions · {s.incomplete?'Incomplete coverage':'All expected departments accepted'}</p><DataTable rows={s.departments.map(d=>({...d,snapshot:undefined}))} columns={['name','latestStatus','latestVersion','acceptedVersion','late','nil','duplicates'].map(k=>({key:k,label:k,render:x=>typeof x[k]==='boolean'?x[k]?'Yes':'No':x[k]??'—'}))} csvName="return-coverage"/><DataTable rows={s.parts.map(p=>({...p,id:p.part}))} columns={['part','opening','additions','disposed','reopened','closing','verifiedPaise','outstandingPaise'].map(k=>({key:k,label:k.endsWith('Paise')?k.replace('Paise',' (₹)'):k,render:x=>k.endsWith('Paise')?(x[k]/100).toFixed(2):x[k],exportValue:x=>k.endsWith('Paise')?x[k]/100:x[k]}))} csvName="consolidated-returns"/></>}
 export default function ReturnConsolidation({period}){
  const {data,currentUser,can,guardedRecord,toast}=useData(),[form,setForm]=useState(null),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState({}),[showPreview,setShowPreview]=useState(false)
- const state=currentUser.appointment?.scopeKind==='state',records=(data.returnConsolidations||[]).filter(x=>!period||x.periodId===period.id),directives=data.returnDirectives||[]
+ const state=hasStateAuthority(currentUser),records=(data.returnConsolidations||[]).filter(x=>!period||x.periodId===period.id),directives=data.returnDirectives||[]
  const meetings=(data.committeeMeetings||[]).filter(m=>m.phase==='Minutes confirmed'&&data.committees.some(c=>c.id===m.committeeId&&c.kind==='state')).map(m=>({...m,minutes:(m.minutesVersions||[]).filter(v=>v.confirmedAt).at(-1)})).filter(m=>m.minutes)
  const patch=(k,v)=>setForm(f=>({...f,[k]:v}))
  const draft=x=>setForm({type:'consolidation',action:'save',id:x?.id||uid('consolidation'),periodId:x?.periodId||period.id,revision:x?.revision||0,analysis:x?.analysis||'',gapReasons:x?.gapReasons||'',amendmentReason:'',reference:'',reason:''})

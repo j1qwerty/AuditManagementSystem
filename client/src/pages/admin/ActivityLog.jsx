@@ -12,7 +12,7 @@ import { useTabMemory } from '../../lib/router'
 const QUICK_FILTERS = [
   { key: 'all', label: 'All Activity' },
   { key: 'audits', label: 'Audits' },
-  { key: 'findings', label: 'Findings & Compliances' },
+  { key: 'findings', label: 'Findings & Compliance' },
   { key: 'reports', label: 'Reports & Returns' },
   { key: 'masters', label: 'Departments & Rules' },
   { key: 'documents', label: 'Documents' },

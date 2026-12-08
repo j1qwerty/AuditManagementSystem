@@ -105,10 +105,10 @@ export default function Findings() {
       />
 
       <div className="grid grid-4 mb-3">
-        <StatCard label="Open Findings" value={counts.open} strip="#8b53ac" onClick={() => { setStatusF('__open'); setSevF('all') }} foot="all severities" />
-        <StatCard label="Critical" value={counts.critical} strip="#cc004e" onClick={() => { setSevF('Critical'); setStatusF('__open') }} foot="critical severity, unresolved" />
-        <StatCard label="Overdue" value={counts.overdue} strip="#e0364f" onClick={() => { setStatusF('__overdue'); setSevF('all') }} foot="response window expired" />
-        <StatCard label="Resolved / Closed" value={counts.resolved} strip="#0f9d6e" onClick={() => { setStatusF('Resolved+Closed'); setSevF('all') }} foot="closed after verification" />
+        <StatCard label="Open Findings" icon={{glyph:'☰',color:'#70428a'}} value={counts.open} strip="#8b53ac" onClick={() => { setStatusF('__open'); setSevF('all') }} foot="all severities" />
+        <StatCard label="Critical" icon={{glyph:'▲',color:'#cc004e'}} value={counts.critical} strip="#cc004e" onClick={() => { setSevF('Critical'); setStatusF('__open') }} foot="critical severity, unresolved" />
+        <StatCard label="Overdue" icon={{glyph:'⏰',color:'#c21f38'}} value={counts.overdue} strip="#e0364f" onClick={() => { setStatusF('__overdue'); setSevF('all') }} foot="response window expired" />
+        <StatCard label="Resolved / Closed" icon={{glyph:'✓',color:'#0b7f58'}} value={counts.resolved} strip="#0f9d6e" onClick={() => { setStatusF('Resolved+Closed'); setSevF('all') }} foot="closed after verification" />
       </div>
 
       <div className="flex wrap mb-2" style={{gap:8}}>{PARTS.map(p=><button key={p} className="btn btn-secondary btn-sm" onClick={()=>setPartF(partF===p?'all':p)}>{p}: {data.findings.filter(f=>partOf(f)===p).length}</button>)}</div>

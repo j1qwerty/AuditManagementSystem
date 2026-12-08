@@ -104,7 +104,7 @@ export default function Compliance() {
   return (
     <div>
       <PageHead
-        title={hasCompliance ? "Compliances" : "Communication Log"}
+        title={hasCompliance ? "Compliance" : "Communication Log"}
         sub={hasCompliance
           ? 'Issued objections and independent compliance cases, without duplicate official follow-up'
           : 'Reminders and escalations that concern you or your audits'}
@@ -113,11 +113,11 @@ export default function Compliance() {
 
       {hasCompliance && (
         <div className="grid grid-5 mb-3">
-          <StatCard label="Follow-up Cases" value={stats.total} strip="#8b53ac" onClick={() => { setTab('all'); setOverdueOnly(false) }} foot="official and independent" />
-          <StatCard label="Open" value={stats.total - stats.resolved} strip="#d97706" onClick={() => { setTab('open'); setOverdueOnly(false) }} foot="awaiting compliance" />
-          <StatCard label="Overdue" value={stats.overdue} strip="#e0364f" onClick={() => { setTab('open'); setOverdueOnly(true) }} foot="past due date" />
-          <StatCard label="Escalated" value={stats.escalated} strip="#cc004e" onClick={() => { setTab('escalated'); setOverdueOnly(false) }} foot="at department / board level" />
-          <StatCard label="Verified Compliance" value={`${stats.rate}%`} strip="#0f9d6e" foot={`${stats.verified} verified compliant and settled`} />
+          <StatCard label="Follow-up Cases" icon={{glyph:'☰',color:'#70428a'}} value={stats.total} strip="#8b53ac" onClick={() => { setTab('all'); setOverdueOnly(false) }} foot="official and independent" />
+          <StatCard label="Open" icon={{glyph:'!',color:'#b45f06'}} value={stats.total - stats.resolved} strip="#d97706" onClick={() => { setTab('open'); setOverdueOnly(false) }} foot="awaiting compliance" />
+          <StatCard label="Overdue" icon={{glyph:'⏰',color:'#c21f38'}} value={stats.overdue} strip="#e0364f" onClick={() => { setTab('open'); setOverdueOnly(true) }} foot="past due date" />
+          <StatCard label="Escalated" icon={{glyph:'▲',color:'#cc004e'}} value={stats.escalated} strip="#cc004e" onClick={() => { setTab('escalated'); setOverdueOnly(false) }} foot="at department / board level" />
+          <StatCard label="Verified Compliance" icon={{glyph:'✓',color:'#0b7f58'}} value={`${stats.rate}%`} strip="#0f9d6e" foot={`${stats.verified} verified compliant and settled`} />
         </div>
       )}
 

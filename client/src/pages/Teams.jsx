@@ -67,10 +67,10 @@ export default function Teams() {
       />
 
       <div className="grid grid-4 mb-3">
-        <StatCard label="All Teams" value={data.teams.length} strip="#8b53ac" onClick={() => setStatusF('all')} foot="created in the workspace" />
-        <StatCard label="Active" value={data.teams.filter((t) => t.status === 'Active').length} strip="#0f9d6e" onClick={() => setStatusF('Active')} foot="available for assignment" />
-        <StatCard label="Inactive" value={data.teams.filter((t) => t.status === 'Inactive').length} strip="#8d7f9a" onClick={() => setStatusF('Inactive')} foot="not assignable" />
-        <StatCard label="People on Teams" value={new Set(data.teams.filter((t) => t.status === 'Active').flatMap((t) => [t.leadId, ...t.memberIds])).size} strip="#0488fb" foot="unique members" />
+        <StatCard label="All Teams" icon={{glyph:'☰',color:'#70428a'}} value={data.teams.length} strip="#8b53ac" onClick={() => setStatusF('all')} foot="created in the workspace" />
+        <StatCard label="Active" icon={{glyph:'✓',color:'#0b7f58'}} value={data.teams.filter((t) => t.status === 'Active').length} strip="#0f9d6e" onClick={() => setStatusF('Active')} foot="available for assignment" />
+        <StatCard label="Inactive" icon={{glyph:'✕',color:'#8d7f9a'}} value={data.teams.filter((t) => t.status === 'Inactive').length} strip="#8d7f9a" onClick={() => setStatusF('Inactive')} foot="not assignable" />
+        <StatCard label="People on Teams" icon={{glyph:'Σ',color:'#0488fb'}} value={new Set(data.teams.filter((t) => t.status === 'Active').flatMap((t) => [t.leadId, ...t.memberIds])).size} strip="#0488fb" foot="unique members" />
       </div>
 
       <DataTable
