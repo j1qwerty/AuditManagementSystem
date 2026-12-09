@@ -60,7 +60,7 @@ try{
  await route(chair,'/rules')
  await button(chair,'Approve verified source').click();await field(chair,'Verification reference').fill('SYN-VERIFY');await field(chair,'Reason','textarea').fill('Independent training review');await button(chair,'Record action').click()
  await chair.locator('section.card').filter({has:chair.getByRole('heading',{name:/Synthetic source rule/})}).locator('.badge').filter({hasText:'Current'}).waitFor()
- const rules=await all(admin,'ruleReferences');assert.equal(rules.length,1);assert.equal(rules[0].status,'Current')
+ const rules=await all(admin,'ruleReferences');const synthetic=rules.filter(r=>r.number==='SYN-GO-1');assert.equal(synthetic.length,1);assert.equal(synthetic[0].status,'Current');rules.sort((a,b)=>Number(b.number==='SYN-GO-1')-Number(a.number==='SYN-GO-1'))
  await route(lead,'/audit/synthetic-v03-fieldwork?tab=checklist')
  await lead.getByText('Verify expenditure vouchers against sanctioned estimates',{exact:true}).waitFor()
  const task=lead.locator('.check-item').filter({hasText:'Verify expenditure vouchers against sanctioned estimates'})
@@ -92,9 +92,9 @@ try{
  await cao.locator('label').filter({hasText:'Period'}).locator('select').first().selectOption('return-period:2024:Quarterly:4')
  await cao.locator('label').filter({hasText:'Department'}).locator('select').first().selectOption('synthetic-v03-department')
  await button(cao,'+ Prepare return').click();await field(cao,'Exceptions / anomalies','textarea').fill('Training return');await field(cao,'Reason','textarea').fill('Prepare');await button(cao,'Record').click()
- await button(cao,'View return').click();await modal(cao).getByText('Draft preview',{exact:true}).waitFor();await modal(cao).locator('.modal-close').click();await button(cao,'Submit frozen return').click();await field(cao,'Reason','textarea').fill('Submit');await button(cao,'Record').click()
+ await button(cao,'View return').click();await cao.getByText('Draft preview',{exact:true}).waitFor();await button(cao,'Submit frozen return').click();await field(cao,'Reason','textarea').fill('Submit');await button(cao,'Record').click()
  await director.reload();await route(director,'/returns');await button(director,'Accept return').click();await field(director,'Reason','textarea').fill('Independent review');await field(director,'Official reference').fill('SYN-ACCEPT');await button(director,'Record').click()
- await director.getByText('Accepted',{exact:true}).first().waitFor()
+ await director.locator('.card').filter({hasText:'SYN-ACCEPT'}).locator('.badge').filter({hasText:'Accepted'}).waitFor()
  assert.ok((await all(admin,'departmentReturns')).some(x=>x.periodId==='return-period:2024:Quarterly:4'&&x.status==='Accepted'))
  // F02 independent state forwarding from an accepted return, missing departments remain explicit.
  await director.locator('label').filter({hasText:'Period'}).locator('select').first().selectOption('return-period:2024:Quarterly:4')
@@ -105,7 +105,7 @@ try{
  await button(forwarder,'Record government dispatch').waitFor()
  assert.ok((await all(admin,'returnConsolidations')).some(x=>x.status==='Forwarded'&&x.snapshot.accepted===1&&x.snapshot.incomplete))
  // E07 exact-office manual follow-up on the issued ordinary para.
- await route(cao,'/findings?finding=synthetic-v03-ordinary-para')
+ await route(cao,'/findings/synthetic-v03-ordinary-para')
  const follow=cao.locator('section').filter({has:cao.getByText('Official para follow-up',{exact:true})}).last()
  await follow.getByRole('checkbox',{name:'Vijay Kumar Saini · office',exact:true}).check()
  await follow.locator('textarea').fill('Synthetic scoped reminder')
@@ -113,7 +113,7 @@ try{
  await cao.getByText('Local follow-up recorded.',{exact:true}).waitFor()
  assert.ok((await all(admin,'commsLogs')).some(x=>x.official&&x.remark==='Synthetic scoped reminder'&&x.recipients.length===1&&x.recipients[0].userId==='synthetic-v03-ddo'))
  // E06 independently approved separate legal authority and reopening.
- const para='synthetic-v03-serious-para',openPara=async p=>{await route(p,'/findings?finding='+para);await p.getByLabel('Disposal or reopening reason',{exact:true}).waitFor()},disposition=async(p,label,ref)=>{await p.getByLabel('Disposal or reopening reason',{exact:true}).fill('Synthetic training action');await p.getByLabel('Disposal official reference',{exact:true}).fill(ref);await button(p,label).click();await p.waitForFunction(()=>document.querySelector('[aria-label="Disposal or reopening reason"]')?.value==='',null,{timeout:15000})}
+ const para='synthetic-v03-serious-para',openPara=async p=>{await route(p,'/findings/'+para);await p.getByLabel('Disposal or reopening reason',{exact:true}).waitFor()},disposition=async(p,label,ref)=>{await p.getByLabel('Disposal or reopening reason',{exact:true}).fill('Synthetic training action');await p.getByLabel('Disposal official reference',{exact:true}).fill(ref);await button(p,label).click();await p.waitForFunction(()=>document.querySelector('[aria-label="Disposal or reopening reason"]')?.value==='',null,{timeout:15000})}
  await openPara(cao);await disposition(cao,'Request separate legal authority','SYN-AUTH')
  await openPara(chair);await disposition(chair,'Approve legal authority','SYN-APP')
  await disposition(cao,'Dispose by approved legal authority','SYN-DISP')

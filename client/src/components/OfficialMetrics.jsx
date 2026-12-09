@@ -4,7 +4,7 @@ import {officialMetrics} from '../lib/officialMetrics.js'
 import {indiaDay} from '../lib/appointmentRules.js'
 import {officeRows} from '../lib/officeDirectory.js'
 import {DataTable,Progress} from './ui'
-import {navigate} from '../lib/router'
+import {navigate,Link} from '../lib/router'
 
 const initialFilters=()=>({asOf:indiaDay(),fy:'all',departmentId:'all',unitId:'all',districtId:'all',divisionId:'all',programmeKind:'all',part:'all',source:'all'})
 const groups=[
@@ -16,6 +16,35 @@ const keys=[...groups.flatMap(g=>g.items),...legacy]
 const auditKeys=['completed','issued','closed','unknownAudits']
 const money=n=>'₹'+(n/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
 const percent=n=>n===null?'N/A':n.toFixed(1)+'%'
+
+/* --------------------------------------------------------------------------
+   OfficialMetricsSummary - compact strip for the dashboard. The dashboard no
+   longer hosts the full official metrics panel; only the most relevant
+   figures are surfaced here, each linking to the full metrics view in
+   Analytics.
+   -------------------------------------------------------------------------- */
+export function OfficialMetricsSummary(){
+ const {data}=useData()
+ const f={asOf:indiaDay(),fy:'all',departmentId:'all',unitId:'all',districtId:'all',divisionId:'all',programmeKind:'all',part:'all',source:'all'}
+ const m=useMemo(()=>officialMetrics(data,f),[data])
+ const tiles=[
+  {label:'Outstanding paras',value:String(m.open.length),tone:'primary',hint:'dated paras still outstanding'},
+  {label:'Overdue paras',value:String(m.overdue.length),tone:'danger',hint:'past their response window'},
+  {label:'Disposed paras',value:String(m.disposed.length),tone:'success',hint:'disposed or settled to date'},
+  {label:'Verified compliance',value:percent(m.complianceRate),tone:'success',hint:`${m.verified.length} of ${m.findings.length} issued paras`},
+  {label:'Recovery balance',value:'₹'+(m.recovery.balance/100).toLocaleString('en-IN',{maximumFractionDigits:0}),tone:'primary',hint:`recoverable ₹${(m.recovery.confirmed/100).toLocaleString('en-IN',{maximumFractionDigits:0})} · verified ₹${(m.recovery.verified/100).toLocaleString('en-IN',{maximumFractionDigits:0})}`}
+ ]
+ return <section className="card official-metrics-strip mb-3" aria-labelledby="official-metrics-strip-heading">
+  <div className="card-head wrap"><div><h3 id="official-metrics-strip-heading">Official para position</h3><span className="hint">Dated records as of {f.asOf} (IST)</span></div><Link className="link small no-print" to="/analytics?tab=official">Full official metrics →</Link></div>
+  <div className="card-pad official-metrics-strip-grid">
+   {tiles.map(t=><button type="button" key={t.label} className={'official-strip-tile tone-'+t.tone} onClick={()=>navigate('/analytics?tab=official')} title="Open the full official metrics in Analytics">
+    <span className="official-strip-label">{t.label}</span>
+    <span className="official-strip-value num">{t.value}</span>
+    <span className="official-strip-hint">{t.hint}</span>
+   </button>)}
+  </div>
+ </section>
+}
 
 export default function OfficialMetrics({compact=false}){
  const {data}=useData()

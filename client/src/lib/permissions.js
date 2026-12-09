@@ -185,6 +185,14 @@ export function moduleForPath(path) {
   if (/^\/audit\/[^/]+$/.test(clean)) return 'audits'
   if (/^\/department\/[^/]+(?:\/study)?$/.test(clean)) return 'departments'
   if (/^\/notices\/[^/]+$/.test(clean)) return 'notices'
+  // detail routes inherit the module policy of their list page
+  if (/^\/findings\/[^/]+$/.test(clean)) return 'findings'
+  if (/^\/compliance\/[^/]+$/.test(clean)) return 'compliance'
+  if (/^\/returns\/[^/]+$/.test(clean)) return 'returns'
+  if (/^\/reports\/[^/]+$/.test(clean)) return 'reports'
+  if (/^\/teams\/[^/]+$/.test(clean)) return 'teams'
+  if (/^\/documents\/[^/]+$/.test(clean)) return 'documents'
+  if (/^\/rules\/[^/]+$/.test(clean)) return 'rules'
   return null
 }
 export function canRoute(user, path) {

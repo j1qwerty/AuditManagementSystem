@@ -15,19 +15,19 @@ import Departments, { DepartmentDetail } from './pages/Departments'
 import Planning from './pages/Planning'
 import Audits from './pages/Audits'
 import AuditDetail from './pages/AuditDetail'
-import Findings from './pages/Findings'
+import Findings, { FindingDetail } from './pages/Findings'
 import ObjectionRegister from './components/ObjectionRegister'
-import Compliance from './pages/Compliance'
+import Compliance, { ComplianceDetail } from './pages/Compliance'
 import Analytics from './pages/Analytics'
-import Reports from './pages/Reports'
-import Documents from './pages/Documents'
+import Reports, { ReportDetail } from './pages/Reports'
+import Documents, { DocumentDetail } from './pages/Documents'
 import Messages from './pages/Messages'
 import Committees from './pages/Committees'
-import Returns from './pages/Returns'
+import Returns, { ReturnDetail } from './pages/Returns'
 import Inbox from './pages/Inbox'
-import RuleReferences from './pages/RuleReferences'
+import RuleReferences, { RuleReferenceDetail } from './pages/RuleReferences'
 import Notices from './pages/Notices'
-import Teams from './pages/Teams'
+import Teams, { TeamDetail } from './pages/Teams'
 import Users from './pages/admin/Users'
 import ActivityLog from './pages/admin/ActivityLog'
 import Settings from './pages/admin/Settings'
@@ -53,19 +53,26 @@ const ROUTES = [
   { path: '/audits', render: () => <Audits /> },
   { path: '/audit/:id', render: (p) => <AuditDetail key={p.id} id={p.id} /> },
   { path: '/findings', render: () => <Findings /> },
+  { path: '/findings/:id', render: (p) => <FindingDetail key={p.id} id={p.id} /> },
   { path: '/objections', render: () => <ObjectionRegister /> },
   { path: '/compliance', render: () => <Compliance /> },
+  { path: '/compliance/:id', render: (p) => <ComplianceDetail key={p.id} id={p.id} /> },
   { path: '/analytics', render: () => <Analytics /> },
   { path: '/reports', render: () => <Reports /> },
+  { path: '/reports/:id', render: (p) => <ReportDetail key={p.id} id={p.id} /> },
   { path: '/documents', render: () => <Documents /> },
+  { path: '/documents/:id', render: (p) => <DocumentDetail key={p.id} id={p.id} /> },
   { path: '/rules', render: () => <RuleReferences /> },
+  { path: '/rules/:id', render: (p) => <RuleReferenceDetail key={p.id} id={p.id} /> },
   { path: '/inbox', render: () => <Inbox /> },
   { path: '/returns', render: () => <Returns /> },
+  { path: '/returns/:id', render: (p) => <ReturnDetail key={p.id} id={p.id} /> },
   { path: '/committees', render: () => <Committees /> },
   { path: '/notices', render: () => <Notices /> },
   { path: '/notices/:id', render: (p) => <Notices noticeId={p.id} /> },
   { path: '/messages', render: () => <Messages /> },
   { path: '/teams', render: () => <Teams /> },
+  { path: '/teams/:id', render: (p) => <TeamDetail key={p.id} id={p.id} /> },
   { path: '/users', render: () => <Users /> },
   { path: '/activity', render: () => <ActivityLog /> },
   { path: '/settings', render: () => <Settings /> },

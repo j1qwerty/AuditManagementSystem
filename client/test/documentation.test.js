@@ -5,7 +5,7 @@ import { PAGES, FLOWS, GUIDE_ROLES } from '../src/lib/guideContent.js'
 import { generateGuide, generateScenarios } from '../scripts/docx-documents.mjs'
 const read=(p)=>readFileSync(new URL(p,import.meta.url))
 test('V-0.3 scenario document covers all declared routes and has valid sequential step tables',()=>{
-  const source=read('../../Audit_Management_System_Test_Scenarios_V0.3.md').toString('utf8')
+  const source=read('../../docs/workflow_test_scenarios/Audit_Management_System_Test_Scenarios_V0.3.md').toString('utf8')
   const blocks=source.split(/\n(?=## )/).filter(x=>/^## S\d+ \|/.test(x))
   assert.equal(blocks.length,25)
   let count=0
@@ -21,11 +21,11 @@ test('V-0.3 scenario document covers all declared routes and has valid sequentia
   assert.equal(count,116)
   const appendix=source.split('## Appendix |')[1]
   for(const m of read('../src/App.jsx').toString('utf8').matchAll(/\bpath:\s*'([^']+)'/g))assert.ok(appendix.includes(m[1]),'Missing route '+m[1])
-  assert.deepEqual(Buffer.from(generateScenarios(source)),read('../../Audit_Management_System_Test_Scenarios_V0.3.docx'))
+  assert.deepEqual(Buffer.from(generateScenarios(source)),read('../../docs/workflow_test_scenarios/Audit_Management_System_Test_Scenarios_V0.3.docx'))
 })
 test('both Word guides and Markdown guide are regenerated from the in-app guide content',()=>{
   const guide=generateGuide(PAGES,FLOWS,GUIDE_ROLES)
-  assert.deepEqual(Buffer.from(guide.bytes),read('../../Guide.docx'))
+  assert.deepEqual(Buffer.from(guide.bytes),read('../../docs/Guide.docx'))
   assert.deepEqual(Buffer.from(guide.bytes),read('../Guide.docx'))
   assert.equal(guide.md,read('../GUIDE.md').toString('utf8'))
 })

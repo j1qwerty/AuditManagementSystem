@@ -4,13 +4,18 @@ import {referenceCommand,referenceAuthority,referenceScopes} from '../lib/refere
 import {uid} from '../lib/utils'
 import {validateAttachment} from '../lib/documentRules.js'
 import {downloadEvidence} from '../lib/evidenceFiles.js'
-import {PageHead,Modal,Badge,FilePreviewModal,StatCard,Empty,ConfirmDialog} from '../components/ui'
+import {PageHead,Modal,Badge,FilePreviewModal,StatCard,Empty,ConfirmDialog,ViewSwitch,useLocalState,DataTable,SectionTitle} from '../components/ui'
 import {indiaDay} from '../lib/appointmentRules.js'
-import {getQuery,navigate} from '../lib/router'
-export default function RuleReferences(){
- const {data,currentUser,can,guardedRecord,readFile,toast}=useData(),[form,setForm]=useState(null),[blob,setBlob]=useState(null),[q,setQ]=useState(getQuery().get('rule')||''),[status,setStatus]=useState('all'),[kind,setKind]=useState('all'),[busy,setBusy]=useState(false),[preview,setPreview]=useState(null),[removeDraft,setRemoveDraft]=useState(null),[detail,setDetail]=useState(null)
- const all=data.ruleReferences||[],scopes=referenceScopes(currentUser,data),manage=x=>referenceAuthority(currentUser,'reference.manage',x,data),review=x=>referenceAuthority(currentUser,'reference.review',x,data)
- const rows=all.filter(x=>(status==='all'||(status==='action'?['Unverified','Returned'].includes(x.status):x.status===status))&&(kind==='all'||x.kind===kind)&&[x.id,x.number,x.title,x.titleHi,x.issuer,x.category,x.summary].some(v=>String(v||'').toLowerCase().includes(q.toLowerCase())))
+import {getQuery,navigate,useRoute} from '../lib/router'
+
+/* --------------------------------------------------------------------------
+   Shared rule reference actions (register / edit / submit / review / remove)
+   used by both the register list page and the reference detail page.
+   -------------------------------------------------------------------------- */
+function useRuleActions(){
+ const {data,currentUser,can,guardedRecord,readFile,toast}=useData()
+ const [form,setForm]=useState(null),[blob,setBlob]=useState(null),[busy,setBusy]=useState(false),[preview,setPreview]=useState(null),[removeDraft,setRemoveDraft]=useState(null)
+ const scopes=referenceScopes(currentUser,data),manage=x=>referenceAuthority(currentUser,'reference.manage',x,data),review=x=>referenceAuthority(currentUser,'reference.review',x,data)
  const patch=(k,v)=>setForm(f=>({...f,[k]:v}))
  const create=(x,parent=false)=>{setBlob(null);setForm({departmentId:scopes[0]?.departmentId||'',kind:'Government order',auditType:'Any',number:'',title:'',titleHi:'',issuer:'',orderDate:indiaDay(),effectiveFrom:indiaDay(),effectiveTo:'',category:'',sourceUrl:'',summary:'',...x,id:parent||!x?uid('rule'):x.id,parentId:parent?x.id:x?.parentId||null,revision:parent||!x?0:x.revision,action:'save',reason:''})}
  const save=async()=>{setBusy(true);try{let file=null;if(blob){validateAttachment(blob,20);file={id:uid('rule-file'),name:blob.name,blob}}await guardedRecord('ruleReferences',form.id,['departments','audits','files'],(old,rows,write,actor)=>{
@@ -20,14 +25,116 @@ export default function RuleReferences(){
   return next
  },{logAction:'Rule reference '+form.action,logDetail:form.id,logRemarks:form.reason});setForm(null);setBlob(null);toast('Reference action recorded.')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
  const deleteDraft=async reason=>{const target=removeDraft;if(!target||!reason?.trim())return;setBusy(true);try{await guardedRecord('ruleReferences',target.id,['departments','audits'],(old,rows,write,actor)=>{return referenceCommand(old,{action:'remove',revision:target.revision,reason:reason.trim()},rows,actor)},{logAction:'Deleted draft rule reference',logDetail:target.number+' · '+target.title,logRemarks:reason.trim()});setRemoveDraft(null);toast('Draft removed and action logged.')}catch(e){toast(e.message,'error')}finally{setBusy(false)}}
- return <div><PageHead title="Rules & Government Orders" sub="Register sources, review applicability and preserve each verified version" actions={scopes.length>0?<button className="btn btn-primary" onClick={()=>create(null)}>+ Register reference</button>:<button className="btn btn-secondary" onClick={()=>navigate(currentUser.role==='admin'?'/users?tab=roles':'/profile')}>{currentUser.role==='admin'?'Configure rule permissions':'View my appointment'}</button>}/>
+ const RuleFormModal=()=>form&&<Modal open size="lg" title={form.action==="save"?(form.revision?"Edit rule draft":form.parentId?"New rule revision":"Register rule reference"):"Rule reference action"} onClose={()=>!busy&&setForm(null)} footer={<button className="btn btn-primary" disabled={busy||!form?.reason?.trim()} onClick={save}>Record action</button>}>{form&&<>{form.action==='save'&&<div className="form-grid"><label className="field">Department<select className="input" value={form.departmentId||''} disabled={!!form.parentId||form.revision>0} onChange={e=>patch('departmentId',e.target.value)}>{scopes.map(s=><option key={s.departmentId||"state"} value={s.departmentId||""}>{s.label}</option>)}</select></label>{[['kind',['Government order','Manual','Rule','Circular','Other']],['auditType',['Any','Financial','Performance','Compliance','IT','Forensic']]].map(([k,options])=><label className="field" key={k}>{k==='kind'?'Source type':'Audit type'}<select className="input" value={form[k]} onChange={e=>patch(k,e.target.value)}>{options.map(v=><option key={v}>{v}</option>)}</select></label>)}{[['number','Order number','text'],['title','English title','text'],['titleHi','Hindi title','text'],['issuer','Issuing authority','text'],['orderDate','Order date','date'],['effectiveFrom','Effective from','date'],['effectiveTo','Effective to (optional)','date'],['sourceUrl','External HTTPS source','url'],['category','Category (optional)','text']].map(([k,label,type])=><label className="field" key={k}>{label}<input aria-label={label} className="input" type={type} value={form[k]||''} onChange={e=>patch(k,e.target.value)}/></label>)}<label className="field span-all">Applicability / summary<textarea className="textarea" aria-label="Applicability / summary" rows={4} value={form.summary||''} onChange={e=>patch('summary',e.target.value)}/></label><label className="field span-all">Local source (optional)<input type="file" onChange={e=>setBlob(e.target.files[0]||null)}/></label></div>}{form.action==='approve'&&<label className="field">Verification reference<input className="input" value={form.reviewReference} onChange={e=>patch('reviewReference',e.target.value)}/></label>}<label className="field">Reason<textarea className="textarea" value={form.reason} onChange={e=>patch('reason',e.target.value)}/></label></>}</Modal>
+ const modals=<>
+  <RuleFormModal/>
+  {preview&&<FilePreviewModal open fileId={preview.id} name={preview.name} readFile={readFile} onClose={()=>setPreview(null)}/>}
+  <ConfirmDialog open={!!removeDraft} onClose={()=>!busy&&setRemoveDraft(null)} title="Remove rule source draft?" danger requireRemarks confirmLabel="Remove draft" message={`Remove ${removeDraft?.number||'this draft'}? Only unsubmitted or returned drafts can be removed. The action will be recorded in Activity Log.`} onConfirm={deleteDraft}/>
+ </>
+ return {form,setForm,blob,setBlob,busy,preview,setPreview,removeDraft,setRemoveDraft,scopes,manage,review,create,save,deleteDraft,modals}
+}
+
+const KIND_TONE={ 'Government order':'primary','Manual':'info','Rule':'success','Circular':'warning','Other':'neutral' }
+
+export default function RuleReferences(){
+ const {data,currentUser,can,guardedRecord,readFile,toast}=useData()
+ const [q,setQ]=useState(getQuery().get('rule')||''),[status,setStatus]=useState('all'),[kind,setKind]=useState('all')
+ const [view,setView]=useLocalState('ams_rules_view','cards')
+ const actions=useRuleActions()
+ const {scopes,manage,review,create,setPreview,setRemoveDraft,setForm}=actions
+ const all=data.ruleReferences||[]
+ const rows=all.filter(x=>(status==='all'||(status==='action'?['Unverified','Returned'].includes(x.status):x.status===status))&&(kind==='all'||x.kind===kind)&&[x.id,x.number,x.title,x.titleHi,x.issuer,x.category,x.summary].some(v=>String(v||'').toLowerCase().includes(q.toLowerCase())))
+ const deptName=id=>data.departments.find(d=>d.id===id)?.name||'Statewide'
+ return <div><PageHead title="Rules & Government Orders" sub="Register sources, review applicability and preserve each verified version" actions={<div className="flex wrap" style={{gap:8}}>
+  <ViewSwitch value={view} onChange={setView} ariaLabel="Rules layout"/>
+  {scopes.length>0?<button className="btn btn-primary" onClick={()=>create(null)}>+ Register reference</button>:<button className="btn btn-secondary" onClick={()=>navigate(currentUser.role==='admin'?'/users?tab=roles':'/profile')}>{currentUser.role==='admin'?'Configure rule permissions':'View my appointment'}</button>}
+ </div>}/>
  {!scopes.length&&<div className="card card-pad mb-3 rule-access-card"><div className="rule-access-head"><span className="rule-access-ico" aria-hidden="true">⛨</span><div><b>Rule management is appointment-scoped</b><p className="small muted mb-0">You can browse permitted sources now. Registering, editing or removing rule references needs a reviewed officer appointment with the “Register and submit official rule references” action. Administrators can register and independently review another author's references directly.</p></div></div><div className="rule-access-steps"><div className="rule-access-step"><span className="step-num">1</span><div><b>Grant the action</b><div className="small muted">Users &amp; Roles → Roles &amp; Permissions → enable “Register and submit official rule references”.</div></div></div><div className="rule-access-step"><span className="step-num">2</span><div><b>Record the appointment</b><div className="small muted">Users → select a business officer → reviewed appointment with the action and a department or statewide scope.</div></div></div><div className="rule-access-step"><span className="step-num">3</span><div><b>Register as that officer</b><div className="small muted">Sign in as the officer, select the appointment in My Profile, then use “+ Register reference”. A separate reviewer verifies sources.</div></div></div></div>{currentUser.role==='admin'&&<button className="btn btn-secondary btn-sm" onClick={()=>navigate('/users?tab=roles')}>Open Roles &amp; Permissions →</button>}</div>}
  <div className="grid grid-4 mb-3"><StatCard label="All Versions" icon={{glyph:'☰',color:'#70428a'}} value={all.length} strip="#8b53ac" foot="preserved in the register" onClick={()=>setStatus('all')}/><StatCard label="Current" icon={{glyph:'✓',color:'#0b7f58'}} value={all.filter(x=>x.status==='Current').length} strip="#0f9d6e" foot="reviewed and applicable" onClick={()=>setStatus('Current')}/><StatCard label="Awaiting Review" icon={{glyph:'⏰',color:'#b45f06'}} value={all.filter(x=>x.status==='Submitted').length} strip="#d97706" foot="submitted for verification" onClick={()=>setStatus('Submitted')}/><StatCard label="Needs Action" icon={{glyph:'!',color:'#cc004e'}} value={all.filter(x=>['Unverified','Returned'].includes(x.status)).length} strip="#ff3381" foot="draft or returned to author" onClick={()=>setStatus('action')}/></div>
  <div className="card card-pad mb-3"><div className="grid grid-3"><label className="field">Search<input className="input" aria-label="Search rule references" value={q} onChange={e=>setQ(e.target.value)} placeholder="Number, title, authority or category"/></label><label className="field">Review status<select className="input" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option><option value="action">Needs author action</option>{['Unverified','Submitted','Returned','Current','Superseded'].map(v=><option key={v}>{v}</option>)}</select></label><label className="field">Source type<select className="input" value={kind} onChange={e=>setKind(e.target.value)}><option value="all">All types</option>{['Government order','Manual','Rule','Circular','Other'].map(v=><option key={v}>{v}</option>)}</select></label></div><p className="small muted mb-0">Verified and superseded versions stay in the audit trail so reports can retain the exact source used. {rows.length} of {all.length} versions shown.</p></div>
- {rows.map(x=><section className="card card-pad mb-3" key={x.id}><div className="flex-between wrap"><div><h3>{x.title||x.titleHi} · v{x.version}</h3><p className="small muted mb-0">{x.number} · {x.kind} · {data.departments.find(d=>d.id===x.departmentId)?.name||'Statewide'}</p></div><Badge kind={x.status}>{x.status}</Badge></div>{x.titleHi&&<p lang="hi">{x.titleHi}</p>}<p>{x.orderDate} · {x.issuer} · {x.auditType} · Effective {x.effectiveFrom} to {x.effectiveTo||'Open end'}</p>{x.category&&<p className="small muted">Category: {x.category}</p>}<p>{x.summary||'No applicability summary recorded.'}</p><div className="flex wrap" style={{gap:8}}><button className="btn btn-secondary btn-sm" onClick={()=>setDetail(x.id)}>View details</button>{x.parentId&&<button className="btn btn-soft btn-sm" onClick={()=>{setStatus('all');setQ(x.parentId)}}>Previous revision</button>}{x.supersededBy&&<button className="btn btn-soft btn-sm" onClick={()=>{setStatus('all');setQ(x.supersededBy)}}>Successor revision</button>}<span className="small muted" style={{alignSelf:'center'}}>{x.reviewReference?'Verified: '+x.reviewReference:'Source not certified / reviewed'}</span>{x.sourceUrl&&<a className="btn btn-secondary btn-sm" href={x.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}{x.sourceFile&&<button className="btn btn-secondary btn-sm" onClick={()=>setPreview(x.sourceFile)}>Preview source</button>}{x.sourceFile&&<button className="btn btn-secondary btn-sm" onClick={async()=>{try{await downloadEvidence(await readFile(x.sourceFile.id),x.sourceFile.name)}catch(e){toast(e.message,'error')}}}>Download local source</button>}
- {manage(x)&&x.authorId===currentUser.id&&['Unverified','Returned'].includes(x.status)&&<><button className="btn btn-secondary" onClick={()=>create(x)}>Edit draft</button><button className="btn btn-primary" onClick={()=>setForm({...x,action:'submit',reason:''})}>Submit source for review</button><button className="btn btn-danger btn-sm" onClick={()=>setRemoveDraft(x)}>Remove draft</button></>}
- {review(x)&&x.status==='Submitted'&&x.authorId!==currentUser.id&&['approve','return'].map(action=><button className="btn btn-secondary" key={action} onClick={()=>setForm({...x,action,reason:'',reviewReference:''})}>{action==='approve'?'Approve verified source':'Return source'}</button>)}
- {manage(x)&&x.status==='Current'&&<button className="btn btn-secondary" onClick={()=>create(x,true)}>New revision</button>}</div></section>)}
+
+ {view==='cards'&&rows.length>0&&<div className="rule-card-grid">{rows.map(x=><section className="card rule-card" key={x.id}>
+  <div className="rule-card-head"><div className="rule-card-title"><h3 title={x.title||x.titleHi}>{x.title||x.titleHi} · v{x.version}</h3><span className="muted tiny">{x.number} · v{x.version}</span></div><Badge kind={x.status}>{x.status}</Badge></div>
+  <p className="small muted rule-card-sub">{x.kind} · {deptName(x.departmentId)} · {x.orderDate} · Effective {x.effectiveFrom} to {x.effectiveTo||'Open end'}</p>
+  {x.titleHi&&<p lang="hi" className="small muted rule-card-hi">{x.titleHi}</p>}
+  <p className="small rule-card-summary">{x.summary||'No applicability summary recorded.'}</p>
+  <div className="rule-card-meta">
+   {x.auditType&&x.auditType!=='Any'&&<span className="tag">Audit: {x.auditType}</span>}
+   {x.category&&<span className="tag">{x.category}</span>}
+   <span className="muted tiny">{x.reviewReference?'Verified: '+x.reviewReference:'Source not certified / reviewed'}</span>
+  </div>
+  <div className="rule-card-actions">
+   <button className="btn btn-secondary btn-sm" onClick={()=>navigate('/rules/'+encodeURIComponent(x.id))}>View details</button>
+   {x.parentId&&<button className="btn btn-soft btn-sm" onClick={()=>{setStatus('all');setQ(x.parentId)}}>Previous revision</button>}
+   {x.supersededBy&&<button className="btn btn-soft btn-sm" onClick={()=>{setStatus('all');setQ(x.supersededBy)}}>Successor revision</button>}
+   {x.sourceUrl&&<a className="btn btn-secondary btn-sm" href={x.sourceUrl} target="_blank" rel="noreferrer">Open source ↗</a>}
+   {x.sourceFile&&<button className="btn btn-secondary btn-sm" onClick={()=>setPreview(x.sourceFile)}>Preview source</button>}
+   {x.sourceFile&&<button className="btn btn-secondary btn-sm" onClick={async()=>{try{await downloadEvidence(await readFile(x.sourceFile.id),x.sourceFile.name)}catch(e){toast(e.message,'error')}}}>Download</button>}
+   {manage(x)&&x.authorId===currentUser.id&&['Unverified','Returned'].includes(x.status)&&<><button className="btn btn-secondary" onClick={()=>create(x)}>Edit draft</button><button className="btn btn-primary btn-sm" onClick={()=>setForm({...x,action:'submit',reason:''})}>Submit source for review</button><button className="btn btn-danger btn-sm" onClick={()=>setRemoveDraft(x)}>Remove draft</button></>}
+   {review(x)&&x.status==='Submitted'&&x.authorId!==currentUser.id&&['approve','return'].map(action=><button className="btn btn-secondary" key={action} onClick={()=>setForm({...x,action,reason:'',reviewReference:''})}>{action==='approve'?'Approve verified source':'Return source'}</button>)}
+   {manage(x)&&x.status==='Current'&&<button className="btn btn-secondary btn-sm" onClick={()=>create(x,true)}>New revision</button>}
+  </div>
+ </section>)}</div>}
+
+ {view==='table'&&<RuleTable rows={rows} deptName={deptName} onOpen={x=>navigate('/rules/'+encodeURIComponent(x.id))} onPreview={setPreview}/>}
+
  {!rows.length&&<Empty title="No matching references" sub="Adjust the search or status filters, or register a source if your appointment allows it."/>}
- <Modal open={!!form} size="lg" title={form?.action==="save"?(form.revision?"Edit rule draft":form.parentId?"New rule revision":"Register rule reference"):"Rule reference action"} onClose={()=>!busy&&setForm(null)} footer={<button className="btn btn-primary" disabled={busy||!form?.reason?.trim()} onClick={save}>Record action</button>}>{form&&<>{form.action==='save'&&<div className="form-grid"><label className="field">Department<select className="input" value={form.departmentId||''} disabled={!!form.parentId||form.revision>0} onChange={e=>patch('departmentId',e.target.value)}>{scopes.map(s=><option key={s.departmentId||"state"} value={s.departmentId||""}>{s.label}</option>)}</select></label>{[['kind',['Government order','Manual','Rule','Circular','Other']],['auditType',['Any','Financial','Performance','Compliance','IT','Forensic']]].map(([k,options])=><label className="field" key={k}>{k==='kind'?'Source type':'Audit type'}<select className="input" value={form[k]} onChange={e=>patch(k,e.target.value)}>{options.map(v=><option key={v}>{v}</option>)}</select></label>)}{[['number','Order number','text'],['title','English title','text'],['titleHi','Hindi title','text'],['issuer','Issuing authority','text'],['orderDate','Order date','date'],['effectiveFrom','Effective from','date'],['effectiveTo','Effective to (optional)','date'],['sourceUrl','External HTTPS source','url'],['category','Category (optional)','text']].map(([k,label,type])=><label className="field" key={k}>{label}<input aria-label={label} className="input" type={type} value={form[k]||''} onChange={e=>patch(k,e.target.value)}/></label>)}<label className="field span-all">Applicability / summary<textarea className="textarea" aria-label="Applicability / summary" rows={4} value={form.summary||''} onChange={e=>patch('summary',e.target.value)}/></label><label className="field span-all">Local source (optional)<input type="file" onChange={e=>setBlob(e.target.files[0]||null)}/></label></div>}{form.action==='approve'&&<label className="field">Verification reference<input className="input" value={form.reviewReference} onChange={e=>patch('reviewReference',e.target.value)}/></label>}<label className="field">Reason<textarea className="textarea" value={form.reason} onChange={e=>patch('reason',e.target.value)}/></label></>}</Modal>{detail&&all.some(x=>x.id===detail)&&(()=>{const x=all.find(x=>x.id===detail);return <Modal open size="lg" title={x.title||x.titleHi} onClose={()=>setDetail(null)} footer={<button className="btn btn-secondary" onClick={()=>setDetail(null)}>Close</button>}><div className="flex wrap" style={{gap:8}}><Badge kind={x.status}>{x.status}</Badge><span className="badge purple">Version {x.version}</span><span className="muted small">{x.number}</span></div><div className="grid grid-2 mt-3">{[['Issuing authority',x.issuer],['Order date',x.orderDate],['Effective from',x.effectiveFrom],['Effective to',x.effectiveTo||'Open end'],['Audit type',x.auditType],['Review reference',x.reviewReference||'Not verified']].map(([k,v])=><div key={k} className="card card-pad"><span className="muted small">{k}</span><div className="bold">{v||'Not recorded'}</div></div>)}</div><h4 className="mt-3">Applicability</h4><p>{x.summary||'No summary recorded.'}</p><h4>Version activity</h4>{(x.history||[]).slice().reverse().map((h,i)=><div className="card card-pad mb-2" key={i}><b>{h.action}</b><div className="small muted">{data.users.find(u=>u.id===h.by)?.name||h.by} · {h.at}</div><p className="small mb-0">{h.reason}</p></div>)}</Modal>})()}{preview&&<FilePreviewModal open fileId={preview.id} name={preview.name} readFile={readFile} onClose={()=>setPreview(null)}/>}<ConfirmDialog open={!!removeDraft} onClose={()=>!busy&&setRemoveDraft(null)} title="Remove rule source draft?" danger requireRemarks confirmLabel="Remove draft" message={`Remove ${removeDraft?.number||'this draft'}? Only unsubmitted or returned drafts can be removed. The action will be recorded in Activity Log.`} onConfirm={deleteDraft}/></div>
+ {actions.modals}
+ </div>
+}
+
+// Table view: shared DataTable over the same filtered references.
+function RuleTable({rows,deptName,onOpen,onPreview}){
+ return <DataTable
+  rows={rows}
+  columns={[
+   {key:'title',label:'Reference',sortable:true,render:x=><div style={{maxWidth:280}}><div className="cell-strong ellipsis" title={x.title||x.titleHi}>{x.title||x.titleHi}</div><div className="cell-sub">{x.number} · {x.kind} · v{x.version}</div></div>},
+   {key:'departmentId',label:'Department',sortable:true,sort:x=>deptName(x.departmentId),render:x=><span className="small">{deptName(x.departmentId)}</span>},
+   {key:'status',label:'Status',sortable:true,render:x=><Badge kind={x.status}>{x.status}</Badge>},
+   {key:'orderDate',label:'Order date',sortable:true,render:x=><span className="small nowrap">{x.orderDate}</span>},
+   {key:'effectiveFrom',label:'Effective',sortable:true,render:x=><span className="small nowrap">{x.effectiveFrom} → {x.effectiveTo||'open'}</span>},
+   {key:'__actions',label:'',render:x=><div className="row-actions"><button className="btn-icon" title="View details" onClick={()=>onOpen(x)}>👁</button>{x.sourceFile&&<button className="btn-icon" title="Preview source" onClick={()=>onPreview(x.sourceFile)}>📄</button>}</div>}
+  ]}
+  searchKeys={['number','title','titleHi','issuer','category','summary']}
+  searchPlaceholder="Search references…"
+  rowClick={onOpen}
+  csvName="rule-references"
+  emptyTitle="No matching references"
+ />
+}
+
+/* ==========================================================================
+   Rule reference detail page (/rules/:id) — replaces the old detail modal.
+   ========================================================================== */
+export function RuleReferenceDetail({id}){
+ const {data,currentUser,readFile,toast}=useData()
+ const actions=useRuleActions()
+ const {manage,review,create,setPreview,setRemoveDraft,setForm}=actions
+ const x=(data.ruleReferences||[]).find(r=>r.id===id)
+ if(!x){
+  return <div><PageHead backTo="/rules" title="Reference not found" sub="It may have been removed, or you followed a stale link."/><Empty title="Rule reference unavailable" sub="This reference is outside your current scope or no longer exists."><button className="btn btn-secondary" onClick={()=>navigate('/rules')}>Back to rules &amp; orders</button></Empty></div>
+ }
+ const deptName=depId=>data.departments.find(d=>d.id===depId)?.name||'Statewide'
+ return <div>
+  <PageHead backTo="/rules" backLabel="Back to rules &amp; government orders" title={(x.title||x.titleHi)+' · v'+x.version} sub={`${x.number} · ${x.kind} · ${deptName(x.departmentId)}`} actions={<Badge kind={x.status}>{x.status}</Badge>}/>
+  <div className="grid grid-2 mb-3">
+   {[['Issuing authority',x.issuer],['Order date',x.orderDate],['Effective from',x.effectiveFrom],['Effective to',x.effectiveTo||'Open end'],['Audit type',x.auditType],['Review reference',x.reviewReference||'Not verified'],['Category',x.category||'—'],['Version','v'+x.version]].map(([k,v])=><div key={k} className="card card-pad detail-kv"><span className="muted small">{k}</span><div className="bold">{v||'Not recorded'}</div></div>)}
+  </div>
+  {x.titleHi&&<p lang="hi">{x.titleHi}</p>}
+  <SectionTitle>Applicability</SectionTitle>
+  <p>{x.summary||'No summary recorded.'}</p>
+  <div className="flex wrap mb-3" style={{gap:8}}>
+   {x.parentId&&<button className="btn btn-soft btn-sm" onClick={()=>navigate('/rules/'+encodeURIComponent(x.parentId))}>Open previous revision ↗</button>}
+   {x.supersededBy&&<button className="btn btn-soft btn-sm" onClick={()=>navigate('/rules/'+encodeURIComponent(x.supersededBy))}>Open successor revision ↗</button>}
+   {x.sourceUrl&&<a className="btn btn-secondary btn-sm" href={x.sourceUrl} target="_blank" rel="noreferrer">Open external source ↗</a>}
+   {x.sourceFile&&<button className="btn btn-secondary btn-sm" onClick={()=>setPreview(x.sourceFile)}>Preview local source</button>}
+   {x.sourceFile&&<button className="btn btn-secondary btn-sm" onClick={async()=>{try{await downloadEvidence(await readFile(x.sourceFile.id),x.sourceFile.name)}catch(e){toast(e.message,'error')}}}>Download local source</button>}
+   {manage(x)&&x.authorId===currentUser.id&&['Unverified','Returned'].includes(x.status)&&<><button className="btn btn-secondary" onClick={()=>create(x)}>Edit draft</button><button className="btn btn-primary btn-sm" onClick={()=>setForm({...x,action:'submit',reason:''})}>Submit source for review</button><button className="btn btn-danger btn-sm" onClick={()=>setRemoveDraft(x)}>Remove draft</button></>}
+   {review(x)&&x.status==='Submitted'&&x.authorId!==currentUser.id&&['approve','return'].map(action=><button className="btn btn-secondary" key={action} onClick={()=>setForm({...x,action,reason:'',reviewReference:''})}>{action==='approve'?'Approve verified source':'Return source'}</button>)}
+   {manage(x)&&x.status==='Current'&&<button className="btn btn-secondary" onClick={()=>create(x,true)}>New revision</button>}
+  </div>
+  <SectionTitle>Version activity</SectionTitle>
+  {(x.history||[]).slice().reverse().map((h,i)=><div className="card card-pad mb-2" key={i}><b>{h.action}</b><div className="small muted">{data.users.find(u=>u.id===h.by)?.name||h.by} · {h.at}</div><p className="small mb-0">{h.reason}</p></div>)}
+  {actions.modals}
+ </div>
 }

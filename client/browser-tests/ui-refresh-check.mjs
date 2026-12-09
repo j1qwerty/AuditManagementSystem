@@ -50,7 +50,7 @@ try{
  await page.locator('.modal').waitFor()
  await page.locator('.modal-close').click()
  await route('/rules')
- await page.getByText('Rule management access',{exact:true}).waitFor()
+ await page.getByText('Rule management is appointment-scoped',{exact:true}).waitFor()
  await button('View my appointment').waitFor()
  assert.deepEqual(errors,[])
  console.log('UI refresh passed: explicit read, send/log, responsive conversation navigation, audit status and details, report template view, scoped rule guidance.')

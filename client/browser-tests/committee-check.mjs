@@ -28,6 +28,7 @@ try{
  await admin.reload()
  await admin.goto(url+'/#/committees')
  const btn=(p,name)=>p.getByRole('button',{name,exact:true})
+ await btn(admin,'Wide card view').click() // the documented meeting flow runs in the wide card layout
  await btn(admin,'+ Register committee').click()
  await admin.getByLabel('Committee name',{exact:true}).fill('E04 ordinary committee')
  await admin.getByLabel('Department',{exact:true}).selectOption('d_hfw')

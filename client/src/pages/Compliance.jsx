@@ -7,42 +7,130 @@ import { resolveCompliance } from '../lib/paraRules.js'
 // (audit team, department coordinator, roles above / same level / below).
 // Every manual and automatic action is recorded in the communication log,
 // the observation history, the activity trail and notifications.
+// The case detail view is a dedicated page (/compliance/:id) with back
+// navigation; issued paras link to /findings/:id instead.
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { navigate, useTabMemory } from '../lib/router'
 import {
-  Badge, DataTable, PageHead, Modal, StatCard, Tabs, EscalationBadge, SectionTitle, PrintButton
+  Badge, DataTable, PageHead, Modal, StatCard, Tabs, EscalationBadge, SectionTitle, PrintButton, Empty
 } from '../components/ui'
 import { CommsActionModal, CommsLogTable, CommsHistory } from '../components/comms'
 import { fmtDate, fmtDateTime, daysFromNow } from '../lib/utils'
-import { dispatchComms, visibleCommsLogs } from '../lib/comms'
+import { visibleCommsLogs } from '../lib/comms'
 import { canModule } from '../lib/permissions'
 
-export default function Compliance() {
-  const { data, save, guardedRecord, notify, sendEmail, commitCommunication, currentUser, can, toast } = useData()
-  const [tab, setTab] = useTabMemory('open')
-  const [deptF, setDeptF] = useState('all')
-  const [statusF, setStatusF] = useState('all')
-  const [overdueOnly, setOverdueOnly] = useState(false)
-  const [view, setView] = useState(null)
-  const [remindO, setRemindO] = useState(null)   // observation being reminded
+/* --------------------------------------------------------------------------
+   Shared reminder / escalation / resolution actions used by both the list
+   page and the case detail page.
+   -------------------------------------------------------------------------- */
+function useComplianceActions(onUpdated) {
+  const { data, guardedRecord, notify, commitCommunication, currentUser, toast } = useData()
+  const [remindO, setRemindO] = useState(null)
   const [escalateO, setEscalateO] = useState(null)
   const [resolveO, setResolveO] = useState(null)
   const [escLevel, setEscLevel] = useState(1)
   const [altDept, setAltDept] = useState('')
-  const [resolveNote, setResolveNote] = useState('')
+
+  const caoIds = data.users.filter((u) => u.role === 'cao').map((u) => u.id)
+  const auditOf = (o) => data.audits.find((a) => a.id === o.auditId)
+  const coordinatorFor = (o) => data.users.find((u) => u.role === 'coordinator' && u.departmentId === o.departmentId)
+  const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
+
+  // ---- send manual reminder (remark + selected recipients, all logged) ----
+  const sendReminder = async ({ recipients, remark, operationId }) => {
+    const updated = await commitCommunication({ kind: 'Reminder', contextType: 'Observation', contextId: remindO.id, actorId: currentUser.id, recipientIds: recipients.map(r => r.userId), remark, operationId })
+    setRemindO(null); onUpdated && onUpdated(updated); toast('Reminder recorded and notices delivered locally')
+  }
+
+  // ---- manual escalation (level + remark + selected recipients) ----
+  const doEscalate = async ({ recipients, remark, level, altDeptId, operationId }) => {
+    const updated = await commitCommunication({ kind: 'Escalation', contextType: 'Observation', contextId: escalateO.id, actorId: currentUser.id, recipientIds: recipients.map(r => r.userId), remark, level, altDeptId, operationId })
+    setEscalateO(null); setAltDept(''); onUpdated && onUpdated(updated); toast('Escalation recorded and notices delivered locally')
+  }
+
+  const doResolve = async (form) => {
+    try {
+      const upd = await guardedRecord('observations', resolveO.id, ['users', 'rolePermissions', 'findings'], (old, rows) => resolveCompliance(old, rows, currentUser.id, form), { logAction: 'Resolved observation', logDetail: resolveO.title, logRemarks: form.note })
+      setResolveO(null); onUpdated && onUpdated(upd); toast('Observation resolved')
+      await notify([...caoIds, coordinatorFor(upd)?.id].filter(Boolean), 'Compliance', 'Observation resolved — ' + upd.title, form.note, '#/compliance/' + upd.id, form.note)
+    } catch (e) { toast(e.message, 'error') }
+  }
+
+  const openRemind = (o) => setRemindO(o)
+  const openEscalate = (o) => { setEscalateO(o); setEscLevel(Math.min(4, (o.escalationLevel || 0) + 1)); setAltDept('') }
+  const openResolve = (o) => setResolveO(o)
+
+  const modals = (
+    <>
+      {/* reminder modal — remark + role-based recipients */}
+      <CommsActionModal
+        open={!!remindO} onClose={() => setRemindO(null)}
+        kind="Reminder" onSend={sendReminder}
+        currentUser={currentUser} users={data.users}
+        audit={remindO ? auditOf(remindO) : null}
+        coordinatorId={remindO ? ((coordinatorFor(remindO) || {}).id || null) : null}
+        contextTitle={remindO ? remindO.title : ''}
+        contextSub={remindO ? `${auditOf(remindO) ? auditOf(remindO).code + ' · ' : ''}${deptName(remindO.departmentId)}` : ''}
+        dueLabel={remindO ? fmtDate(remindO.dueDate) : ''}
+        initialGroups={['coord']}
+      />
+
+      {/* escalate modal — level + remark + role-based recipients */}
+      <CommsActionModal
+        open={!!escalateO} onClose={() => setEscalateO(null)}
+        kind="Escalation" onSend={doEscalate}
+        currentUser={currentUser} users={data.users}
+        audit={escalateO ? auditOf(escalateO) : null}
+        coordinatorId={escalateO ? ((coordinatorFor(escalateO) || {}).id || null) : null}
+        contextTitle={escalateO ? escalateO.title : ''}
+        contextSub={escalateO ? `${auditOf(escalateO) ? auditOf(escalateO).code + ' · ' : ''}${deptName(escalateO.departmentId)}` : ''}
+        dueLabel={escalateO ? fmtDate(escalateO.dueDate) : ''}
+        initialLevel={escLevel}
+        initialGroups={['coord', 'role:cao']}
+        levelDefaults={{
+          1: ['coord', 'role:cao'],
+          2: ['coord', 'role:cao'],
+          3: ['role:director', 'role:cao'],
+          4: ['role:director', 'role:admin', 'role:cao']
+        }}
+        altDeptOptions={data.departments.filter((d) => d.id !== ((escalateO || {}).departmentId)).map((d) => ({ id: d.id, name: d.name }))}
+        altDeptValue={altDept}
+        onAltDeptChange={setAltDept}
+      />
+
+      {/* resolve modal */}
+      <Modal
+        open={!!resolveO} onClose={() => setResolveO(null)} title="Resolve Observation" sub={resolveO ? resolveO.title : ''}
+        footer={null}
+      >
+        {resolveO && <ResolutionForm key={resolveO.id} onResolve={doResolve} />}
+      </Modal>
+    </>
+  )
+
+  return { openRemind, openEscalate, openResolve, modals }
+}
+
+export default function Compliance() {
+  const { data, currentUser, can } = useData()
+  const [tab, setTab] = useTabMemory('open')
+  const [deptF, setDeptF] = useState('all')
+  const [statusF, setStatusF] = useState('all')
+  const [overdueOnly, setOverdueOnly] = useState(false)
 
   // Roles without the compliance module may still open this page, but only to
   // read the communication log entries that concern them.
   const hasCompliance = canModule(currentUser, 'compliance')
   const activeTab = hasCompliance ? tab : 'log'
+  const { openRemind, openEscalate, openResolve, modals } = useComplianceActions()
 
   const deptName = (id) => (data.departments.find((d) => d.id === id) || {}).name || '—'
-  const caoIds = data.users.filter((u) => u.role === 'cao').map((u) => u.id)
-  const directorIds = data.users.filter((u) => u.role === 'director').map((u) => u.id)
 
-  const cases=useMemo(()=>complianceCases(data.observations,data.findings),[data.observations,data.findings])
-  const openCase=o=>o.canonicalParaId?navigate('/findings?finding='+encodeURIComponent(o.canonicalParaId)):setView(o)
+  const cases = useMemo(() => complianceCases(data.observations, data.findings), [data.observations, data.findings])
+  // Issued paras open on the finding detail page; independent cases get the
+  // compliance case page.
+  const openCase = o => o.canonicalParaId ? navigate('/findings/' + encodeURIComponent(o.canonicalParaId)) : navigate('/compliance/' + encodeURIComponent(o.id))
   const rows = useMemo(() => {
     let list = cases
     if (activeTab === 'open') list = list.filter((o) => !['Resolved'].includes(o.status))
@@ -57,7 +145,7 @@ export default function Compliance() {
   const stats = useMemo(() => {
     const total = cases.length
     const resolved = cases.filter((o) => o.status === 'Resolved').length
-    const verified = cases.filter(o=>o.complianceStatus==='Compliant'&&o.status==='Resolved').length
+    const verified = cases.filter(o => o.complianceStatus === 'Compliant' && o.status === 'Resolved').length
     const overdue = cases.filter((o) => o.status !== 'Resolved' && daysFromNow(o.dueDate) < 0).length
     const escalated = cases.filter((o) => o.status === 'Escalated').length
     return { total, resolved, overdue, escalated, rate: total ? Math.round((verified / total) * 100) : 0, verified }
@@ -70,25 +158,6 @@ export default function Compliance() {
     [currentUser, data.commsLogs, data.audits]
   )
 
-  const auditOf = (o) => data.audits.find((a) => a.id === o.auditId)
-  const coordinatorFor = (o) => data.users.find((u) => u.role === 'coordinator' && u.departmentId === o.departmentId)
-
-  // ---- send manual reminder (remark + selected recipients, all logged) ----
-  const sendReminder=async({recipients,remark,operationId})=>{
-    const updated=await commitCommunication({kind:'Reminder',contextType:'Observation',contextId:remindO.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,operationId})
-    setRemindO(null);setView(updated);toast('Reminder recorded and notices delivered locally')
-  }
-
-  // ---- manual escalation (level + remark + selected recipients) ----
-  const doEscalate=async({recipients,remark,level,altDeptId,operationId})=>{
-    const updated=await commitCommunication({kind:'Escalation',contextType:'Observation',contextId:escalateO.id,actorId:currentUser.id,recipientIds:recipients.map(r=>r.userId),remark,level,altDeptId,operationId})
-    setEscalateO(null);setView(updated);setAltDept('');toast('Escalation recorded and notices delivered locally')
-  }
-
-  const doResolve=async(form)=>{
-    try{const upd=await guardedRecord('observations',resolveO.id,['users','rolePermissions','findings'],(old,rows)=>resolveCompliance(old,rows,currentUser.id,form),{logAction:'Resolved observation',logDetail:resolveO.title,logRemarks:form.note});setResolveO(null);setView(upd);toast('Observation resolved');await notify([...caoIds,coordinatorFor(upd)?.id].filter(Boolean),'Compliance','Observation resolved — '+upd.title,form.note,'#/compliance',form.note)}catch(e){toast(e.message,'error')}
-  }
-
   const tabs = hasCompliance
     ? [
         { key: 'open', label: 'Open', count: cases.filter((o) => o.status !== 'Resolved').length },
@@ -98,8 +167,6 @@ export default function Compliance() {
         { key: 'log', label: 'Communication Log', count: myLogs.length }
       ]
     : [{ key: 'log', label: 'Communication Log', count: myLogs.length }]
-
-  const obsLogs = (o) => data.commsLogs.filter((l) => l.contextType === 'Observation' && l.contextId === o.id)
 
   return (
     <div>
@@ -167,11 +234,11 @@ export default function Compliance() {
               key: '__actions', label: '', render: (o) => (
                 <div className="row-actions">
                   <button className="btn-icon" title="View details" onClick={() => openCase(o)}>👁</button>
-                  {can('reminders.send') && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => setRemindO(o)}>🔔</button>}
+                  {can('reminders.send') && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Send reminder (with remark & recipients)" onClick={() => openRemind(o)}>🔔</button>}
                   {can('observation.escalate') && !o.canonicalParaId && o.status !== 'Resolved' && (
-                    <button className="btn-icon danger" title="Escalate" onClick={() => { setEscalateO(o); setEscLevel(Math.min(4, (o.escalationLevel || 0) + 1)); setAltDept('') }}>↑</button>
+                    <button className="btn-icon danger" title="Escalate" onClick={() => openEscalate(o)}>↑</button>
                   )}
-                  {can('observation.resolve') && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Resolve" onClick={() => { setResolveO(o); setResolveNote('') }}>✓</button>}
+                  {can('observation.resolve') && !o.canonicalParaId && o.status !== 'Resolved' && <button className="btn-icon" title="Resolve" onClick={() => openResolve(o)}>✓</button>}
                 </div>
               )
             }
@@ -189,101 +256,87 @@ export default function Compliance() {
         />
       )}
 
-      {/* view observation */}
-      <Modal open={!!view} onClose={() => setView(null)} title={view ? view.title : ''} sub={view ? `${deptName(view.departmentId)} · ${view.requirement}` : ''} size="lg">
-        {view && (
-          <div>
-            <div className="flex mb-2" style={{ gap: 8 }}>
-              <Badge kind={view.complianceStatus}>{view.complianceStatus}</Badge>
-              <Badge kind={view.status}>{view.status}</Badge>
-              {view.escalationLevel > 0 && <EscalationBadge level={view.escalationLevel} />}
-            </div>
-            <div className="grid grid-4 mb-2">
-              <div><span className="muted tiny">DUE DATE</span><div className="small bold">{fmtDate(view.dueDate)}</div></div>
-              <div><span className="muted tiny">REMINDERS</span><div className="small bold">{view.remindersSent || 0}</div></div>
-              <div><span className="muted tiny">ESCALATED TO</span><div className="small bold">{view.escalatedTo || '—'}</div></div>
-              <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>open audit ↗</div></div>
-            </div>
-            {view.escalationRemarks && (
-              <div className="tl-body mb-2" style={{ background: 'var(--danger-soft)' }}>
-                <span className="bold">Escalation remarks: </span>{view.escalationRemarks}
-              </div>
-            )}
-            {view.status === 'Resolved' && view.resolutionNote && (
-              <div className="tl-body mb-2" style={{ background: 'var(--success-soft)' }}>
-                <span className="bold">Resolution: </span>{view.resolutionNote}
-              </div>
-            )}
-            <div className="mb-3">
-              <CommsHistory logs={obsLogs(view)} users={data.users} />
-            </div>
-            <p className="small muted">Source: {view.source||'Internal audit'} {view.externalReference&&' · '+view.externalReference}</p>
-            <ComplianceResponsePanel key={view.id} id={view.id}/>
-            <SectionTitle>Follow-up History</SectionTitle>
-            <div className="timeline">
-              {(view.history || []).map((h, i) => (
-                <div key={i} className="tl-item">
-                  <span className="tl-dot" />
-                  <div className="tl-title">{h.event}</div>
-                  <div className="tl-meta">{fmtDateTime(h.date)}</div>
-                </div>
-              ))}
-            </div>
-            <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {can('reminders.send') && !view.canonicalParaId && view.status !== 'Resolved' && <button className="btn btn-secondary" onClick={() => setRemindO(view)}>🔔 Send Reminder</button>}
-              {can('observation.escalate') && !view.canonicalParaId && view.status !== 'Resolved' && (
-                <button className="btn btn-danger" onClick={() => { setEscalateO(view); setEscLevel(Math.min(4, (view.escalationLevel || 0) + 1)); setAltDept('') }}>↑ Escalate</button>
-              )}
-              {can('observation.resolve') && !view.canonicalParaId && view.status !== 'Resolved' && <button className="btn btn-success" onClick={() => { setResolveO(view); setResolveNote('') }}>✓ Resolve</button>}
-            </div>
+      {modals}
+    </div>
+  )
+}
+
+/* ==========================================================================
+   Compliance case detail page (/compliance/:id) — replaces the old modal.
+   ========================================================================== */
+export function ComplianceDetail({ id }) {
+  const { data, currentUser, can } = useData()
+  const { openRemind, openEscalate, openResolve, modals } = useComplianceActions()
+  const view = (complianceCases(data.observations, data.findings).find(o => o.id === id)) || data.observations.find(o => o.id === id)
+
+  const deptName = (depId) => (data.departments.find((d) => d.id === depId) || {}).name || '—'
+  const obsLogs = (o) => data.commsLogs.filter((l) => l.contextType === 'Observation' && l.contextId === o.id)
+
+  if (!view) {
+    return (
+      <div>
+        <PageHead backTo="/compliance" title="Case not found" sub="It may have been removed, or you followed a stale link." />
+        <Empty icon="?" title="Compliance case unavailable" sub="This case is outside your current scope or no longer exists.">
+          <button className="btn btn-secondary" onClick={() => navigate('/compliance')}>Back to compliance</button>
+        </Empty>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <PageHead
+        backTo="/compliance" backLabel="Back to compliance"
+        title={view.title}
+        sub={`${deptName(view.departmentId)} · ${view.requirement || ''}`}
+        actions={<PrintButton label="Print" title="Print this case (or save as PDF)" />}
+      />
+      <div>
+        <div className="flex mb-2" style={{ gap: 8 }}>
+          <Badge kind={view.complianceStatus}>{view.complianceStatus}</Badge>
+          <Badge kind={view.status}>{view.status}</Badge>
+          {view.escalationLevel > 0 && <EscalationBadge level={view.escalationLevel} />}
+        </div>
+        <div className="grid grid-4 mb-2">
+          <div><span className="muted tiny">DUE DATE</span><div className="small bold">{fmtDate(view.dueDate)}</div></div>
+          <div><span className="muted tiny">REMINDERS</span><div className="small bold">{view.remindersSent || 0}</div></div>
+          <div><span className="muted tiny">ESCALATED TO</span><div className="small bold">{view.escalatedTo || '—'}</div></div>
+          <div><span className="muted tiny">AUDIT</span><div className="link small" onClick={() => navigate(`/audit/${view.auditId}`)}>open audit ↗</div></div>
+        </div>
+        {view.escalationRemarks && (
+          <div className="tl-body mb-2" style={{ background: 'var(--danger-soft)' }}>
+            <span className="bold">Escalation remarks: </span>{view.escalationRemarks}
           </div>
         )}
-      </Modal>
-
-      {/* reminder modal — remark + role-based recipients */}
-      <CommsActionModal
-        open={!!remindO} onClose={() => setRemindO(null)}
-        kind="Reminder" onSend={sendReminder}
-        currentUser={currentUser} users={data.users}
-        audit={remindO ? auditOf(remindO) : null}
-        coordinatorId={remindO ? ((coordinatorFor(remindO) || {}).id || null) : null}
-        contextTitle={remindO ? remindO.title : ''}
-        contextSub={remindO ? `${auditOf(remindO) ? auditOf(remindO).code + ' · ' : ''}${deptName(remindO.departmentId)}` : ''}
-        dueLabel={remindO ? fmtDate(remindO.dueDate) : ''}
-        initialGroups={['coord']}
-      />
-
-      {/* escalate modal — level + remark + role-based recipients */}
-      <CommsActionModal
-        open={!!escalateO} onClose={() => setEscalateO(null)}
-        kind="Escalation" onSend={doEscalate}
-        currentUser={currentUser} users={data.users}
-        audit={escalateO ? auditOf(escalateO) : null}
-        coordinatorId={escalateO ? ((coordinatorFor(escalateO) || {}).id || null) : null}
-        contextTitle={escalateO ? escalateO.title : ''}
-        contextSub={escalateO ? `${auditOf(escalateO) ? auditOf(escalateO).code + ' · ' : ''}${deptName(escalateO.departmentId)}` : ''}
-        dueLabel={escalateO ? fmtDate(escalateO.dueDate) : ''}
-        initialLevel={escLevel}
-        initialGroups={['coord', 'role:cao']}
-        levelDefaults={{
-          1: ['coord', 'role:cao'],
-          2: ['coord', 'role:cao'],
-          3: ['role:director', 'role:cao'],
-          4: ['role:director', 'role:admin', 'role:cao']
-        }}
-        altDeptOptions={data.departments.filter((d) => d.id !== ((escalateO || {}).departmentId)).map((d) => ({ id: d.id, name: d.name }))}
-        altDeptValue={altDept}
-        onAltDeptChange={setAltDept}
-      />
-
-      {/* resolve modal */}
-      <Modal
-        open={!!resolveO} onClose={() => setResolveO(null)} title="Resolve Observation" sub={resolveO ? resolveO.title : ''}
-        footer={null}
-      >
-        {resolveO&&<ResolutionForm key={resolveO.id} onResolve={doResolve}/>}
-
-      </Modal>
+        {view.status === 'Resolved' && view.resolutionNote && (
+          <div className="tl-body mb-2" style={{ background: 'var(--success-soft)' }}>
+            <span className="bold">Resolution: </span>{view.resolutionNote}
+          </div>
+        )}
+        <div className="mb-3">
+          <CommsHistory logs={obsLogs(view)} users={data.users} />
+        </div>
+        <p className="small muted">Source: {view.source||'Internal audit'} {view.externalReference&&' · '+view.externalReference}</p>
+        <ComplianceResponsePanel key={view.id} id={view.id}/>
+        <SectionTitle>Follow-up History</SectionTitle>
+        <div className="timeline">
+          {(view.history || []).map((h, i) => (
+            <div key={i} className="tl-item">
+              <span className="tl-dot" />
+              <div className="tl-title">{h.event}</div>
+              <div className="tl-meta">{fmtDateTime(h.date)}</div>
+            </div>
+          ))}
+        </div>
+        <div className="flex mt-3" style={{ gap: 8, flexWrap: 'wrap' }}>
+          {can('reminders.send') && !view.canonicalParaId && view.status !== 'Resolved' && <button className="btn btn-secondary" onClick={() => openRemind(view)}>🔔 Send Reminder</button>}
+          {can('observation.escalate') && !view.canonicalParaId && view.status !== 'Resolved' && (
+            <button className="btn btn-danger" onClick={() => openEscalate(view)}>↑ Escalate</button>
+          )}
+          {can('observation.resolve') && !view.canonicalParaId && view.status !== 'Resolved' && <button className="btn btn-success" onClick={() => openResolve(view)}>✓ Resolve</button>}
+        </div>
+      </div>
+      {modals}
     </div>
   )
 }

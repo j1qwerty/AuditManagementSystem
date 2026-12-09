@@ -155,7 +155,7 @@ export function AppLayout({ children }) {
     data.departments.filter((d) => d.name.toLowerCase().includes(q)).slice(0, 3)
       .forEach((d) => out.push({ type: 'Department', label: d.name, to: `/department/${d.id}` }))
     data.findings.filter((f) => f.title.toLowerCase().includes(q)).slice(0, 3)
-      .forEach((f) => out.push({ type: 'Finding', label: f.title, to: '/findings?finding='+encodeURIComponent(f.id) }))
+      .forEach((f) => out.push({ type: 'Finding', label: f.title, to: '/findings/'+encodeURIComponent(f.id) }))
     data.teams.filter((t) => t.name.toLowerCase().includes(q)).slice(0, 2)
       .forEach((t) => out.push({ type: 'Team', label: t.name, to: '/teams' }))
     data.users.filter((u) => u.name.toLowerCase().includes(q)).slice(0, 3)
