@@ -45,9 +45,19 @@ Directories are placeholders only until the app is initialized. Adjust structure
 4. GitHub Actions: repeatable tests and opt-in APK build artifact (either EAS or native Gradle on hosted runner); add mobile-specific CI later. Do not run expensive builds on every commit.
 5. Expo Snack is useful for isolated UI prototypes, not the full app or release builds. Colab is not recommended for persistent development. Browser preview does not substitute for native testing.
 
+## Cloud access and environment check
+
+A separate mobile Codespaces configuration is in `.devcontainer/mobile/devcontainer.json`. The default web configuration is unchanged. Open https://github.com/codespaces/new, select repository `j1qwerty/AuditManagementSystem`, branch `mobile`, dev container **AMS Mobile (Expo)**, and a small machine (start with 2 cores if offered). Click Create codespace. The configuration includes Node 22, npm, Expo editor support and forwarded port 8081; it installs mobile dependencies only when the lockfile exists. Stop the Codespace when idle. Use private ports and synthetic data. Once created, use the terminal for the commands below.
+
+ChatGPT's GitHub connection can modify committed files and inspect Actions logs/artifacts; it does not grant an interactive Codespaces terminal or Expo account session. Commit/push local edits and pull changes from GitHub. For direct agent coding and terminal testing, use a separately authorized Codex cloud environment connected to the same repository, branch mobile. Do not share personal access tokens or terminal credentials in chat.
+
+`.github/workflows/mobile-environment.yml` checks Node/npm and configuration on a GitHub-hosted runner. It runs only on changes to its own file, the mobile devcontainer, or the explicit `mobile/.ci-check` marker on the mobile branch. To request a fresh check, update that marker with a unique value and commit/push (or use manual dispatch if GitHub exposes it; dispatch normally requires the workflow on the default branch). This is a fixed-purpose CI check, not a general remote shell. It is not an APK build or native test. Actual Expo checks and APK workflows will be added after scaffolding. No default/web branch changes required.
+
+For EAS later, sign in at https://expo.dev, link the initialized project using EAS CLI, and configure Android signing under the approved owner. If using CI, create an Expo access token and store it directly as GitHub Actions secret EXPO_TOKEN via repository Settings > Secrets and variables > Actions. Never paste the value into chat or source. For Codespaces-only development, log in through its terminal instead. GitHub Actions native Android builds can also be configured without Expo account credentials for test builds.
+
 ## Open the repo and review upstream
 
-On GitHub select the mobile branch, Code > Codespaces > Create codespace. Existing devcontainer currently installs web dependencies; no Android toolchain is needed for Expo cloud builds. From the repository root:
+On GitHub select the mobile branch, Code > Codespaces > Create codespace. Choose the mobile devcontainer using the advanced creation options; no Android toolchain is needed for Expo cloud builds. From the repository root:
 
 ```bash
 git switch mobile
