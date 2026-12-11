@@ -12,14 +12,14 @@ In PowerShell:
 git status
 git switch main
 git pull --ff-only origin main
-& "$env:ProgramFiles\Git\bin\bash.exe" ./sync-upstreams.sh
+.\sync-upstreams.ps1
 ```
 
-Or run `bash ./sync-upstreams.sh` in Git Bash. Stop immediately if any prerequisite fails. Use your actual Git installation path if different.
+If PowerShell blocks local script execution, review the script and run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\sync-upstreams.ps1`. The original `bash ./sync-upstreams.sh` remains available for Git Bash/Linux. Stop immediately if any prerequisite fails.
 
-The script verifies the expected origin and external fetch URLs, disables external pushes, sets origin as the default push remote, fetches all three remotes, fast-forwards main, and ensures upstream tracking. The initial migration has already been completed. The original V-0.3Z commit 62f53f5 is a parent of the migration merge; conflicting legacy application paths use the V-0.3Z snapshot while main-only root documentation and central README/script are retained. Both imported subtrees exactly match their source trees. The script will skip the legacy merge on normal runs. A conflict in later updates stops the script; resolve it manually or use git merge --abort if a merge is pending.
+The script verifies the expected origin and external fetch URLs, disables external pushes, sets origin as the default push remote, fetches all three remotes, fast-forwards main, and ensures upstream tracking. The initial migration has already been completed. The original V-0.3Z commit 62f53f5 is a parent of the migration merge; conflicting legacy application paths use the V-0.3Z snapshot while main-only root documentation and central README/script are retained. Both imported subtrees exactly match their source trees. The PowerShell script checks that the original baseline is already merged and stops if it is missing. A conflict in later updates stops the script; resolve it manually or use git merge --abort if a merge is pending.
 
-It then offers to import each upstream at the fetched commit, or lists the new commits and diff summary for existing subtrees. Imports use git subtree add/merge --squash; do not mix this with the earlier full-history subtree instructions. The script checks recorded git-subtree-split metadata and verifies changes remain inside the intended folder. If an upstream has rewritten its history, a target folder already exists without subtree metadata, or a Git command fails, it stops without pushing. A local backup branch is created before the first merge or import.
+It then offers to import each upstream at the fetched commit, or lists the new commits and diff summary for existing subtrees. Imports use git subtree add/merge --squash; do not mix this with the earlier full-history subtree instructions. The script checks recorded git-subtree-split metadata and verifies changes remain inside the intended folder. If an upstream has rewritten its history, a target folder already exists without subtree metadata, or a Git command fails, it stops without pushing. A local backup branch is created before the first subtree import.
 
 ## Manual equivalents (only if needed)
 
@@ -62,4 +62,4 @@ The script does not execute app code, install dependencies, build or test apps. 
 
 Run git status. If a merge is in progress, resolve conflicts and commit or use git merge --abort. The script does not force-push, reset your worktree, or automatically resolve conflicts. A failed push leaves local commits intact; if origin/main has diverged, reconcile it manually without force-pushing. Keep backup branches and old remote branches until the migration is verified. Check dependencies, build scripts and application behavior before retiring legacy paths or branches.
 
-Other clones only need git pull on main to receive the already-integrated apps. Run the sync script when you want to import external changes yourself. Remotes are local configuration, so a fresh clone may not have neon or mobile until the script configures them.
+Other clones only need git pull on main to receive the already-integrated apps. Run the sync script when you want to import external changes yourself. Remotes are local configuration, so a fresh clone normally has only origin until the script configures neon and mobile. The error 'neon does not appear to be a git repository' usually indicates that the remote has not been configured. Run the script or use `git remote add neon https://github.com/j1qwerty/AuditManagement-g.git` and `git remote add mobile https://github.com/j1qwerty/audit-app-g.git`, then disable their push URLs with `git remote set-url --push neon DISABLED` and `git remote set-url --push mobile DISABLED`.
