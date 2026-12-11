@@ -89,7 +89,7 @@ backup_ref=""
 
 # First-time consolidation of the original web branch. Never merge the
 # previously proposed web branch (it may contain a root-level neon import).
-legacy=$(git rev-parse --verify refs/remotes/origin/V-0.3Z)
+legacy=$(git rev-parse --verify "62f53f5c9e9c1a0a1d7e741389b0b82531d7f214^{commit}") || fail "Original V-0.3Z baseline is missing. Fetch the historical branch before migration."
 if ! ancestor "$legacy" HEAD; then
   printf '\nOriginal V-0.3Z is not yet merged into main.\n'
   run git log --oneline HEAD.."$legacy"
