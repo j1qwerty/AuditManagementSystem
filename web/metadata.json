@@ -1,0 +1,6 @@
+{
+  "name": "Audit Management System (AMS)",
+  "description": "End-to-end internal audit management platform for audit planning, fieldwork, findings, compliance follow-up, committee proceedings, official returns, and reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

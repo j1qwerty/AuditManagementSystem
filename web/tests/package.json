@@ -1,0 +1,11 @@
+{
+  "name": "ams-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "node --test e2e/workflow-e2e.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.59.1"
+  }
+}
