@@ -2,7 +2,7 @@
 
 The previous separate web/mobile branch integration plan is superseded. The integration target is origin/main, with web/ from neon/main and mobile/ from mobile/main. The script at the repository root performs the initial migration and subsequent imports. Neither external repository is modified.
 
-## First run
+## First run after cloning
 
 Use Git for Windows with Git subtree and access to all three repositories. If you began a merge on the old web branch, resolve or abort it there first. Do not merge that branch into main if it has a root-level neon import. Preserve any local commits separately.
 
@@ -17,13 +17,13 @@ git pull --ff-only origin main
 
 Or run `bash ./sync-upstreams.sh` in Git Bash. Stop immediately if any prerequisite fails. Use your actual Git installation path if different.
 
-The script verifies the expected origin and external fetch URLs, disables external pushes, sets origin as the default push remote, fetches all three remotes, fast-forwards main, and ensures upstream tracking. On the first run it offers to merge original V-0.3Z commit 62f53f5 (main and that commit have diverged). This is a normal merge, not a history rewrite or forced replacement. Existing legacy files are kept unless removed by the merge. A conflict stops the script. Resolve it manually, preserving the root README and sync script, commit, and rerun. Alternatively use git merge --abort to cancel a pending merge.
+The script verifies the expected origin and external fetch URLs, disables external pushes, sets origin as the default push remote, fetches all three remotes, fast-forwards main, and ensures upstream tracking. The initial migration has already been completed. The original V-0.3Z commit 62f53f5 is a parent of the migration merge; conflicting legacy application paths use the V-0.3Z snapshot while main-only root documentation and central README/script are retained. Both imported subtrees exactly match their source trees. The script will skip the legacy merge on normal runs. A conflict in later updates stops the script; resolve it manually or use git merge --abort if a merge is pending.
 
 It then offers to import each upstream at the fetched commit, or lists the new commits and diff summary for existing subtrees. Imports use git subtree add/merge --squash; do not mix this with the earlier full-history subtree instructions. The script checks recorded git-subtree-split metadata and verifies changes remain inside the intended folder. If an upstream has rewritten its history, a target folder already exists without subtree metadata, or a Git command fails, it stops without pushing. A local backup branch is created before the first merge or import.
 
-## Manual equivalents (after the legacy merge)
+## Manual equivalents (only if needed)
 
-First import when both directories are absent:
+Initial import was completed on main. The following first-import commands are for reference only if rebuilding from a clean pre-import branch where both directories are absent:
 
 ```bash
 git fetch neon
@@ -40,6 +40,15 @@ git subtree pull --prefix=mobile --squash mobile main
 ```
 
 Review and test before pushing origin/main. Never push to neon or mobile. Do not use a normal git pull from either external remote on main.
+
+## Initial import record
+
+| Upstream | Imported commit | Verified root tree |
+| --- | --- | --- |
+| neon/main | 84b3b4f7e112211ca5e22a2ff7ccaa0f0457f3f8 | 706ef77bda327e5bde609c02299e62fed26588a8 |
+| mobile/main | a1901a9bef23871d5908c7521cd00dca872ef43d | a42b2613481ed0e997cf0015d6436ca613bf2f64 |
+
+The mobile import used native git subtree in a one-time opt-in GitHub Actions job. The web import recreated the exact Git tree and standard squash subtree ancestry/metadata through GitHub's Git data API. No source files were edited. The temporary workflow was removed from the final tree.
 
 ## Publication and build review
 
