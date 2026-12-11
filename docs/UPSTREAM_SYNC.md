@@ -1,92 +1,56 @@
-# Upstream integration and migration
+# Single-main upstream synchronization
 
-Status: branch web created at 62f53f5 (previous V-0.3Z). External imports have not been performed. The GitHub connector cannot transfer Git objects between independent repositories or rename branches. Use a Git terminal with access to all three repositories.
+The previous separate web/mobile branch integration plan is superseded. The integration target is origin/main, with web/ from neon/main and mobile/ from mobile/main. The script at the repository root performs the initial migration and subsequent imports. Neither external repository is modified.
 
-## Safety and prerequisites
+## First run
 
-- Start with a clean working tree and fetch origin and both external remotes. Follow the root README for remote setup and upstream tracking.
-- The external web repository is private and origin is public. Do not publish its files or history until you have reviewed them for confidential audit data, credentials and permission to publish. Review future commits too. If publication of history is not permitted, stop and choose a separate private integration repository or a sanitized snapshot workflow instead.
-- Review incoming workflows and dependencies before building. Do not trigger CI on every commit. Existing version tags must remain unchanged.
-- The old mobile branch contains an incomplete React Native scaffold and Expo environment checks. The external project is Kotlin/Jetpack Compose with Gradle. It has an APK and a nested older application snapshot. A full subtree import includes these files, including binary assets. Review the size and contents first. Native build prerequisites and signing are separate from the import.
+Use Git for Windows with Git subtree and access to all three repositories. If you began a merge on the old web branch, resolve or abort it there first. Do not merge that branch into main if it has a root-level neon import. Preserve any local commits separately.
 
-## First web integration
+In PowerShell:
 
-Run in the repository root with a clean worktree. If web does not exist locally, run `git switch --track origin/web` first. Do not proceed if you already have a merge in progress.
-
-```bash
-git switch web
-git pull --ff-only origin web
-git fetch neon main
-git branch backup-web-before-neon
-git log --oneline neon/main
-git diff --stat HEAD neon/main
-git merge-base HEAD neon/main
-```
-
-If the last command prints a common ancestor, use an ordinary reviewable merge (`git merge --no-commit --no-ff neon/main`) and resolve conflicts. If it returns no ancestor, the following deliberately adopts the new web application's root layout, retaining the previous commit history and repository README. The old client/, docs and CI configuration remain in the backup and historical branches rather than mixing two different app layouts. Review the entire result before committing.
-
-```bash
-git merge -s ours --allow-unrelated-histories --no-commit --no-ff neon/main
-git restore --source=neon/main --staged --worktree -- .
-git restore --source=HEAD --staged --worktree -- README.md
+```powershell
 git status
-git diff --cached --stat
+git switch main
+git pull --ff-only origin main
+& "$env:ProgramFiles\Git\bin\bash.exe" ./sync-upstreams.sh
 ```
 
-The restore operation stages the complete upstream snapshot, including removal of obsolete tracked paths. It does not automatically create an ignore file: check upstream ignore rules before installing dependencies; do not commit node_modules, local .env, or build output. The upstream README remains accessible via neon/main and its source repository link. Update the central README status and web run instructions after verification. Resolve any remaining issues, then commit and push only after publication review and build/test verification:
+Or run `bash ./sync-upstreams.sh` in Git Bash. Stop immediately if any prerequisite fails. Use your actual Git installation path if different.
+
+The script verifies the expected origin and external fetch URLs, disables external pushes, sets origin as the default push remote, fetches all three remotes, fast-forwards main, and ensures upstream tracking. On the first run it offers to merge original V-0.3Z commit 62f53f5 (main and that commit have diverged). This is a normal merge, not a history rewrite or forced replacement. Existing legacy files are kept unless removed by the merge. A conflict stops the script. Resolve it manually, preserving the root README and sync script, commit, and rerun. Alternatively use git merge --abort to cancel a pending merge.
+
+It then offers to import each upstream at the fetched commit, or lists the new commits and diff summary for existing subtrees. Imports use git subtree add/merge --squash; do not mix this with the earlier full-history subtree instructions. The script checks recorded git-subtree-split metadata and verifies changes remain inside the intended folder. If an upstream has rewritten its history, a target folder already exists without subtree metadata, or a Git command fails, it stops without pushing. A local backup branch is created before the first merge or import.
+
+## Manual equivalents (after the legacy merge)
+
+First import when both directories are absent:
 
 ```bash
-git commit -m "Merge neon web application into web"
-git push origin web
-```
-
-Use `git merge --abort` before committing if you need to cancel. Do not force-push. Future merges preserve both histories; conflicts, especially README conflicts, still require review. The new web package scripts are at the root; inspect package.json and use the appropriate lockfile/package manager. The old client/ commands are historical.
-
-## First mobile integration
-
-The target prefix already exists. Preserve it by moving the existing scaffold before creating the subtree. Do not run subtree add if mobile/ has already been imported with subtree metadata.
-
-```bash
-git switch mobile
-git pull --ff-only origin mobile
-git fetch mobile main
-git branch backup-mobile-before-upstream
-git mv mobile mobile-legacy
-git commit -m "Preserve previous mobile scaffold before native import"
-git subtree add --prefix=mobile mobile main
-git status
-git log -2 --oneline
-git diff --stat backup-mobile-before-upstream HEAD
-git ls-tree HEAD mobile
-git rev-parse mobile/main^{tree}
-```
-
-The mobile subtree tree SHA should equal the source root tree SHA immediately after the add. This uses full-history subtree (no --squash), so future updates must use the same convention. Review the imported files and native Android build configuration in mobile/. The existing root web code is left unchanged. The legacy Expo environment workflow and docs do not verify this native Android application. Update or retire those checks before using them; keep CI opt-in. Update the root README status after the import. Push only after review:
-
-```bash
-git push origin mobile
-```
-
-## Regular synchronization
-
-```bash
-git switch web
-git pull --ff-only origin web
 git fetch neon
-git log --oneline HEAD..neon/main
-git merge neon/main
-git push origin web
-
-git switch mobile
-git pull --ff-only origin mobile
-git subtree pull --prefix=mobile mobile main
-git push origin mobile
+git fetch mobile
+git subtree add --prefix=web --squash neon/main
+git subtree add --prefix=mobile --squash mobile/main
 ```
 
-Review and test each merge before pushing. Do not push to neon or mobile. The remote mobile and local branch mobile are distinct; use the explicit origin/mobile upstream.
+Subsequent imports:
 
-## Retiring the old branch
+```bash
+git subtree pull --prefix=web --squash neon main
+git subtree pull --prefix=mobile --squash mobile main
+```
 
-Once the web import is verified and all references, open PRs and CI branch filters are checked, retire V-0.3Z. Since web already exists, this is a branch migration, not a GitHub native rename. Keep the original ref until verification; do not delete it prematurely. After approval, deletion is `git push origin --delete V-0.3Z`. If you need GitHub's native rename redirects instead, resolve the existing web branch first and use the GitHub branch rename UI.
+Review and test before pushing origin/main. Never push to neon or mobile. Do not use a normal git pull from either external remote on main.
 
-On another clone, fetch origin and switch to the desired branch. If it is not yet present locally use `git switch --track origin/web` or `git switch --track origin/mobile`. Subsequently `git pull` gets the latest published integration commits for the checked-out branch. It does not merge other branches or pull external sources automatically.
+## Publication and build review
+
+Neon is private and origin is public. Approve publication only after reviewing imported content for secrets, confidential audit records and rights to publish. Squash commits avoid copying the original full commit graph, but expose snapshots and may include upstream commit message excerpts. This script does not scan for secrets or verify build readiness.
+
+The mobile source is Kotlin/Jetpack Compose/Gradle, not React Native. It contains a compiled APK and nested older application snapshot. A subtree import includes all tracked files, including binaries and duplicates. Review future upstream changes before approving.
+
+The script does not execute app code, install dependencies, build or test apps. Answer no to the final push question to retain local integration commits while you review and test. Rerun after testing to publish. Old CI workflows target the legacy client and do not verify these subtrees. No automatic CI is enabled by the script.
+
+## Recovering from failures
+
+Run git status. If a merge is in progress, resolve conflicts and commit or use git merge --abort. The script does not force-push, reset your worktree, or automatically resolve conflicts. A failed push leaves local commits intact; if origin/main has diverged, reconcile it manually without force-pushing. Keep backup branches and old remote branches until the migration is verified. Check dependencies, build scripts and application behavior before retiring legacy paths or branches.
+
+Other clones only need git pull on main to receive the already-integrated apps. Run the sync script when you want to import external changes yourself. Remotes are local configuration, so a fresh clone may not have neon or mobile until the script configures them.
