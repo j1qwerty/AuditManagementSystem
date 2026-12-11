@@ -175,7 +175,7 @@ const ROUTE_TITLES = {
   "/audits": "Audits",
   "/findings": "Findings",
   "/objections": "Audit Objection Register",
-  "/compliance": "Compliances",
+  "/compliance": "Compliance",
   "/rules": "Rules & Government Orders",
   "/inbox": "My Tasks",
   "/returns": "Periodic Returns",
@@ -198,6 +198,14 @@ export function routeTitle(path) {
   const clean = path.split('?')[0]
   if (clean.startsWith('/audit/')) return 'Audit Workspace'
   if (clean.startsWith('/department/')) return 'Department Profile'
+  if (clean.startsWith('/findings/')) return 'Finding Details'
+  if (clean.startsWith('/compliance/')) return 'Compliance Case'
+  if (clean.startsWith('/returns/')) return 'Department Return'
+  if (clean.startsWith('/reports/')) return 'Audit Report'
+  if (clean.startsWith('/teams/')) return 'Team Details'
+  if (clean.startsWith('/documents/')) return 'Document Details'
+  if (clean.startsWith('/rules/')) return 'Rule Reference'
+  if (clean.startsWith('/objections')) return 'Audit Objection Register'
   return ROUTE_TITLES[clean] || clean
 }
 

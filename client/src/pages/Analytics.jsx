@@ -134,10 +134,10 @@ export default function Analytics() {
       {activeTab === 'overview' && (
         <div>
           <div className="grid grid-4 mb-3 dashboard-kpis">
-            <StatCard label="Audits This Cycle" icon={{glyph:"☰",color:"#70428a"}} value={data.audits.length} strip="#8b53ac" foot={`${data.audits.filter((a) => ['Completed', 'Closed'].includes(a.status)).length} completed`} onClick={() => navigate('/audits')} />
-            <StatCard label="Findings Raised" icon={{glyph:"!",color:"#cc004e"}} value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
-            <StatCard label="Flagged Payments" icon={{glyph:"⚠",color:"#b45f06"}} value={pendingFlags.length} strip="#d97706" foot="awaiting review" onClick={() => setTab('flagged')} />
-            <StatCard label="High-Risk Departments" icon={{glyph:"▲",color:"#cc004e"}} value={deptRisk.filter((r) => r.score >= 55).length} strip="#cc004e" foot="score ≥ 55" onClick={() => setTab('risk')} />
+            <StatCard label="Audits This Cycle" icon={{glyph:"☰",color:'#70428a',soft:'#f3eef7'}} value={data.audits.length} strip="#8b53ac" foot={`${data.audits.filter((a) => ['Completed', 'Closed'].includes(a.status)).length} completed`} onClick={() => navigate('/audits')} />
+            <StatCard label="Findings Raised" icon={{glyph:"!",color:'#cc004e',soft:'#ffe5ef'}} value={data.findings.length} strip="#ff3381" foot={`${data.findings.filter((f) => !['Resolved', 'Closed','Disposed'].includes(f.status)).length} still open`} onClick={() => navigate('/findings')} />
+            <StatCard label="Flagged Payments" icon={{glyph:"⚠",color:'#b45f06',soft:'#fdf3e3'}} value={pendingFlags.length} strip="#d97706" foot="awaiting review" onClick={() => setTab('flagged')} />
+            <StatCard label="High-Risk Departments" icon={{glyph:"▲",color:'#cc004e',soft:'#ffe5ef'}} value={deptRisk.filter((r) => r.score >= 55).length} strip="#cc004e" foot="score ≥ 55" onClick={() => setTab('risk')} />
           </div>
           <div className="grid grid-3">
             <div className="card">
@@ -205,6 +205,12 @@ export default function Analytics() {
 
       {activeTab === 'risk' && (
         <div className="flex-col" style={{ gap: 16 }}>
+          <div className="grid grid-4 mb-3 dashboard-kpis">
+            <StatCard label="Departments Assessed" icon={{glyph:'☰',color:'#70428a',soft:'#f3eef7'}} value={deptRisk.length} strip="#8b53ac" foot="risk model coverage" onClick={() => navigate('/departments')} />
+            <StatCard label="Critical Rating" icon={{glyph:"▲",color:'#cc004e',soft:'#ffe5ef'}} value={deptRisk.filter((r) => r.rating === 'Critical').length} strip="#cc004e" foot="score ≥ 75" />
+            <StatCard label="High Rating" icon={{glyph:"!",color:'#b45f06',soft:'#fdf3e3'}} value={deptRisk.filter((r) => r.rating === 'High').length} strip="#d97706" foot="score 55–74" />
+            <StatCard label="Average Risk Score" icon={{glyph:"Σ",color:'#70428a',soft:'#f3eef7'}} value={deptRisk.length ? Math.round(deptRisk.reduce((s, r) => s + r.score, 0) / deptRisk.length) : 0} strip="#0488fb" foot="across the universe" />
+          </div>
           <div className="card">
             <div className="card-head"><h3>Audit Risk Heatmap</h3><span className="hint">impact (priority) × likelihood (risk score) — click a cell</span></div>
             <div className="card-pad">
@@ -234,6 +240,12 @@ export default function Analytics() {
 
       {activeTab === 'flagged' && (
         <div>
+          <div className="grid grid-4 mb-3 dashboard-kpis">
+            <StatCard label="Pending Reviews" icon={{glyph:"⏰",color:'#c21f38',soft:'#ffe9ed'}} value={pendingFlags.length} strip="#e0364f" foot="awaiting decision" />
+            <StatCard label="Confirmed Anomalies" icon={{glyph:"✓",color:'#0b7f58',soft:'#e7f6ef'}} value={flags.filter((f) => (f.txn.anomalyReview?.status || '') === 'Accepted').length} strip="#0f9d6e" foot="accepted flags" />
+            <StatCard label="False Positives" icon={{glyph:"✕",color:'#70428a',soft:'#f3eef7'}} value={flags.filter((f) => (f.txn.anomalyReview?.status || '').startsWith('Rejected')).length} strip="#8b53ac" foot="cleared payments" />
+            <StatCard label="Flagged Value" icon={{glyph:"₹",color:'#b45f06',soft:'#fdf3e3'}} value={fmtINRCompact(flags.reduce((s, f) => s + f.txn.amount, 0))} strip="#d97706" foot="screening exposure" />
+          </div>
           <div className="flex-between mb-2">
             <div className="muted small">
               {pendingFlags.length} payments awaiting review · {flags.length - pendingFlags.length} already reviewed.

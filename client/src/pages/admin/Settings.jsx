@@ -11,10 +11,12 @@ import idb from '../../lib/db'
 import { workspaceDiagnostics } from '../../lib/backup'
 import BackupRestoreDialog from '../../components/BackupRestoreDialog'
 import { useTabMemory } from '../../lib/router'
+import { useUiFlags, setUiFlag } from '../../lib/uiFlags'
 
 export default function Settings() {
   const { data, exportData, importData, resetWorkspaceData, wipeAllData, toast, currentUser, guardedRecord } = useData()
   const [tab, setTab] = useTabMemory('general')
+  const { demoWorkflows } = useUiFlags()
   const [confirm, setConfirm] = useState(null)
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
@@ -163,6 +165,25 @@ export default function Settings() {
       {tab === 'data' && <RetentionRegister/>}
       {tab === 'developer' && (
         <div className="flex-col" style={{ gap: 16 }}>
+          <div className="card">
+            <div className="card-head"><h3>Interface controls</h3><span className="hint">visibility only — no data or permissions are affected</span></div>
+            <div className="card-pad flex-between" style={{ gap: 14, flexWrap: 'wrap' }}>
+              <div style={{ maxWidth: 620 }}>
+                <div className="bold small">Interactive workflow demos</div>
+                <div className="muted small" style={{ marginTop: 3, lineHeight: 1.55 }}>Show the Demo buttons in the Project Guide. Each demo runs in an isolated sample workspace and never changes your data. When hidden, the Project Guide still shows every workflow document.</div>
+                <div className="muted tiny mt-1">Enabled by default · switch takes effect immediately</div>
+              </div>
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  checked={demoWorkflows !== false}
+                  aria-label="Show interactive workflow demos in the Project Guide"
+                  onChange={(e) => { setUiFlag('demoWorkflows', e.target.checked); toast(e.target.checked ? 'Interactive demos enabled' : 'Interactive demos hidden') }}
+                />
+                <span className="track" />
+              </label>
+            </div>
+          </div>
           {config.seedDemoData&&<div className="card"><div className="card-head"><h3>Workspace seed data</h3></div><div className="card-pad"><p className="muted small">The complete Uttar Pradesh reference directory and all included audit workflow records are loaded automatically on first launch. Reseeding restores the full starter workspace, including the original records, accounts, permissions, notices and files.</p><p className="muted small mt-2">Institution names and designations are based on public sources. Account identities, postings, budgets, orders and audit records are illustrative local data, not official government records.</p><div className="flex wrap mt-3"><button className="btn btn-danger" disabled={reseedBusy||backupBusy} onClick={()=>setConfirm({kind:'reseed'})}>Reseed data</button><button className="btn btn-secondary" disabled={backupBusy||reseedBusy} onClick={exportBackup}>Download backup first</button></div></div></div>}
           <div className="card">
             <div className="card-head">

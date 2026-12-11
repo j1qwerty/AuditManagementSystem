@@ -11,6 +11,47 @@ import { PrinterIcon } from '@solar-icons/react/linear/printer'
 import { FileTextIcon } from '@solar-icons/react/linear/file-text'
 import { TableIcon } from '@solar-icons/react/linear/table'
 
+// ---------- localStorage-backed state (view preferences etc.) ----------
+export function useLocalState(key, initial) {
+  const [value, setValue] = useState(() => {
+    try {
+      const stored = localStorage.getItem(key)
+      return stored === null ? initial : JSON.parse(stored)
+    } catch { return initial }
+  })
+  useEffect(() => {
+    try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* session-only */ }
+  }, [key, value])
+  return [value, setValue]
+}
+
+// ---------- view switcher (cards / table / wide-cards) ----------
+// Icon toggle group used on list pages that offer more than one layout.
+// `options` default to cards + table; pass extra entries (e.g. wide) as needed.
+export function ViewSwitch({ value, onChange, options, ariaLabel = 'Choose layout' }) {
+  const opts = options || [
+    { value: 'cards', label: 'Card view', glyph: '▦', title: 'Card view' },
+    { value: 'table', label: 'Table view', glyph: '☰', title: 'Table view' }
+  ]
+  return (
+    <div className="view-switch" role="group" aria-label={ariaLabel}>
+      {opts.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          className={cx('view-switch-btn', value === o.value && 'active')}
+          onClick={() => onChange(o.value)}
+          aria-pressed={value === o.value}
+          title={o.title || o.label}
+          aria-label={o.label}
+        >
+          <span className="view-switch-ico" aria-hidden="true">{o.glyph || o.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // ---------- dropdown menu on a small icon button ----------
 // Used wherever several download/print formats share one trigger.
 export function IconActionMenu({ title, items, size = 16, align = 'right' }) {
@@ -385,7 +426,9 @@ export function DataTable({
   csvName,               // enable CSV export with this filename
   compact,
   fixed,                 // table-layout: fixed (column width hints are respected)
-  minWidth               // px - keeps columns readable on narrow screens (scrolls instead)
+  minWidth,              // px - keeps columns readable on narrow screens (scrolls instead)
+  onReset                // optional () => void - resets parent-controlled filters;
+                         // the built-in reset also clears search + sorting
 }) {
   const [query, setQuery] = useState('')
   const [sortKey, setSortKey] = useState(null)
@@ -456,6 +499,21 @@ export function DataTable({
             </select>
           ))}
           <div style={{ flex: 1 }} />
+          {(searchKeys || filters.length > 0) && (
+            <span className="table-count-pill" aria-live="polite">
+              {sorted.length} result{sorted.length === 1 ? '' : 's'}
+            </span>
+          )}
+          {(query || sortKey || onReset) && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              title="Clear search, sorting and filters"
+              onClick={() => { setQuery(''); setSortKey(null); setSortDir('asc'); onReset && onReset() }}
+            >
+              ↺ Reset
+            </button>
+          )}
           {toolbarExtra}
           {csvName && (
             <ExportMenu
@@ -686,69 +744,82 @@ export function UserPicker({ open, onClose, users, onDone, multi = true, title =
 }
 
 // ==========================================================================
-// FilePreview - preview a stored file (pdf / image / text / word / csv)
+// FilePreview - preview a stored file (pdf / image / text / word / csv).
+// FilePreviewPanel is the embedded (non-modal) renderer; FilePreviewModal is
+// the classic modal wrapper around it.
 // ==========================================================================
-export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded = false, readFile = null }) {
-  const [expanded,setExpanded]=useState(initialExpanded)
+// FilePreviewPanel - embedded (non-modal) preview of a stored file.
+// Shares the loading / classification logic with FilePreviewModal so pages
+// can host previews directly (e.g. document detail pages).
+// ==========================================================================
+export function FilePreviewPanel({ fileId, name, readFile = null, compact = false }) {
   // The active selection owns both its object URL and its content. A slow
   // read from a previous selection must never replace the current preview.
   const [loaded, setLoaded] = useState(null)
-  const current = open && loaded?.fileId === fileId && loaded?.name === name ? loaded : null
   useEffect(() => {
     let objectUrl
     let cancelled = false
     setLoaded(null)
-    if (open && fileId) {
+    if (fileId) {
       ;(async () => {
         try {
-          const record = await (readFile?readFile(fileId):idb.get('files',fileId))
+          const record = await (readFile ? readFile(fileId) : idb.get('files', fileId))
           if (cancelled) return
           if (!record?.blob) { setLoaded({ fileId, name, error: true }); return }
-          const content = await classifyPreview(record.blob, record.name||name)
+          const content = await classifyPreview(record.blob, record.name || name)
           if (cancelled) return
           objectUrl = URL.createObjectURL(record.blob)
-          setLoaded({ fileId, name, downloadName:record.name||name, blob: record.blob, url: objectUrl, ...content })
+          setLoaded({ fileId, name, downloadName: record.name || name, blob: record.blob, url: objectUrl, ...content })
         } catch {
           if (!cancelled) setLoaded({ fileId, name, error: true })
         }
       })()
     }
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [open, fileId, name, readFile])
+  }, [fileId, name, readFile])
 
   const download = async () => {
-    if (!current?.url) return
-    if(readFile){try{await readFile(fileId)}catch{setLoaded({fileId,name,error:true});return}}
+    if (!loaded?.url) return
     const a = document.createElement('a')
-    a.href = current.url
-    a.download = current.downloadName || name || 'file'
+    a.href = loaded.url
+    a.download = loaded.downloadName || name || 'file'
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
   }
+  const dlButton = <button className="btn btn-secondary btn-sm" onClick={download} disabled={!loaded?.blob}><DownloadIcon size={15} /> Download ({loaded?.blob ? fmtBytes(loaded.blob.size) : '-'})</button>
 
-  const csv = current?.kind === 'csv' ? parseCsv(current.text) : null
+  const csv = loaded?.kind === 'csv' ? parseCsv(loaded.text) : null
   return (
-    <Modal open={open} onClose={onClose} title={name || 'File preview'} size={expanded?"preview-expanded":"lg"}
-      footer={<>
-        <button className="btn btn-secondary" onClick={()=>setExpanded(v=>!v)}>{expanded?"Normal size":"Expand preview"}</button>
-        <button className="btn btn-secondary" onClick={onClose}>Close</button>
-        <button className="btn btn-primary" onClick={download} disabled={!current?.blob}><DownloadIcon size={16}/> Download ({current?.blob ? fmtBytes(current.blob.size) : '-'})</button>
-      </>}
-    >
-      {!current && <div role="status" className="muted small">Loading preview…</div>}
-      {current?.error && <Empty icon="📄" title="Preview unavailable" sub="The file could not be loaded from storage." />}
-      {current?.kind === 'image' && <div className="preview-frame"><img src={current.url} alt={name} /></div>}
-      {current?.kind === 'pdf' && <>
-        <div className="preview-frame"><iframe sandbox="" src={current.url} title={name} /></div>
+    <div className={cx('file-preview-panel', compact && 'compact')}>
+      {!loaded && <div role="status" className="muted small">Loading preview…</div>}
+      {loaded?.error && <Empty icon="📄" title="Preview unavailable" sub="The file could not be loaded from storage." />}
+      {loaded?.kind === 'image' && <div className="preview-frame"><img src={loaded.url} alt={name} /></div>}
+      {loaded?.kind === 'pdf' && <>
+        <div className="preview-frame"><iframe sandbox="" src={loaded.url} title={name} /></div>
         <p className="muted small">If the browser cannot display this PDF, use Download.</p>
       </>}
-      {current?.kind === 'word' && <div className="preview-frame"><iframe sandbox="" title={name} srcDoc={current.html} /></div>}
-      {current?.kind === 'text' && <div className="preview-frame"><div className="preview-text">{current.text}</div></div>}
+      {loaded?.kind === 'word' && <div className="preview-frame"><iframe sandbox="" title={name} srcDoc={loaded.html} /></div>}
+      {loaded?.kind === 'text' && <div className="preview-frame"><div className="preview-text">{loaded.text}</div></div>}
       {csv && (csv.rows.length ? <CsvTable csv={csv} /> : <Empty title="Empty CSV" sub="This file has no data rows." />)}
-      {current?.kind === 'download' && <Empty icon="📦" title="Preview not available for this format" sub="Download the original file to open it in its native application.">
-        <button className="btn btn-primary btn-sm" onClick={download}><DownloadIcon size={16}/> Download file</button>
+      {loaded?.kind === 'download' && <Empty icon="📦" title="Preview not available for this format" sub="Download the original file to open it in its native application.">
+        <button className="btn btn-primary btn-sm" onClick={download}><DownloadIcon size={16} /> Download file</button>
       </Empty>}
+      {loaded?.blob && loaded?.kind !== 'download' && <div className="file-preview-panel-foot">{dlButton}</div>}
+    </div>
+  )
+}
+
+export function FilePreviewModal({ open, onClose, fileId, name, initialExpanded = false, readFile = null }) {
+  const [expanded, setExpanded] = useState(initialExpanded)
+  return (
+    <Modal open={open} onClose={onClose} title={name || 'File preview'} size={expanded ? "preview-expanded" : "lg"}
+      footer={<>
+        <button className="btn btn-secondary" onClick={() => setExpanded(v => !v)}>{expanded ? "Normal size" : "Expand preview"}</button>
+        <button className="btn btn-secondary" onClick={onClose}>Close</button>
+      </>}
+    >
+      <FilePreviewPanel fileId={open ? fileId : null} name={name} readFile={readFile} />
     </Modal>
   )
 }

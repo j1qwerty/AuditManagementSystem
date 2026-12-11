@@ -19,6 +19,65 @@ const prevFy = `${fyStart - 1}-${String(fyStart % 100).padStart(2, '0')}`
 const inDays = (n) => new Date(Date.now() + n * 86400000).toISOString()
 const ago = isoDaysAgo
 
+// ---------------------------------------------------------------- rule references
+// Illustrative statewide rule register entries so the Rules & Government
+// Orders module opens with reviewable content. Statewide (departmentId: null)
+// records are visible to every active account; version lineage is preserved.
+function buildRuleReferences() {
+  const mk = (id, familyId, version, parentId, status, fields, history) => ({
+    id, familyId, parentId, version, revision: version, departmentId: null,
+    auditType: 'Any', sourceFile: null, category: fields.category,
+    supersededBy: fields.supersededBy || null,
+    status, authorId: 'u_cao', ...fields,
+    history
+  })
+  const rule1 = mk('rule_fin_1', 'rule_fin_1', 1, null, 'Superseded', {
+    number: 'G.O. No. 1234/F-9-2021-66(F)-2021',
+    title: 'Financial Handbook — delegation of financial powers',
+    titleHi: 'वित्तीय पुस्तिका — वित्तीय अधिकारों का प्रत्यायोजन',
+    issuer: 'Finance Department, Government of Uttar Pradesh',
+    kind: 'Government order', orderDate: '2021-08-12', effectiveFrom: '2021-08-12',
+    effectiveTo: '2024-10-01', sourceUrl: 'https://example.gov.in/orders/1234-F-2021',
+    summary: 'Delegation of drawing and sanction powers for works and procurement. Superseded by the 2024 revision; apply the earlier version only for transactions dated before the successor order.',
+    category: 'Delegation', supersededBy: 'rule_fin_2'
+  }, [
+    { action: 'Draft generated', by: 'Rajesh Kumar Singh', at: ago(900), reason: 'Registered from the official gazette copy.' },
+    { action: 'Approved', by: 'Dr. Meena Sharma', at: ago(890), reason: 'Verified against the gazette notification.' },
+    { action: 'Superseded', by: 'Rajesh Kumar Singh', at: ago(430), reason: 'Revised delegation order is now current.' }
+  ])
+  rule1.reviewerId = 'u_director'; rule1.reviewedAt = ago(890); rule1.reviewReference = 'F-9-2021-66(F) verified'
+  const rule2 = mk('rule_fin_2', 'rule_fin_1', 2, 'rule_fin_1', 'Current', {
+    number: 'G.O. No. 2987/F-9-2024-71(F)-2024',
+    title: 'Financial Handbook — delegation of financial powers (2024 revision)',
+    titleHi: 'वित्तीय पुस्तिका — वित्तीय अधिकारों का प्रत्यायोजन (2024 संशोधन)',
+    issuer: 'Finance Department, Government of Uttar Pradesh',
+    kind: 'Government order', orderDate: '2024-10-01', effectiveFrom: '2024-10-01',
+    effectiveTo: '', sourceUrl: 'https://example.gov.in/orders/2987-F-2024',
+    summary: 'Revised monetary ceilings for administrative approval, technical sanction and tender acceptance. Applicable to expenditure dated on or after 1 October 2024.',
+    category: 'Delegation'
+  }, [
+    { action: 'Draft generated', by: 'Rajesh Kumar Singh', at: ago(430), reason: 'Registered successor revision.' },
+    { action: 'Approved', by: 'Dr. Meena Sharma', at: ago(420), reason: 'Cross-checked with the finance department notification.' }
+  ])
+  rule2.reviewerId = 'u_director'; rule2.reviewedAt = ago(420); rule2.reviewReference = 'F-9-2024-71(F) verified'
+  const rule3 = mk('rule_proc_1', 'rule_proc_1', 1, null, 'Current', {
+    number: 'Tender and procurement manual, Chapter 4',
+    title: 'Works procurement — open tendering thresholds',
+    titleHi: 'निर्माण क्रय — खुली नीव की सीमा',
+    issuer: 'Public Works Department, Government of Uttar Pradesh',
+    kind: 'Manual', orderDate: '2023-04-01', effectiveFrom: '2023-04-01',
+    effectiveTo: '', sourceUrl: 'https://example.gov.in/manuals/pwd-tender',
+    summary: 'Works above the notified value require open e-tendering with pre-qualification; split purchases below thresholds require documented justification and comparative statements.',
+    category: 'Procurement'
+  }, [
+    { action: 'Draft generated', by: 'Rajesh Kumar Singh', at: ago(700), reason: 'Registered from the published manual.' },
+    { action: 'Approved', by: 'Dr. Meena Sharma', at: ago(690), reason: 'Verified against the published chapter.' }
+  ])
+  rule3.reviewerId = 'u_director'; rule3.reviewedAt = ago(690); rule3.reviewReference = 'PWD manual ch.4 verified'
+  return [rule1, rule2, rule3]
+}
+
+
 // ---------------------------------------------------------------- users
 const WORKSPACE_USERS = [
   ['u_admin', 'Arjun Verma', 'arjun.verma@auditms.in', 'admin', 'System Administrator', null, '#70428a'],
@@ -1002,7 +1061,8 @@ export function buildAllSeedData() {
     rolePermissions: config.isolatedWorkflowDemo?isolatedScenarioPermissions(defaultRolePermissions()):defaultRolePermissions(),
     emailOutbox: buildEmailOutbox(),
     commsLogs: buildCommsLogs(),
-    notices: []
+    notices: [],
+    ruleReferences: buildRuleReferences()
   }
   const scenarios=buildDemoScenarios(config.defaultPassword,base.rolePermissions)
   for(const [store,records] of Object.entries(scenarios))base[store].push(...records)

@@ -15,7 +15,7 @@ try{
  const routes=[
  ['/departments','Departments & Offices'],['/department/unknown','Department not found'],['/department/unknown/study','Department not found'],
  ['/planning','Audit Planning',['admin','director','cao','senior']],['/audits','Audits'],['/audit/unknown','Audit not found'],['/findings','Findings'],['/objections','Audit Objection Register'],
- ['/compliance','Compliances'],['/analytics','Analytics',['admin','director','cao','senior']],['/reports','Audit Reports'],
+ ['/compliance','Compliance'],['/analytics','Analytics',['admin','director','cao','senior']],['/reports','Audit Reports'],
  ['/documents','Document Repository'],['/notices','Notices & Circulars'],['/notices/unknown','Notice unavailable'],['/messages','Messages'],
  ['/teams','Audit Teams',['admin','director','cao']],['/users','Users & Roles',['admin']],['/activity','Activity Log',['admin','director']],['/settings','Settings',['admin']],['/profile','My Profile'],['/guide','Project Guide']]
  const navPaths=new Set(['/departments','/audits','/findings','/compliance','/analytics','/reports','/documents','/notices','/messages','/teams','/users','/activity','/settings','/guide'])

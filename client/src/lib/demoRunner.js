@@ -1,5 +1,7 @@
-import config from './config.js'
 // The player only talks to the DOM of the isolated demo iframe.
+// `speed` may be a number or a live getter, so the player picks up
+// mid-run speed changes from the demo control bar.
+import config from './config.js'
 const normalize = (v) => String(v || '').replace(/\s+/g,' ').trim().toLowerCase()
 const matches = (actual, expected) => normalize(actual).includes(normalize(expected))
 const visible = (el) => {
@@ -31,6 +33,9 @@ function setValue(el,value) {
   el.dispatchEvent(new w.Event('change',{bubbles:true}))
 }
 export async function runDemo({frame, steps, update, control, speed = 1}) {
+  // `speed` can be a number or a () => number getter; the getter is read on
+  // every wait so the control bar's speed buttons apply mid-run.
+  const rate = () => (typeof speed === 'function' ? speed() : speed) || 1
   const doc = () => frame.contentDocument
   let highlighted = null
   let previous = null
@@ -48,7 +53,8 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
     if (control.cancelled) throw new Error('Demo stopped')
   }
   async function delay(ms) {
-    const duration = Math.max(speed < .1 ? 100 : 0,ms * speed)
+    const factor = rate()
+    const duration = Math.max(factor < .1 ? 100 : 0,ms * factor)
     let elapsed = 0
     while (elapsed < duration) { await checkpoint(); const tick = Math.min(60,duration-elapsed); await wait(tick); elapsed += tick }
     await checkpoint()
@@ -134,7 +140,7 @@ export async function runDemo({frame, steps, update, control, speed = 1}) {
         if (step.kind==='fill') {
           el.focus()
           const value=String(step.value)
-          if (el.type==='date' || el.type==='number' || speed<.1) setValue(el,value)
+          if (el.type==='date' || el.type==='number' || rate()<.1) setValue(el,value)
           else {
             setValue(el,'')
             for (let n=1;n<=value.length;n+=Math.max(1,Math.ceil(value.length/20))) {

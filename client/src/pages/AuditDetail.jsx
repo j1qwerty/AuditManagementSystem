@@ -1166,7 +1166,7 @@ function ObservationsTab({ audit, observations, findings, data, canUpdate, canRe
         {canUpdate && <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Raise Observation</button>}
       </div>
 
-      <div className="card card-pad mb-3"><h3>Official corrective actions</h3>{!actionRows.length?<p className="small muted">No individual actions recorded on issued objections.</p>:actionRows.map(({id,finding,task})=><div key={id} className="flex-between mt-2"><div><b>{task.title}</b><p className="small muted">{finding.officialNumber} · {task.owner||'Owner not recorded'} · {task.dueDate||'No due date'} · {task.state}</p></div><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/findings?finding='+encodeURIComponent(finding.id))}>Open para</button></div>)}</div>
+      <div className="card card-pad mb-3"><h3>Official corrective actions</h3>{!actionRows.length?<p className="small muted">No individual actions recorded on issued objections.</p>:actionRows.map(({id,finding,task})=><div key={id} className="flex-between mt-2"><div><b>{task.title}</b><p className="small muted">{finding.officialNumber} · {task.owner||'Owner not recorded'} · {task.dueDate||'No due date'} · {task.state}</p></div><button className="btn btn-secondary btn-sm" onClick={()=>navigate('/findings/'+encodeURIComponent(finding.id))}>Open para</button></div>)}</div>
       {aliases.length>0&&<label className="small"><input type="checkbox" checked={showHistory} onChange={e=>setShowHistory(e.target.checked)}/> Include linked historical records ({aliases.length})</label>}
       <DataTable
         rows={showHistory?observations:independent}
@@ -1588,7 +1588,7 @@ function ReviewTab({ audit, reports, canStart, canSubmit, canApprove, canFinalis
               {audit.status === 'Completed' && 'Approved by CAO. Awaiting final issue by the Director.'}
               {audit.status === 'Closed' && (audit.issuedReportId ? 'Closed against issued report. Compliance tracking continues.' : 'Legacy closure: no issued report reference recorded. Compliance tracking continues.')}
               {audit.status==='Closed'&&<p className="small">{followUp} unresolved para(s). Compliance continues. {audit.closedAt?'Closed '+fmtDate(audit.closedAt)+' by '+(audit.closedByName||audit.closedBy):'Historical closure date not recorded.'}{audit.closureReason?' Reason: '+audit.closureReason:''}</p>}
-              {audit.issuedReportId&&<button className="btn btn-secondary btn-sm mt-2" onClick={()=>navigate('/reports?report='+encodeURIComponent(audit.issuedReportId))}>View issued report · v{audit.issuedReportVersion}</button>}
+              {audit.issuedReportId&&<button className="btn btn-secondary btn-sm mt-2" onClick={()=>navigate('/reports/'+encodeURIComponent(audit.issuedReportId))}>View issued report · v{audit.issuedReportVersion}</button>}
               {['Planned', 'Scheduled'].includes(audit.status) && 'Audit not yet started.'}
             </div>
           </div>

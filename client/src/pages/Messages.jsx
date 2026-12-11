@@ -115,9 +115,9 @@ export default function Messages() {
       />
 
       <div className="grid grid-3 mb-3">
-        <StatCard label="Unread conversations" value={conversations.filter(c => c.unread).length} strip="#ff3381" foot="need your attention" onClick={() => {setTab('unread');setQ('');clearThread()}} />
-        <StatCard label="Direct conversations" value={conversations.filter(c => !c.isGroup).length} strip="#0488fb" foot="one-to-one threads" onClick={() => {setTab('direct');setQ('');clearThread()}} />
-        <StatCard label="Group conversations" value={conversations.filter(c => c.isGroup).length} strip="#8b53ac" foot="shared team threads" onClick={() => {setTab('group');setQ('');clearThread()}} />
+        <StatCard label="Unread conversations" icon={{glyph:'✉',color:'#cc004e'}} value={conversations.filter(c => c.unread).length} strip="#ff3381" foot="need your attention" onClick={() => {setTab('unread');setQ('');clearThread()}} />
+        <StatCard label="Direct conversations" icon={{glyph:'◇',color:'#036dc9'}} value={conversations.filter(c => !c.isGroup).length} strip="#0488fb" foot="one-to-one threads" onClick={() => {setTab('direct');setQ('');clearThread()}} />
+        <StatCard label="Group conversations" icon={{glyph:'☰',color:'#70428a'}} value={conversations.filter(c => c.isGroup).length} strip="#8b53ac" foot="shared team threads" onClick={() => {setTab('group');setQ('');clearThread()}} />
       </div>
 
       <div className={`chat-layout messages-workspace ${active?"has-thread":""}`}>

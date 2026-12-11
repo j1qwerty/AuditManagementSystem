@@ -1,6 +1,6 @@
 import {complianceCases,independentComplianceCases} from '../lib/complianceCases.js'
 import {taskInbox} from '../lib/taskInbox.js'
-import OfficialMetrics from '../components/OfficialMetrics.jsx'
+import {OfficialMetricsSummary} from '../components/OfficialMetrics.jsx'
 import { canRoute, canModule } from '../lib/permissions'
 // Dashboard: role-aware overview with clickable KPIs, charts and tables.
 // Every chart segment navigates to the relevant page with filters applied.
@@ -329,7 +329,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="mt-3"><OfficialMetrics compact /></div>
+      <div className="mt-3"><OfficialMetricsSummary /></div>
 
       {/* ---------------- activity feed ---------------- */}
       <div className="card mt-3">

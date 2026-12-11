@@ -35,7 +35,7 @@ export function taskInbox(data,actor,now=Date.now()){
  }
  for(const f of list(data.findings)){
   if(f.lifecycleVersion!==1||!f.issuedAt||['Disposed','Resolved','Closed'].includes(f.status))continue
-  const a=list(data.audits).find(a=>a.id===f.auditId),last=list(f.replyVersions).at(-1),link='/findings?finding='+encodeURIComponent(f.id)
+  const a=list(data.audits).find(a=>a.id===f.auditId),last=list(f.replyVersions).at(-1),link='/findings/'+encodeURIComponent(f.id)
   if(a&&list(f.recipientIds).includes(actor.id)&&officeRecipient(actor,a,data)&&can('finding.respond',f)&&(!last||!['Submitted','Compliant'].includes(last.state)))add('Office para reply',f,'finding.respond',link,f.officialNumber+' · '+f.title,f.dueDate)
   if(actor.role!=='coordinator'&&can('finding.close',f)){
    if(last?.state==='Submitted'&&![last.by,last.submittedBy].includes(actor.id))add('Verify para reply',f,'finding.close',link,f.officialNumber+' · '+f.title,f.dueDate)
@@ -52,8 +52,8 @@ export function taskInbox(data,actor,now=Date.now()){
  }
  for(const p of list(data.annualPlans))if(p.status==='Submitted'&&p.authorId!==actor.id&&['director','admin'].includes(actor.role)&&can('planning.manage',p))add('Review annual programme',p,'planning.manage','/planning?tab=programme',p.fiscalYear)
  for(const r of list(data.reports)){
-  if(r.status==='In Review'&&can('report.approve',r))add('Approve report',r,'report.approve','/reports?report='+encodeURIComponent(r.id),r.title)
-  if(r.status==='Approved'&&can('audit.finalise',r))add('Issue report',r,'audit.finalise','/reports?report='+encodeURIComponent(r.id),r.title)
+  if(r.status==='In Review'&&can('report.approve',r))add('Approve report',r,'report.approve','/reports/'+encodeURIComponent(r.id),r.title)
+  if(r.status==='Approved'&&can('audit.finalise',r))add('Issue report',r,'audit.finalise','/reports/'+encodeURIComponent(r.id),r.title)
  }
  for(const m of list(data.committeeMeetings)){
   const c=list(data.committees).find(c=>c.id===m.committeeId),member=c&&currentCommitteeMember(c,actor,data,now)
@@ -61,8 +61,8 @@ export function taskInbox(data,actor,now=Date.now()){
   if(member?.seat==='chair'&&m.phase==='Minutes review')add('Confirm committee minutes',m,'committee.participate','/committees?meeting='+encodeURIComponent(m.id),c.name,m.date)
  }
  for(const r of list(data.departmentReturns)){
-  if(['Draft','Returned'].includes(r.status)&&r.ownerId===actor.id&&can('returns.prepare',r))add('Submit department return',r,'returns.prepare','/returns?return='+encodeURIComponent(r.id),r.periodId,list(data.returnPeriods).find(p=>p.id===r.periodId)?.dueDate)
-  if(r.status==='Submitted'&&r.ownerId!==actor.id&&actor.role==='director'&&can('returns.review',r))add('Review department return',r,'returns.review','/returns?return='+encodeURIComponent(r.id),r.periodId)
+  if(['Draft','Returned'].includes(r.status)&&r.ownerId===actor.id&&can('returns.prepare',r))add('Submit department return',r,'returns.prepare','/returns/'+encodeURIComponent(r.id),r.periodId,list(data.returnPeriods).find(p=>p.id===r.periodId)?.dueDate)
+  if(r.status==='Submitted'&&r.ownerId!==actor.id&&actor.role==='director'&&can('returns.review',r))add('Review department return',r,'returns.review','/returns/'+encodeURIComponent(r.id),r.periodId)
  }
  for(const d of list(data.returnDirectives))if(['Pending','Returned'].includes(d.status)&&d.ownerId===actor.id&&d.ownerAppointmentId===actor.appointment?.id&&can('returns.directive.respond',d))add('Respond to state directive',d,'returns.directive.respond','/returns?directive='+encodeURIComponent(d.id),d.reference,d.dueDate)
  for(const n of list(data.notices))if(n.status==='Sent'&&n.acknowledgmentRequired&&n.recipientIds.includes(actor.id)&&!list(n.acknowledgedBy).some(x=>x.userId===actor.id))add('Acknowledge notice',n,'acknowledge','/notices/'+n.id,n.title)
