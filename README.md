@@ -2,62 +2,72 @@
 
 ## Active branch and repository layout
 
-[main](https://github.com/j1qwerty/AuditManagementSystem/tree/main) is the integration branch. Both apps will be imported as squash Git subtrees.
+[main](https://github.com/j1qwerty/AuditManagementSystem/tree/main) is the primary integration branch. Both applications are imported as squash Git subtrees. Their source code and README files stay inside their respective folders.
 
 | Path | Source | Purpose |
 | --- | --- | --- |
-| `web/` | [AuditManagement-g / main](https://github.com/j1qwerty/AuditManagement-g/tree/main) | Web app |
-| `mobile/` | [audit-app-g / main](https://github.com/j1qwerty/audit-app-g/tree/main) | Native Android app |
+| [`web/`](web/) | [AuditManagement-g / main](https://github.com/j1qwerty/AuditManagement-g/tree/main) | Web application |
+| [`mobile/`](mobile/) | [audit-app-g / main](https://github.com/j1qwerty/audit-app-g/tree/main) | Native Android application |
 | `README.md` | origin/main | Central documentation |
-| `sync-upstreams.sh` | origin/main | Interactive synchronization |
+| [`sync-upstreams.sh`](sync-upstreams.sh) | origin/main | Interactive synchronization |
+| `client/` | Original V-0.3Z | Legacy prototype, retained for reference |
 
-**Migration status:** script and documentation committed. The initial V-0.3Z merge and external subtree imports remain pending. Run the script locally. Existing legacy code, branches and tags are preserved.
+Initial migration completed: V-0.3Z is included in main history and both initial subtree snapshots were verified against their source Git trees. All existing branches and release tags are retained. The imports do not certify application builds or production readiness.
 
 ## Other branches
 
 | Branch | Purpose |
 | --- | --- |
 | [V-0.3Z](https://github.com/j1qwerty/AuditManagementSystem/tree/V-0.3Z) | Original web baseline |
-| [web](https://github.com/j1qwerty/AuditManagementSystem/tree/web) | Superseded separate-branch plan; do not merge a root-level upstream import from here |
-| [mobile](https://github.com/j1qwerty/AuditManagementSystem/tree/mobile) | Previous mobile scaffold |
-| [V-0.3](https://github.com/j1qwerty/AuditManagementSystem/tree/V-0.3) | Previous version |
+| [V-0.3](https://github.com/j1qwerty/AuditManagementSystem/tree/V-0.3) | Previous audit workflow/UI version |
 | [gap](https://github.com/j1qwerty/AuditManagementSystem/tree/gap) | Earlier gap improvements |
+| [web](https://github.com/j1qwerty/AuditManagementSystem/tree/web) | Previous separate web branch plan |
+| [mobile](https://github.com/j1qwerty/AuditManagementSystem/tree/mobile) | Previous mobile scaffold |
+| [integration-staging](https://github.com/j1qwerty/AuditManagementSystem/tree/integration-staging) | Initial migration verification branch; not used for routine synchronization |
 
 ## Remotes
 
 | Remote | URL | Purpose |
 | --- | --- | --- |
 | origin | https://github.com/j1qwerty/AuditManagementSystem.git | Pull and push main |
-| neon | https://github.com/j1qwerty/AuditManagement-g.git | Fetch only, subtree web/ |
-| mobile | https://github.com/j1qwerty/audit-app-g.git | Fetch only, subtree mobile/ |
+| neon | https://github.com/j1qwerty/AuditManagement-g.git | Fetch only; subtree web/ |
+| mobile | https://github.com/j1qwerty/audit-app-g.git | Fetch only; subtree mobile/ |
+
+## Clone or update
+
+```bash
+git clone https://github.com/j1qwerty/AuditManagementSystem.git
+cd AuditManagementSystem
+git pull
+```
+
+Both apps are included in main; no submodule initialization or extra clone is needed. A fresh clone has only origin configured; the script adds the two upstream remotes when needed. Access to the private neon repository is required to fetch future web updates.
 
 ## Synchronization
 
-In Git Bash:
+From the repository root on main, with a clean worktree, run in Git Bash:
 
 ```bash
-git switch main
-git pull --ff-only origin main
 bash ./sync-upstreams.sh
 ```
 
-In PowerShell (default Git for Windows installation):
+Or in PowerShell with Git for Windows installed in its default location:
 
 ```powershell
-git switch main
-git pull --ff-only origin main
 & "$env:ProgramFiles\Git\bin\bash.exe" ./sync-upstreams.sh
 ```
 
-Stop if switching or pulling fails. The script checks the worktree and remotes, fetches all three remotes, fast-forwards main, offers to merge the original V-0.3Z baseline, checks upstream subtree metadata, asks before importing each app, then asks before pushing only to origin/main. It stops on errors and creates a local backup branch before merging. It does not run application builds/tests or enable CI.
+The script verifies/configures remotes, disables upstream pushes, fetches all three repositories, fast-forwards main, checks subtree metadata, lists incoming changes, asks before each import, and asks again before pushing only to origin/main. It stops on errors and creates a backup branch before modifying history. It does not build or test either app or enable CI. See [migration and synchronization guide](docs/UPSTREAM_SYNC.md).
 
-**Publication warning:** neon is private while origin is public. Review code, data, credentials, commit message excerpts and rights to publish. Squash imports avoid publishing the entire original Git history but publish the imported snapshots and may include upstream commit summaries.
+**Publication warning:** neon is private and origin is public. Review incoming code and data, credentials and publication rights before approving future imports or pushes. Squash imports publish the imported snapshots, not the complete upstream commit graph.
 
-After someone publishes the combined repository, other clones only need `git pull` on main. The upstream README files remain inside their own folders. See [migration guide](docs/UPSTREAM_SYNC.md).
+## Application locations
+
+Web source lives in web/. Use its package.json and upstream documentation for dependency installation, development and build commands. Mobile is a native Kotlin/Jetpack Compose/Gradle Android project in mobile/; its existing APK and nested application snapshot are retained exactly as provided upstream. Legacy client/ and old CI workflows are not the new web or mobile apps.
 
 ## Previous prototype documentation
 
-The following historical sections describe the older prototype, not the new upstream apps. Paths and instructions may be obsolete.
+The historical documentation below describes the original prototype, not the new upstream apps. Paths and instructions may be obsolete.
 
 A React and Vite frontend prototype for audit planning, execution, evidence, findings, compliance, reporting, notices and analytics. Data is stored in the browser using IndexedDB and localStorage.
 
