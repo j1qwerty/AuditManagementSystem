@@ -1,0 +1,46 @@
+name: Publish V-0.2
+on:
+  push:
+    branches: [gap]
+    paths: ['.github/workflows/release-v-0.2.yml']
+permissions:
+  contents: write
+concurrency:
+  group: publish-v-0.2
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Publish requested version from this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag='V-0.2'
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release already exists. Refusing to overwrite it."
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag already exists. Refusing to move it."
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GH_REPO" --target "$GITHUB_SHA" --title "$tag" --notes "$(cat <<'NOTES'
+          ## Audit Management System V-0.2
+
+          - Multiple attachments per evidence record, with file-level preview, download, replacement, deletion and version history.
+          - Evidence location details and opt-in OpenStreetMap preview.
+          - Dedicated multi-sheet Excel audit reports with a concise summary, typed amounts and dates, and frozen issued report data.
+          - Detached RSA report signatures with an external DSC token signing helper. Certificate trust, revocation and physical DSC acceptance remain outside this prototype.
+          - Updated walkthroughs, project guides and automated tests.
+
+          This release is a browser-local prototype. Automated verification runs separately; it is not a production-certified audit system.
+          NOTES
+          )"
+          gh release view "$tag" --repo "$GH_REPO" --json tagName,name,url,isDraft
+          actual="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha')"
+          test "$actual" = "$GITHUB_SHA"

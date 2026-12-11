@@ -1,0 +1,12 @@
+## Actual process flows
+## SSO integration single 
+## Departments lists and details required
+## Team collaboration integration ( google sheets or MS or any other )
+
+## AI reports - Existing data for predictive analysis training
+
+# Department:
+- paramenters for risk analysis
+- predictive analysis
+- dept benchmarks
+

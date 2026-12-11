@@ -1,0 +1,6 @@
+{
+  "name": "Audit Manager",
+  "description": "Mobile audit management app with modern UI and offline-first data access.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

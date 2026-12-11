@@ -1,0 +1,12 @@
+{
+  "name": "AuditManagementSystem",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "npm --prefix client test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
