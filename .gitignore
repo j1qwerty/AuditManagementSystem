@@ -1,0 +1,14 @@
+/web/node_modules/
+/web/dist/
+/web/.env
+/web/.env.*
+!/web/.env.example
+/mobile/.gradle/
+/mobile/local.properties
+/mobile/.env
+/mobile/.env.*
+!/mobile/.env.example
+/mobile/*.jks
+/mobile/*.keystore
+/mobile/app/build/
+/mobile/build/
