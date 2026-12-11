@@ -1,0 +1,34 @@
+name: Mobile environment check
+on:
+  push:
+    branches: [mobile]
+    paths:
+      - '.github/workflows/mobile-environment.yml'
+      - '.devcontainer/mobile/devcontainer.json'
+      - 'mobile/.ci-check'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  environment:
+    if: github.ref == 'refs/heads/mobile'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify environment and mobile setup
+        run: |
+          node --version
+          npm --version
+          node -e "const fs = require('node:fs'); const cfg = JSON.parse(fs.readFileSync('.devcontainer/mobile/devcontainer.json', 'utf8')); if (!cfg.forwardPorts.includes(8081)) throw Error('Missing Expo port');"
+          test -d mobile/app
+          test -f docs/README-APP.MD
+          if [ -f mobile/package-lock.json ]; then
+            npm --prefix mobile ci
+          else
+            echo "Mobile app not initialized yet; environment check only."
+          fi
+          git rev-parse HEAD

@@ -1,0 +1,83 @@
+name: Frontend verification
+on:
+  push:
+    branches: [gap, V-0.3]
+    tags: ['ci-*', 'V-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_type == 'tag' || contains(github.event.head_commit.message, '[ci]'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm --prefix client ci
+      - run: npm test
+      - name: Verify synchronized Word and Markdown guides
+        run: |
+          node client/scripts/generate-guide.mjs
+          git diff --exit-code -- Guide.docx client/Guide.docx client/GUIDE.md
+          python -c "import zipfile, xml.etree.ElementTree as E; z=zipfile.ZipFile('Guide.docx'); assert z.testzip() is None; E.fromstring(z.read('word/document.xml')); E.fromstring(z.read('word/styles.xml'))"
+      - id: production_build
+        run: npm --prefix client run build
+      - name: Install isolated browser test runner
+        run: npm --prefix client install --no-save --package-lock=false playwright@1.56.1
+      - name: Install Chromium
+        id: chromium_install
+        run: npm --prefix client exec -- playwright install chromium
+      - name: Verify six-role route and permission matrix
+        working-directory: client
+        run: node browser-tests/permissions-check.mjs
+      - name: Verify dashboard layout and metric interactions
+        working-directory: client
+        run: node browser-tests/dashboard-check.mjs
+      - name: Verify finding modal themed actions and recovery
+        working-directory: client
+        run: node browser-tests/finding-detail-check.mjs
+      - name: Verify editable closed audit Word paperwork
+        working-directory: client
+        run: node browser-tests/audit-paperwork-check.mjs
+      - name: Verify canonical office directory
+        working-directory: client
+        run: node browser-tests/office-directory-check.mjs
+      - name: Verify reviewed appointments
+        working-directory: client
+        run: node browser-tests/appointment-check.mjs
+      - name: Verify auditee audience
+        run: node browser-tests/audience-check.mjs
+        working-directory: client
+      - name: Verify record requisitions
+        working-directory: client
+        run: node browser-tests/request-check.mjs
+      - name: Verify assigned fieldwork and independent quality review
+        working-directory: client
+        run: node browser-tests/quality-check.mjs
+      - name: Verify committee constitution and meeting workflow
+        working-directory: client
+        run: node browser-tests/committee-check.mjs
+      - name: Verify V-0.3 starter data, notices, rules, returns, inbox and retention
+        working-directory: client
+        run: node browser-tests/v03-check.mjs
+      - name: Verify jurisdiction and scoped exports
+        working-directory: client
+        run: node browser-tests/jurisdiction-check.mjs
+      - name: Verify browser workspace recovery
+        working-directory: client
+        run: node browser-tests/seed-check.mjs
+      - name: Verify tender workflows in browser
+        working-directory: client
+        run: node browser-tests/tender-check.mjs
+      - name: Verify refreshed message, report and audit UI
+        working-directory: client
+        run: node browser-tests/ui-refresh-check.mjs
+      - name: Verify offline production shell
+        if: ${{ !cancelled() && steps.production_build.outcome == 'success' && steps.chromium_install.outcome == 'success' }}
+        working-directory: client
+        run: node browser-tests/offline-check.mjs
