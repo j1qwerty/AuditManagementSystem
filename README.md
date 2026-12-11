@@ -9,7 +9,7 @@
 | [`web/`](web/) | [AuditManagement-g / main](https://github.com/j1qwerty/AuditManagement-g/tree/main) | Web application |
 | [`mobile/`](mobile/) | [audit-app-g / main](https://github.com/j1qwerty/audit-app-g/tree/main) | Native Android application |
 | `README.md` | origin/main | Central documentation |
-| [`sync-upstreams.sh`](sync-upstreams.sh) | origin/main | Interactive synchronization |
+| [`sync-upstreams.ps1`](sync-upstreams.ps1) | origin/main | Interactive synchronization |
 | `client/` | Original V-0.3Z | Legacy prototype, retained for reference |
 
 Initial migration completed: V-0.3Z is included in main history and both initial subtree snapshots were verified against their source Git trees. All existing branches and release tags are retained. The imports do not certify application builds or production readiness.
@@ -41,21 +41,24 @@ cd AuditManagementSystem
 git pull
 ```
 
-Both apps are included in main; no submodule initialization or extra clone is needed. A fresh clone has only origin configured; the script adds the two upstream remotes when needed. Access to the private neon repository is required to fetch future web updates.
+Both apps are included in main; no submodule initialization or extra clone is needed. A fresh clone has only origin configured; the script adds the two upstream remotes when needed. Access to the private neon repository is required to fetch future web updates. Renaming a local clone directory does not affect Git remotes, but cloning again does not copy custom remote configurations. Run the sync script once to configure them, or add them manually using the URLs above.
 
 ## Synchronization
 
-From the repository root on main, with a clean worktree, run in Git Bash:
-
-```bash
-bash ./sync-upstreams.sh
-```
-
-Or in PowerShell with Git for Windows installed in its default location:
+From the repository root on main, with a clean worktree, run in PowerShell (5.1 or newer):
 
 ```powershell
-& "$env:ProgramFiles\Git\bin\bash.exe" ./sync-upstreams.sh
+git pull --ff-only
+.\sync-upstreams.ps1
 ```
+
+If the execution policy blocks local scripts, use a one-process override after reviewing the script:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\sync-upstreams.ps1
+```
+
+The PowerShell script calls Git directly; no separate Git Bash session is required. The original `sync-upstreams.sh` remains available for Git Bash/Linux.
 
 The script verifies/configures remotes, disables upstream pushes, fetches all three repositories, fast-forwards main, checks subtree metadata, lists incoming changes, asks before each import, and asks again before pushing only to origin/main. It stops on errors and creates a backup branch before modifying history. It does not build or test either app or enable CI. See [migration and synchronization guide](docs/UPSTREAM_SYNC.md).
 
